@@ -21,3 +21,4 @@
 ## 例外
 
 - `shanghai-disneyland-3d` 暂时保持私有（2026-12-22）。
+- `personal-private` 必须保持私有，存放联系方式和住址（2026-12-22）。

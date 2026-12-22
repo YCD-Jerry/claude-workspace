@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+.claude/settings.local.json
+
+# Dependencies, caches, system files
+node_modules/
+__pycache__/
+.venv/
+*.log
+.DS_Store

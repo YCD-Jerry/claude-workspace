@@ -2,12 +2,13 @@
 
 我对 Claude 说过的个人情况和长期要求，都记在这里。有新的就更新并推送。
 
-最后更新：2026-12-22
+最后更新：2026-12-29
 
 ## 我的情况
 
 - GitHub 账号：[YCD-Jerry](https://github.com/YCD-Jerry)
 - 我的电脑不会一直开着，Claude 也不会一直运行。不干活的时候，我会直接退出整个界面。
+- 我用 Blender 做 3D。以前以为用 Blender 必须开着电脑；2026-12-29 实测云端可以无头运行，见 skill `blender-visual-qa`。
 
 ## 长期要求
 

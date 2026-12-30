@@ -72,8 +72,9 @@ export function projector(cam, W, H, ox = 0, oy = 0) {
 
 // Paints the forest for one camera. Returns {back, front, sun, W, H}: `back` is everything
 // behind the giant, `front` everything nearer, `sun` the direct sunlight to fade in on top of back.
-export function paintForest(spec, W, H, o = {}) {
-  const { pad = 0, splitDepth = null, robot = true, shadow = 1, imprint = 0, fogLen = 130, seed = 1, detail = 1, skyTop = '#a9c9cf', skyGlow = '#fff0b8', sunScreen = [0.2, 0.12] } = o;
+export function paintForest(spec, W, H, o = {}) { const g = paintForestGen(spec, W, H, o); let r; do { r = g.next(); } while (!r.done); return r.value; }
+export function* paintForestGen(spec, W, H, o = {}) {
+  const { pad = 0, splitDepth = null, robot = true, shadow = 1, imprint = 0, fogLen = 130, openSky = 0, seed = 1, detail = 1, skyTop = '#a9c9cf', skyGlow = '#fff0b8', sunScreen = [0.2, 0.12] } = o;
   const CW = W + pad * 2, CH = H + pad * 2;
   const cam = makeCamera(spec, W, H); const P = projector(cam, W, H, pad, pad);
   const rng = makeRng(seed * 7919 + 13);
@@ -93,13 +94,16 @@ export function paintForest(spec, W, H, o = {}) {
   // 1. the glowing air between the far trunks
   wash(b, 0, 0, CW, CH, (u, v) => {
     const x = u * CW, y = v * CH; const g = clamp(1 - Math.hypot((x - sunPx[0]) / CW * 1.1, (y - sunPx[1]) / CH * 1.4));
-    return mix(mix(skyTop, PAL.haze, clamp(v * 1.4)), skyGlow, g * g * 1.1);
+    return mix(mix(skyTop, openSky ? '#dff0e2' : PAL.haze, clamp(v * 1.4)), skyGlow, g * g * 1.1);
   }, rng, { size: 120, alpha: 0.95, jit: 4 });
+  if (openSky) for (let i = 0; i < 9; i++) { const x = rng() * CW, y = rng() * CH * 0.7, w = rng.range(120, 380); for (const [c, k] of [['#e9c9c4', 1], ['#fff3d6', 0.8], ['#fffcee', 0.5]]) for (let q = 0; q < 6; q++) { setFill(b, c); blob(b, x + (rng() - 0.5) * w * k, y + (rng() - 0.5) * w * 0.16 - (1 - k) * 12, w * 0.24 * k, w * 0.1 * k, 0, rng, 8, 0.2); } }
 
+  yield;
   // 2. ground, far to near
   const G = PAL.ground;
   const rows = 70;
   for (let i = 0; i < rows; i++) {
+    yield;
     const t = i / (rows - 1); const dist = lerp(210, 2.5, Math.pow(t, 0.42));
     // sample across the view at this distance
     const fwd = new THREE.Vector3(spec.look[0] - spec.pos[0], 0, spec.look[2] - spec.pos[2]).normalize(); const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -140,12 +144,14 @@ export function paintForest(spec, W, H, o = {}) {
 
   // 3. everything standing on the ground, far to near
   const items = [];
-  for (const T of WORLD.trees) { const p = P(T.x, 0, T.z); if (p && p.depth > 3) items.push({ p, T, tree: true }); }
+  for (const T of WORLD.trees) { let p = P(T.x, 0, T.z); if (!p || p.depth <= 3) { const q = P(T.x, T.h * 0.6, T.z); p = q && q.depth > 2 ? { ...q, s: q.s, depth: Math.hypot(T.x - cam.position.x, T.z - cam.position.z) + 3 } : null; } if (p) items.push({ p, T, tree: true }); }
   for (const O of WORLD.props) { const p = P(O.x, 0, O.z); if (p && p.depth > 2 && p.s > 2.2 && !(p.s > 55 && (O.kind === 'bush' || O.kind === 'rock'))) items.push({ p, O }); }
   items.sort((a, c) => c.p.depth - a.p.depth);
   const mistDepths = [150, 110, 80, 58, 42, 30];
   let mi = 0;
+  let cnt = 0;
   for (const it of items) {
+    if (it.tree || (cnt++ & 7) === 0) yield;
     const p = it.p; const ctx = p.depth > split ? b : f;
     while (mi < mistDepths.length && p.depth < mistDepths[mi]) {
       // a band of ground mist at this depth
@@ -167,12 +173,14 @@ export function paintForest(spec, W, H, o = {}) {
       const op = openness(O.x, O.z);
       if (O.kind === 'grass') grassTuft(ctx, p.x, p.y, s * 1.1, pal, r2, { n: s > 14 ? 13 : 7, lx });
       else if (O.kind === 'fern') { if (s > 7) fern(ctx, p.x, p.y, s * 1.3, pal, r2, lx); else grassTuft(ctx, p.x, p.y, s, pal, r2, { n: 6, lx }); }
-      else if (O.kind === 'flowers') { grassTuft(ctx, p.x, p.y, s * 0.6, pal, r2, { n: 6, lx }); if (s > 5 && op > 0.15) flowers(ctx, p.x, p.y - s * 0.3, s * 0.9, clamp(s * 0.13, 1.5, 9), r2); }
+      else if (O.kind === 'flowers') { grassTuft(ctx, p.x, p.y, s * 0.6, pal, r2, { n: 6, lx }); if (s > 5 && s < 34 && op > 0.15) flowers(ctx, p.x, p.y - s * 0.3, s * 0.9, clamp(s * 0.13, 1.5, 9), r2); }
       else if (O.kind === 'rock') rock(ctx, p.x, p.y, s * 2.0, s * 1.2, r2, { lx, fog, haze });
       else clump(ctx, p.x, p.y - s * 0.7, s * 1.1, { dark: mix(PAL.leaf.dark, haze, fog), mid: mix(PAL.leaf.mid, haze, fog), light: mix(PAL.leaf.light, haze, fog), hi: mix(PAL.leaf.hi, haze, fog) }, r2, { lx, ly, leaf: clamp(s * 0.16, 1.6, 12), flat: 0.8 });
     }
   }
   if (o.extra) o.extra({ b, f, sx, P, rng });
+  if (o.flatten) { b.drawImage(sun, 0, 0); }
+  yield;
   gouacheTexture(b, CW, CH, 0.1); gouacheTexture(f, CW, CH, 0.1); gouacheTexture(sx, CW, CH, 0.08);
-  return { back, front, sun, W: CW, H: CH, pad, cam, P, lx, ly, hy, sunPx };
+  return { back, front, sun: o.flatten ? null : sun, W: CW, H: CH, pad, cam, P, lx, ly, hy, sunPx };
 }

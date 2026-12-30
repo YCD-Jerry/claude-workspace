@@ -90,7 +90,7 @@ export class Strings {
   build(S, out, cut, trem) {
     const end = S.endT, begin = Math.min(...this.pool.voices.map((v) => v.t0)) - 0.5;
     const sum = S.gain(1), lp = S.biquad('lowpass', 2400, 0.4), body = S.biquad('peaking', 520, 0.9, 3);
-    const air = S.biquad('highshelf', 5000, 0.7, -4), tg = S.gain(1);
+    const air = S.biquad('highshelf', 4500, 0.7, 2), tg = S.gain(1);
     S.chain(sum, lp, body, air, tg);
     S.auto(lp.frequency, cut);
     // bow tremolo: two slightly different LFOs so it never sounds mechanical
@@ -172,7 +172,7 @@ export class Bass {
   build(S, out) {
     for (const v of this.pool.voices) {
       if (v.t0 === Infinity || S.dead(v.t1)) continue;
-      const lp = S.biquad('lowpass', 420, 0.6), g = S.gain(0), sg = S.gain(0.9), hg = S.gain(0.5);
+      const lp = S.biquad('lowpass', 420, 0.6), g = S.gain(0), sg = S.gain(0.6), hg = S.gain(0.6);
       for (const [a, b] of S.spans(v)) {
         const o = S.osc('sawtooth', 60, a - 0.03, b + 0.05, 4), o2 = S.osc('sawtooth', 60, a - 0.03, b + 0.05, -5);
         const s = S.osc('sine', 60, a - 0.03, b + 0.05);
@@ -204,14 +204,6 @@ export class Timp {
     if (t > this.thwEnd) {
       this.thw.hold(t).lin(t + 0.003, 0.9 * vel).exp(t + 0.05, 0.02 * vel).lin(t + 0.065, 0);
       this.thwEnd = t + 0.07;
-    }
-  }
-  roll(t0, t1, m, v0, v1, rate = 13.5, rng) {
-    let t = t0;
-    while (t < t1 - 0.02) {
-      const x = (t - t0) / (t1 - t0);
-      this.hit(t, m, (v0 + (v1 - v0) * x * x) * (0.9 + 0.1 * rng.next()));
-      t += (1 / rate) * (0.9 + 0.2 * rng.next());
     }
   }
   build(S, out) {

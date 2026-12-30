@@ -20,7 +20,8 @@ function cloud(ctx, x, y, w, h, rng, { sunX = 0, warm = 1 } = {}) {
 }
 
 // Returns {back, front, W, H, pad, horizonY, sun:[x,y]}
-export function paintSkySea(W, H, o = {}) {
+export function paintSkySea(W, H, o = {}) { const g = paintSkySeaGen(W, H, o); let r; do { r = g.next(); } while (!r.done); return r.value; }
+export function* paintSkySeaGen(W, H, o = {}) {
   const { pad = 0, seed = 5, horizon = 0.66, sun = [0.27, 0.6], treetops = true, cloudAmt = 1, tall = 1 } = o;
   const CW = W + pad * 2, CH = Math.round((H + pad * 2) * tall); const rng = makeRng(seed * 131 + 7);
   const back = makeCanvas(CW, CH), front = makeCanvas(CW, CH); const b = back.getContext('2d'), f = front.getContext('2d');
@@ -42,9 +43,11 @@ export function paintSkySea(W, H, o = {}) {
   const cl = [];
   for (let i = 0; i < 16 * cloudAmt; i++) { const k = rng(); cl.push([rng() * CW, hy - 30 - Math.pow(k, 1.6) * hy * 0.78, lerp(150, 620, k) * rng.range(0.7, 1.3), k]); }
   cl.sort((a, c) => a[3] - c[3]);
+  yield;
   for (const [x, y, w, k] of cl) cloud(b, x, y, w, w * rng.range(0.2, 0.3), rng, { sunX: sx, warm: 1 - k * 0.5 });
   // hazy ridges
   for (let r = 0; r < 4; r++) {
+    yield;
     const base = hy - 70 + r * 26; const col = mix(mix('#9db6c9', '#6f9a8f', r / 3), '#ffe6b5', 0.5 - r * 0.1);
     b.beginPath(); b.moveTo(0, CH);
     for (let x = 0; x <= CW; x += 12) b.lineTo(x, base - fbm(x / (260 - r * 30) + r * 9, r * 3.1, seed, 4) * (95 - r * 12) - Math.exp(-Math.pow((x - CW * (0.7 - r * 0.2)) / 300, 2)) * 60);
@@ -56,16 +59,19 @@ export function paintSkySea(W, H, o = {}) {
     // treetop sea: rows of crowns, far to near
     const rows = 15; const lx = (sx - CW / 2) / CW > 0 ? 0.5 : -0.6, ly = -0.8;
     for (let r = 0; r < rows; r++) {
+      yield;
       const k = r / (rows - 1); const y = lerp(hy + 4, CH + 60, Math.pow(k, 1.55)); const rad = lerp(9, 150, Math.pow(k, 1.7));
       const fog = clamp(0.82 - k * 1.05, 0, 0.85); const ctx = k > 0.72 ? f : b;
       const haze = mix('#ffe8b4', '#cfe2cc', k);
-      const pal = (name) => { const p = PAL[name]; return { dark: mix(p.dark, haze, fog), mid: mix(p.mid, haze, fog), light: mix(mix(p.light, '#d9c85a', 0.25), haze, fog * 0.9), hi: mix(mix(p.hi, '#ffe58a', 0.4), haze, fog * 0.8) }; };
+      const pal = (name) => { const p = PAL[name]; return { dark: mix(p.dark, haze, fog), mid: mix(p.mid, haze, fog), light: mix(mix(p.light, '#d9c85a', 0.12), haze, fog * 0.9), hi: mix(mix(p.hi, '#ffe58a', 0.3), haze, fog * 0.8) }; };
       const n = Math.ceil(CW / (rad * 1.05)) + 2;
       for (let i = 0; i < n; i++) {
-        const x = (i + rng.range(-0.4, 0.4)) * rad * 1.05 - rad; const yy = y + rng.gauss() * rad * 0.25 - (rng() < 0.12 ? rad * rng.range(0.4, 1.0) : 0);
-        clump(ctx, x, yy, rad * rng.range(0.8, 1.25), pal(rng.pick(['leaf', 'leafWarm', 'leafBlue', 'conifer'])), rng, { lx, ly, leaf: clamp(rad * 0.07, 1.5, 12), flat: rng.range(0.6, 0.85), detail: 0.9 });
+        const x = (i + rng.range(-0.4, 0.4)) * rad * 1.05 - rad; const hill = fbm(x / 420 + r * 0.37, r * 0.9, seed + 3, 3); const tallT = rng() < 0.16;
+        const yy = y + rng.gauss() * rad * 0.25 - (tallT ? rad * rng.range(0.5, 1.3) : 0) - (hill - 0.5) * rad * 1.6;
+        const pn = hill < 0.42 ? (rng() < 0.6 ? 'leafBlue' : 'conifer') : rng.pick(['leaf', 'leafWarm', 'leafWarm', 'leafBlue', 'conifer']);
+        clump(ctx, x, yy, rad * rng.range(0.7, 1.4) * (tallT ? 1.2 : 1), pal(pn), rng, { lx, ly, leaf: clamp(rad * 0.07, 1.5, 12), flat: rng.range(0.6, 0.85), detail: 0.9 });
       }
-      if (k < 0.9) for (let i = 0; i < 7; i++) puff(ctx, rng() * CW, y + rad * 0.8, CW * rng.range(0.1, 0.22), rad * rng.range(0.5, 1.0), haze, 0.16 * (1 - k));
+      if (k < 0.9) for (let i = 0; i < 9; i++) puff(ctx, rng() * CW, y + rad * 0.9, CW * rng.range(0.1, 0.25), rad * rng.range(0.6, 1.2), haze, 0.3 * (1 - k));
     }
   }
   gouacheTexture(b, CW, CH, 0.1); gouacheTexture(f, CW, CH, 0.1);

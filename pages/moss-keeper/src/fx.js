@@ -133,7 +133,7 @@ export function drawFlock(ctx, flock, ox, oy, t, color) {
 
 // ---- cel smoke / dust -----------------------------------------------------------
 // One billow: a cluster of lobes with a hard shadow, drawn like effects animation.
-export function billow(ctx, x, y, r, seed, { age = 0, light = '#efe2c4', shade = '#b9a79f', line = '#7d6a62', lit = [-0.5, -0.6], erode = 0, lw = 2.2 } = {}) {
+export function billow(ctx, x, y, r, seed, { age = 0, light = '#e6d6b4', shade = '#b09c8c', line = '#84705f', lit = [-0.5, -0.6], erode = 0, lw = 2.2 } = {}) {
   const rng = makeRng(seed + Math.floor(age * 6) * 131); // shape changes every other drawing
   const n = 7; const lobes = [];
   for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rng() * 0.6; const d = r * rng.range(0.25, 0.62); lobes.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.78, r * rng.range(0.34, 0.6) * (1 - erode)]); }
@@ -142,7 +142,7 @@ export function billow(ctx, x, y, r, seed, { age = 0, light = '#efe2c4', shade =
   ctx.lineWidth = lw * 2; ctx.strokeStyle = line; ctx.lineJoin = 'round';
   ctx.beginPath(); for (const [lx, ly, lr] of lobes) { ctx.moveTo(lx + lr, ly); ctx.arc(lx, ly, lr, 0, 6.283); } ctx.stroke();
   ctx.fillStyle = shade; ctx.beginPath(); for (const [lx, ly, lr] of lobes) { ctx.moveTo(lx + lr, ly); ctx.arc(lx, ly, lr, 0, 6.283); } ctx.fill();
-  ctx.fillStyle = light; ctx.beginPath(); for (const [lx, ly, lr] of lobes) { const q = lr * 0.8; ctx.moveTo(lx + lit[0] * lr * 0.26 + q, ly + lit[1] * lr * 0.26); ctx.arc(lx + lit[0] * lr * 0.26, ly + lit[1] * lr * 0.26, q, 0, 6.283); } ctx.fill();
+  ctx.fillStyle = light; ctx.beginPath(); for (const [lx, ly, lr] of lobes) { const q = lr * 0.72; ctx.moveTo(lx + lit[0] * lr * 0.26 + q, ly + lit[1] * lr * 0.26); ctx.arc(lx + lit[0] * lr * 0.26, ly + lit[1] * lr * 0.26, q, 0, 6.283); } ctx.fill();
 }
 // A dust burst at ground point (x,y): puffs rolling outward. scale px. u = seconds since start
 export function dustBurst(ctx, x, y, scale, u, seed, { n = 7, dur = 2.4, spread = 1, rise = 1, pal = {} } = {}) {
@@ -165,7 +165,7 @@ export function drawDebris(ctx, parts, P, t, { g = 9.8, groundY = 0 } = {}) {
     const drag = q.kind === 'leaf' ? 0.35 : 1;
     let y = q.p[1] + q.v[1] * e - 0.5 * g * drag * e * e; if (y < groundY) continue;
     const x = q.p[0] + q.v[0] * e + (q.kind === 'leaf' ? Math.sin(e * 3 + q.seed) * 0.5 : 0), z = q.p[2] + q.v[2] * e;
-    const s = P(x, y, z); if (!s) continue; const px = s.x, py = s.y, k = s.s * q.size;
+    const s = P(x, y, z); if (!s) continue; const px = s.x, py = s.y, k = Math.min(s.s * q.size, q.kind === 'vine' ? 70 : 24);
     const rot = q.seed + e * (q.kind === 'leaf' ? 5 : 2.2);
     if (q.kind === 'soil') {
       ctx.fillStyle = '#4a3a30'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, k * 0.14);

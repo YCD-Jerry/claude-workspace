@@ -7,9 +7,9 @@ const shot = (id) => SHOTS.find((s) => s.id === id) || { t0: 0, t1: 0 };
 // relative levels of every element, in one place for mixing
 const LV = {
   air: 0.1, gust: 0.07, birdsNear: 0.11, birdsFar: 0.05, hero: 0.13, flutter: 0.5, burstFlutter: 1.4,
-  shimmer: 0.05, tick: 0.3, buzz: 0.6, hum: 0.065, heart: 0.25, eyes: 0.1, servo: 0.64,
+  shimmer: 0.05, tick: 0.3, buzz: 0.6, hum: 0.065, heart: 0.18, eyes: 0.1, servo: 0.64,
   rumble: 0.2, rattle: 3.2, burstWash: 1.0, cries: 0.16,
-  groan: 3.8, moan: 0.21, soil: 0.8, gravel: 2.8, leaves: 0.7, twang: 0.27, thud: 0.4,
+  groan: 4.6, moan: 0.21, soil: 0.8, gravel: 3.4, leaves: 0.7, twang: 0.27, thud: 0.4,
   turbine: 0.063, whoomp: 0.6, wind: 1.9, roar: 0.4, crackle: 1.1, sub: 0.4, rustle: 0.7,
 };
 
@@ -353,7 +353,7 @@ function tremble(S, B) {
   g.lin(off, 0);
   // sub layer (felt)
   const nz = S.noise('brown', T0 - 0.1, off + 0.1), lp = S.biquad('lowpass', 95, 0.9), sg = S.gain(0);
-  S.chain(nz, lp, sg); S.auto(sg.gain, g.scaled(2.6));
+  S.chain(nz, lp, sg); S.auto(sg.gain, g.scaled(1.7));
   // body layer 80–200 Hz (heard on small speakers)
   const n2 = S.noise('brown', T0 - 0.1, off + 0.1, 1.3), bp = S.biquad('bandpass', 135, 0.9), bg = S.gain(0);
   S.chain(n2, bp, bg); S.auto(bg.gain, g.scaled(3.2));
@@ -602,7 +602,7 @@ function engines(S, B) {
   {
     const env = new Track(0), fc = new Track(200);
     env.set(0, 0).hold(WH - 0.02).lin(WH + 0.05, 0.55).exp(WH + 0.45, 0.2).lin(L - 0.05, 0.34)
-      .lin(L + 0.03, 1).hold(L + 0.7).exp(K, 0.36).exp(K + 3, 0.1).exp(Q, 0.03).lin(off, 0);
+      .lin(L + 0.03, 1).hold(L + 0.7).exp(K, 0.22).exp(K + 3, 0.05).exp(Q, 0.015).lin(off, 0);
     fc.set(0, 120).hold(WH - 0.02).exp(WH + 0.07, 1300).exp(WH + 0.5, 420).exp(L - 0.05, 620)
       .exp(L + 0.04, 8500).exp(L + 1.2, 3000).exp(K, 1300).exp(K + 4, 520).exp(Q, 300);
     const g = new Track(0);

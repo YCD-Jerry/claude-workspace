@@ -7,7 +7,7 @@ import { Keys, Strings, Horns, Bass, Timp, Cymbal, PIANO, HARP, CELESTA } from '
 import { buildScore } from './audio/score.js';
 import { buildSfx } from './audio/sfx.js';
 
-const MIX = { piano: 1.0, harp: 0.55, celesta: 0.5, strings: 1.0, horns: 0.9, bass: 0.8, timp: 0.7, cymbal: 0.1, music: 0.42, sfx: 1.0, amb: 1.0, reverb: 0.9, master: 1.0 };
+const MIX = { piano: 1.0, harp: 0.45, celesta: 0.7, strings: 1.3, horns: 0.9, bass: 0.5, timp: 0.55, cymbal: 0.14, music: 0.42, sfx: 1.0, amb: 1.0, reverb: 0.9, master: 1.0 };
 const CEIL = 0.88; // hard output ceiling, about -1.1 dBFS
 
 let curve = null;
@@ -23,22 +23,16 @@ function softClip() {
   return curve;
 }
 
-function buildMusic(S, B) {
+function buildMusic(S, B, skip = []) {
   const sc = buildScore();
-  const inst = (level, wet, pan) => {
-    const g = S.gain(level); g.connect(B.music);
-    const w = S.gain(level * wet); g.connect(w); w.connect(B.rev);
-    return g;
-  };
   // each instrument is built into its own input gain (pre fader)
   const mk = (level, wet) => {
     const input = S.gain(1), d = S.gain(level), w = S.gain(level * wet);
     input.connect(d); d.connect(B.music); input.connect(w); w.connect(B.rev);
     return input;
   };
-  void inst;
-  const piano = new Keys(14, PIANO), harp = new Keys(10, HARP), cel = new Keys(6, CELESTA);
-  const str = new Strings(16), horn = new Horns(5), bass = new Bass(3), timp = new Timp(3), cym = new Cymbal();
+  const piano = new Keys(18, PIANO), harp = new Keys(10, HARP), cel = new Keys(6, CELESTA);
+  const str = new Strings(16), horn = new Horns(5), bass = new Bass(4), timp = new Timp(3), cym = new Cymbal();
   for (const n of sc.piano) piano.note(n.t, n.d, n.m, n.v);
   for (const n of sc.harp) harp.note(n.t, n.d, n.m, n.v);
   for (const n of sc.cel) cel.note(n.t, n.d, n.m, n.v);
@@ -47,21 +41,22 @@ function buildMusic(S, B) {
   for (const n of sc.bass) bass.note(n.t, n.d, n.m, n.v, n.o);
   for (const n of sc.timp) timp.hit(n.t, n.m, n.v);
   for (const op of sc.cymOps) cym[op.kind](...op.a);
-  piano.build(S, mk(MIX.piano, 0.5));
-  harp.build(S, mk(MIX.harp, 0.5));
-  cel.build(S, mk(MIX.celesta, 0.7));
-  str.build(S, mk(MIX.strings, 0.55), sc.cut, sc.trem);
-  horn.build(S, mk(MIX.horns, 0.7));
-  bass.build(S, mk(MIX.bass, 0.15));
-  timp.build(S, mk(MIX.timp, 0.45));
-  cym.build(S, mk(MIX.cymbal, 0.5));
+  if (!skip.includes('piano')) piano.build(S, mk(MIX.piano, 0.5));
+  if (!skip.includes('harp')) harp.build(S, mk(MIX.harp, 0.5));
+  if (!skip.includes('cel')) cel.build(S, mk(MIX.celesta, 0.7));
+  if (!skip.includes('str')) str.build(S, mk(MIX.strings, 0.55), sc.cut, sc.trem);
+  if (!skip.includes('horn')) horn.build(S, mk(MIX.horns, 0.7));
+  if (!skip.includes('bass')) bass.build(S, mk(MIX.bass, 0.15));
+  if (!skip.includes('timp')) timp.build(S, mk(MIX.timp, 0.45));
+  if (!skip.includes('cym')) cym.build(S, mk(MIX.cymbal, 0.5));
+  return { piano: piano.pool.steals, harp: harp.pool.steals, celesta: cel.pool.steals, strings: str.pool.steals, horns: horn.pool.steals, bass: bass.pool.steals, timp: timp.pool.steals };
 }
 
 /**
  * Schedules the whole soundtrack on `ctx` (AudioContext or OfflineAudioContext) so that film time `offset` (seconds)
  * plays at ctx time `when`. Returns { stop() }.
  */
-export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, destination = ctx.destination, _solo = null, _lv = null, _raw = false } = {}) {
+export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, destination = ctx.destination, _solo = null, _lv = null, _raw = false, _skip = [] } = {}) {
   offset = Math.max(0, +offset || 0);
   if (offset >= DURATION - 0.01) return { stop() {}, nodeCount: 0 };
   const S = new Sched(ctx, when, offset, getLib(ctx));
@@ -91,7 +86,7 @@ export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, de
   const mg = S.gain(MIX.music * solo('music')), sg = S.gain(MIX.sfx * solo('sfx')), ag = S.gain(MIX.amb * solo('amb'));
   // music makes room for the launch blast, then takes over
   const duck = new Track(1);
-  duck.set(0, 0.8).hold(C.trembleStart).lin(C.birdsBurst, 1.1).hold(C.riseStart - 0.2).lin(C.riseStart + 0.3, 0.85).lin(C.riseEnd - 0.3, 1.15)
+  duck.set(0, 0.72).hold(C.trembleStart).lin(C.birdsBurst, 1.1).hold(C.riseStart - 0.2).lin(C.riseStart + 0.3, 0.85).lin(C.riseEnd - 0.3, 1.15)
     .lin(C.riseEnd + 0.5, 1.05).hold(C.headUp - 0.5).lin(C.headUp + 0.3, 0.75).hold(C.ignite).lin(C.windRing, 1.2)
     .hold(C.launch - 0.06).lin(C.launch + 0.02, 0.7).lin(lerp(C.launch, C.skyEnter, 0.5), 0.9).lin(C.skyEnter - 0.15, 1.08)
     .hold(C.quiet).lin(C.quiet + 1.2, 0.95);
@@ -112,7 +107,7 @@ export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, de
     return { music: dead, sfx: dead, amb: dead, rev: dead };
   };
 
-  buildMusic(S, group('music'));
+  const steals = buildMusic(S, group('music'), _skip);
   const sb = _solo && _solo !== 'sfx' && _solo !== 'amb' ? group('none') : B;
   buildSfx(S, _solo === 'sfx' ? { ...B, amb: S.gain(0) } : _solo === 'amb' ? { ...B, sfx: S.gain(0), rev: S.gain(0) } : sb, _lv);
 
@@ -124,6 +119,7 @@ export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, de
   };
   return {
     nodeCount: S.nodes.length,
+    voiceSteals: steals,
     stop() {
       if (stopped) return;
       stopped = true;

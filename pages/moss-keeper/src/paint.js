@@ -129,16 +129,16 @@ export function tree(ctx, T, Q, o) {
   const sh = (p) => { if (!shade) return p; const q = {}; for (const k in p) q[k] = mix(scaleC(p[k], 1 - 0.5 * shade), '#16303a', 0.3 * shade); return q; };
   const P = sh(palFog(PAL.trunk, fog, haze));
   const leafPal = sh(palFog(PAL[T.pal || 'leaf'], fog * 0.92, haze));
-  const base = Q(T.x, 0, T.z); if (!base) return;
+  const base = Q(T.x, 0, T.z) || Q(T.x, T.h * 0.45, T.z) || Q(T.x, T.h * 0.8, T.z); if (!base) return;
   const tTop = T.kind === 'conifer' ? 0.97 : 0.78;
   // trunk centre line in 3D
   const c3 = (t) => { const l = T.lean * T.h * t * t + Math.sin(t * 5 + T.seed) * T.d * 0.18 * t; return [T.x + right[0] * l, T.h * t, T.z + right[2] * l]; };
   const wM = (t) => T.d * (0.5 * (1 - 0.55 * t) + 0.5 * Math.pow(Math.max(0, 1 - t * 14), 2) * 0.9 + 0.02);
   const N = 26; const pts = [];
-  for (let i = 0; i <= N; i++) { const t = (i / N) * tTop; const c = c3(t); const q = Q(c[0], c[1], c[2]); if (!q) break; pts.push({ t, x: q.x, y: q.y, w: Math.max(wM(t) * q.s, 0.6), s: q.s }); }
+  for (let i = 0; i <= N; i++) { const t = (i / N) * tTop; const c = c3(t); const q = Q(c[0], c[1], c[2]); if (!q) { if (pts.length) break; else continue; } pts.push({ t, x: q.x, y: q.y, w: Math.max(wM(t) * q.s, 0.6), s: q.s }); }
   if (pts.length < 2) return;
   const Wpx = Math.max(T.d * base.s, 1.2);
-  const at = (t) => { const f = clamp(t / tTop) * (pts.length - 1); const i = Math.min(pts.length - 2, Math.floor(f)), u = f - i; const a = pts[i], b = pts[i + 1]; return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), w: lerp(a.w, b.w, u), s: lerp(a.s, b.s, u), dx: b.x - a.x, dy: b.y - a.y }; };
+  const at = (t) => { const f = clamp((t - pts[0].t) / Math.max(1e-3, pts[pts.length - 1].t - pts[0].t)) * (pts.length - 1); const i = Math.min(pts.length - 2, Math.floor(f)), u = f - i; const a = pts[i], b = pts[i + 1]; return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), w: lerp(a.w, b.w, u), s: lerp(a.s, b.s, u), dx: b.x - a.x, dy: b.y - a.y }; };
   const tVis = pts[pts.length - 1].t;
   // --- crown clumps, as 3D points ---
   const crown = [];
@@ -174,7 +174,7 @@ export function tree(ctx, T, Q, o) {
       touch(ctx, a.x + u * w * 0.88, a.y, len, clamp(w * rng.range(0.12, 0.3), 1.2, 22), Math.atan2(a.dy, a.dx) + rng.gauss() * 0.12);
     }
     const bx = pts[0].x, by = pts[0].y;
-    for (let i = 0; i < 6; i++) {
+    if (pts[0].t < 0.01) for (let i = 0; i < 6; i++) {
       const side = i % 2 ? 1 : -1; const rl = Wpx * rng.range(0.25, 0.7), rh = Wpx * rng.range(0.5, 1.2);
       const lit = side * lx < 0;
       setFill(ctx, jitter(lit ? P.mid : P.dark, rng, 6));
@@ -184,7 +184,7 @@ export function tree(ctx, T, Q, o) {
       ctx.quadraticCurveTo(x0 + side * rl * 0.4, by + Wpx * 0.1, x0 - side * Wpx * 0.1, by + Wpx * 0.05); ctx.closePath(); ctx.fill();
       if (lit) { setFill(ctx, jitter(P.light, rng, 6)); touch(ctx, x0 + side * rl * 0.3, by - rh * 0.45, rh * 0.6, Math.max(1.5, rl * 0.14), -Math.PI / 2 + side * 0.35); }
     }
-    for (let i = 0; i < 14; i++) { setFill(ctx, jitter(rng() < 0.35 ? P.mossHi : P.moss, rng, 8)); blob(ctx, bx + rng.gauss() * Wpx * 0.6, by - rng() * Wpx * 0.35, Wpx * rng.range(0.08, 0.2), Wpx * rng.range(0.04, 0.09), 0, rng, 6, 0.3); }
+    if (pts[0].t < 0.01) for (let i = 0; i < 14; i++) { setFill(ctx, jitter(rng() < 0.35 ? P.mossHi : P.moss, rng, 8)); blob(ctx, bx + rng.gauss() * Wpx * 0.6, by - rng() * Wpx * 0.35, Wpx * rng.range(0.08, 0.2), Wpx * rng.range(0.04, 0.09), 0, rng, 6, 0.3); }
   }
   // --- branches (broadleaf) ---
   if (T.kind !== 'conifer' && Wpx > 3) {

@@ -61,7 +61,7 @@ const res = await page.evaluate(async ({ offset, solo, stopAt, DUR, SR }) => {
   let s = '';
   const parts = [];
   for (let i = 0; i < bytes.length; i += 0x8000) { s = String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); parts.push(s); }
-  return { b64: btoa(parts.join('')), peak, tSched, tRender, tSeek, nodes: h.nodeCount, nodesSeek: h2.nodeCount, len };
+  return { b64: btoa(parts.join('')), peak, tSched, tRender, tSeek, steals: JSON.stringify(h.voiceSteals), nodes: h.nodeCount, nodesSeek: h2.nodeCount, len };
 }, { offset, solo, stopAt, DUR, SR });
 await browser.close();
 
@@ -73,6 +73,7 @@ hdr.writeUInt16LE(4, 32); hdr.writeUInt16LE(16, 34); hdr.write('data', 36); hdr.
 fs.writeFileSync(out, Buffer.concat([hdr, pcm]));
 console.log(`wrote ${path.relative(root, out)}  (${(res.len / SR).toFixed(2)} s)`);
 console.log(`nodes: ${res.nodes} (seek to 40 s: ${res.nodesSeek})   schedule: ${res.tSched.toFixed(0)} ms (warm seek: ${res.tSeek.toFixed(0)} ms)   render: ${(res.tRender / 1000).toFixed(1)} s = ${(res.len / SR / (res.tRender / 1000)).toFixed(1)}x realtime`);
+console.log(`voice steals: ${res.steals}`);
 console.log(`float peak: ${res.peak.toFixed(4)} = ${(20 * Math.log10(res.peak || 1e-9)).toFixed(2)} dBFS`);
 if (!args.includes('--no-analyze')) {
   try {

@@ -19,7 +19,7 @@ const res = await page.evaluate(async (cfgs) => {
   for (const c of cfgs) {
     const SR = 48000, len = Math.round(SR * (c.t1 - c.t0));
     const ctx = new OfflineAudioContext(2, len, SR);
-    MKAudio.scheduleSoundtrack(ctx, { when: 0, offset: c.t0, _solo: c.solo || null, _lv: c.lv || null, _raw: !!c.raw });
+    MKAudio.scheduleSoundtrack(ctx, { when: 0, offset: c.t0, _solo: c.solo || null, _lv: c.lv || null, _raw: !!c.raw, _skip: c.skip || [] });
     const tt = performance.now();
     const buf = await ctx.startRendering();
     const ms = (performance.now() - tt) / (c.t1 - c.t0);

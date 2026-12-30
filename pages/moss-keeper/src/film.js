@@ -5,8 +5,8 @@ import { W, H, FPS, CUES } from './timeline.js';
 import { CelRenderer, celGlobals } from './cel.js';
 import { buildRobot, POSES } from './robot.js';
 import { robotState, FLY } from './anim.js';
-import { paintForest, makeCamera, projector, SUN_DIR } from './world.js';
-import { paintSkySea } from './sky.js';
+import { paintForestGen, makeCamera, projector, SUN_DIR } from './world.js';
+import { paintSkySeaGen } from './sky.js';
 import { makeCanvas, puff, rock, blob, setFill } from './paint.js';
 import * as FX from './fx.js';
 import { clamp, lerp, smooth, sstep, easeInOut, easeOut, easeIn, hash1, makeRng, rgb, mix } from './util.js';
@@ -15,27 +15,45 @@ const PAD = 110;
 const RISE_U = (u) => CUES.riseStart + u * (CUES.riseEnd - CUES.riseStart);
 const T_KNEE = RISE_U(0.2), T_FOOT1 = RISE_U(0.45), T_FOOT2 = RISE_U(0.85);
 
+// ---- painted sets ---------------------------------------------------------------
+// Several cuts share one painting (as a studio reuses a background), which also keeps
+// memory and painting time down.
+const WIDE = { pos: [-6, 2.4, 58], look: [1, 8.6, 0], fov: 27 };
+export const BGS = {
+  wide: { cam: WIDE, paint: {} },
+  soft: { cam: { pos: [2, 6, 46], look: [-6, 13, -40], fov: 20 }, paint: { detail: 0.7, shadow: 0, splitDepth: 0 }, blur: 4 },
+  tremble: { cam: { pos: [-13, 1.0, 22], look: [-3.2, 2.2, 2.5], fov: 25 }, paint: {} },
+  birds: { sky: { seed: 5, horizon: 0.6, sun: [0.3, 0.55] } },
+  foot: { cam: { pos: [-9.5, 0.9, 12], look: [-2.2, 2.0, 1.8], fov: 32 }, paint: { shadow: 0.4, flatten: 1 } },
+  hero: { cam: { pos: [6, 1.1, 31], look: [0.2, 9.8, 1.2], fov: 40 }, paint: { flatten: 1 } },
+  up: { cam: { pos: [5.5, 2.5, -17], look: [0.6, 15.5, 2.5], fov: 40 }, paint: { sunScreen: [0.46, 0.1], skyGlow: '#fff6cf', skyTop: '#a8d4e2', shadow: 0, openSky: 1, flatten: 1 } },
+  zenith: { cam: { pos: [3, 1.2, 9], look: [0.5, 60, -4], fov: 58 }, paint: { sunScreen: [0.5, 0.45], skyGlow: '#fff6cf', skyTop: '#9fd0e4', shadow: 0, openSky: 1, flatten: 1 } },
+  sky: { sky: { seed: 9, horizon: 0.74, sun: [0.24, 0.66], tall: 1.7 } },
+  after: { cam: WIDE, paint: { shadow: 0, imprint: 1, flatten: 1, hero: 1 } },
+};
 // ---- the cut list ------------------------------------------------------------
-// kind 'forest' shots are painted from the shared world; 'sky' shots from the sky painter.
+const RAYS = { sx: -500, sy: -900, angle: 0.92, spread: 0.2 };
 export const SEQ = [
-  { id: 'wide_dawn', t0: 0, t1: 8, cam: { pos: [-6, 2.4, 58], look: [1, 8.6, 0], fov: 27 }, move: (u) => ({ z: lerp(1.0, 1.07, smooth(u)), y: lerp(70, 0, easeInOut(u, 2)), x: 0 }), rays: { sx: -500, sy: -900, angle: 0.92, spread: 0.2 }, mist: 1 },
-  { id: 'shoulder_bird', t0: 8, t1: 15, cam: { pos: [11, 9.0, 20], look: [3.5, 10.5, 1.4], fov: 17 }, move: (u) => ({ z: lerp(1.0, 1.04, u), x: lerp(-14, 0, u), y: 0 }), blur: 3, paint: { detail: 0.7 }, mist: 0.4 },
-  { id: 'face_sun', t0: 15, t1: 21.5, cam: { pos: [-3.2, 2.0, 14.5], look: [0.1, 10.0, 3.3], fov: 17 }, move: (u) => ({ z: lerp(1.0, 1.05, u), x: 0, y: lerp(10, -6, u) }), blur: 4, paint: { detail: 0.7 }, rays: { sx: -700, sy: -500, angle: 0.5, spread: 0.16, n: 6 }, motes: 1 },
-  { id: 'chest_light', t0: 21.5, t1: 26.5, cam: { pos: [4.6, 3.6, 15.5], look: [1.0, 7.8, 3.0], fov: 15 }, move: (u) => ({ z: lerp(1.0, 1.06, smooth(u)), x: 0, y: 0 }), blur: 4, paint: { detail: 0.7 }, motes: 0.7 },
-  { id: 'eyes_open', t0: 26.5, t1: 30, cam: { pos: [1.6, 1.4, 13], look: [0.15, 9.9, 3.5], fov: 12.5 }, move: (u) => ({ z: lerp(1.03, 1.0, u), x: 0, y: 0 }), blur: 5, paint: { detail: 0.7 }, motes: 0.7 },
-  { id: 'tremble', t0: 30, t1: 34, cam: { pos: [-13, 1.0, 22], look: [-3.2, 2.2, 2.5], fov: 25 }, move: () => ({ z: 1.02, x: 0, y: 0 }), rays: { sx: -600, sy: -700, angle: 0.75, spread: 0.2, n: 6 }, mist: 0.5 },
-  { id: 'birds_burst', t0: 34, t1: 38, kind: 'sky', sky: { seed: 5, horizon: 0.6, sun: [0.3, 0.55] }, move: (u) => ({ z: 1.0, x: 0, y: lerp(-30, 30, smooth(u)) }) },
-  { id: 'rise_a', t0: 38, t1: 42.9, cam: { pos: [-3.5, 1.4, 49], look: [0.6, 8.4, 0.5], fov: 30 }, move: (u) => ({ z: 1.04, x: 0, y: lerp(-20, 0, smooth(u)) }), rays: { sx: -500, sy: -900, angle: 0.92, spread: 0.22 }, mist: 0.8 },
-  { id: 'rise_foot', t0: 42.9, t1: 45.3, cam: { pos: [-9.5, 0.9, 12], look: [-2.2, 2.0, 1.8], fov: 32 }, move: () => ({ z: 1.02, x: 0, y: 0 }), paint: { shadow: 0.4 }, mist: 0.3 },
-  { id: 'rise_c', t0: 45.3, t1: 51, cam: { pos: [6, 1.1, 31], look: [0.2, 9.8, 1.2], fov: 40 }, move: (u) => ({ z: lerp(1.0, 1.05, smooth(u)), x: 0, y: lerp(-30, 30, smooth(u)) }), rays: { sx: -300, sy: -900, angle: 1.0, spread: 0.24 }, mist: 0.5 },
-  { id: 'look_up', t0: 51, t1: 57, cam: { pos: [5.5, 2.5, -17], look: [0.6, 15.5, 2.5], fov: 40 }, move: (u) => ({ z: lerp(1.0, 1.06, smooth(u)), x: 0, y: lerp(24, -10, smooth(u)) }), paint: { sunScreen: [0.46, 0.2], skyGlow: '#fff8d8', skyTop: '#d8ecd8', shadow: 0 }, rays: { sx: 880, sy: -260, angle: 1.45, spread: 1.0, n: 11, alpha: 0.34 }, rim: 1 },
-  { id: 'ignite_a', t0: 57, t1: 59.3, cam: { pos: [-9, 8.5, -14], look: [0.4, 10.8, -1.4], fov: 26 }, move: (u) => ({ z: lerp(1.0, 1.05, u), x: 0, y: 0 }), blur: 2, paint: { sunScreen: [0.6, 0.15], shadow: 0 }, rim: 1 },
-  { id: 'ignite_ring', t0: 59.3, t1: 61, cam: { pos: [-7, 6.5, 70], look: [0, 6.5, 0], fov: 30 }, move: () => ({ z: 1.03, x: 0, y: 0 }), rays: { sx: -500, sy: -900, angle: 0.92, spread: 0.2 }, mist: 0.7 },
-  { id: 'launch', t0: 61, t1: 63, cam: { pos: [-5, 1.5, 60], look: [0, 12.5, 0], fov: 36 }, move: () => ({ z: 1.04, x: 0, y: 0 }), rays: { sx: -500, sy: -900, angle: 0.92, spread: 0.2 } },
-  { id: 'launch_up', t0: 63, t1: 65, cam: { pos: [3, 1.2, 9], look: [0.5, 60, -4], fov: 58 }, move: (u) => ({ z: lerp(1.0, 1.08, u), x: 0, y: 0 }), paint: { sunScreen: [0.5, 0.45], skyGlow: '#fffbe6', skyTop: '#e4f1dd', shadow: 0, imprint: 1 }, rays: { sx: 960, sy: 380, angle: 1.57, spread: 5.5, n: 16, alpha: 0.22, len: 1300 } },
-  { id: 'sky', t0: 65, t1: 73, kind: 'sky', sky: { seed: 9, horizon: 0.74, sun: [0.24, 0.66], tall: 1.7 }, move: (u) => ({ z: 1.0, x: 0, y: 0 }) },
-  { id: 'leaves', t0: 73, t1: 82, cam: { pos: [-6, 2.4, 58], look: [1, 8.6, 0], fov: 27 }, move: (u) => ({ z: lerp(1.06, 1.0, smooth(u)), y: lerp(-10, 40, smooth(u)), x: 0 }), paint: { shadow: 0, imprint: 1, seed: 3 }, rays: { sx: -500, sy: -900, angle: 0.92, spread: 0.24, alpha: 0.36 }, mist: 0.5, noRobot: true },
+  { id: 'wide_dawn', t0: 0, t1: 8, bg: 'wide', move: (u) => ({ z: lerp(1.0, 1.07, smooth(u)), y: lerp(70, 0, easeInOut(u, 2)), x: 0 }), rays: RAYS, mist: 1 },
+  { id: 'shoulder_bird', t0: 8, t1: 15, bg: 'soft', off: [60, 0, 1], cam: { pos: [10.5, 10.2, 17], look: [3.75, 10.95, 2.0], fov: 11.5 }, move: (u) => ({ z: lerp(1.0, 1.04, u), x: lerp(-14, 0, u), y: 0 }), mist: 0.3 },
+  { id: 'face_sun', t0: 15, t1: 21.5, bg: 'soft', off: [-70, 60, -1], cam: { pos: [-3.2, 2.0, 14.5], look: [0.1, 10.0, 3.3], fov: 17 }, move: (u) => ({ z: lerp(1.0, 1.05, u), x: 0, y: lerp(10, -6, u) }), rays: { sx: -700, sy: -500, angle: 0.5, spread: 0.16, n: 6 }, motes: 1 },
+  { id: 'chest_light', t0: 21.5, t1: 26.5, bg: 'soft', off: [90, -70, 1], cam: { pos: [4.6, 3.6, 15.5], look: [1.0, 7.8, 3.0], fov: 15 }, move: (u) => ({ z: lerp(1.0, 1.06, smooth(u)), x: 0, y: 0 }), motes: 0.7 },
+  { id: 'eyes_open', t0: 26.5, t1: 30, bg: 'soft', off: [-20, 90, -1], cam: { pos: [1.6, 1.4, 13], look: [0.15, 9.9, 3.5], fov: 12.5 }, move: (u) => ({ z: lerp(1.03, 1.0, u), x: 0, y: 0 }), motes: 0.7 },
+  { id: 'tremble', t0: 30, t1: 34, bg: 'tremble', move: () => ({ z: 1.02, x: 0, y: 0 }), rays: { sx: -600, sy: -700, angle: 0.75, spread: 0.2, n: 6 }, mist: 0.5 },
+  { id: 'birds_burst', t0: 34, t1: 38, bg: 'birds', kind: 'sky', move: (u) => ({ z: 1.0, x: 0, y: lerp(-30, 30, smooth(u)) }) },
+  { id: 'rise_a', t0: 38, t1: 42.9, bg: 'wide', move: (u) => ({ z: lerp(1.1, 1.14, u), x: 0, y: lerp(40, 70, smooth(u)) }), rays: RAYS, mist: 0.8 },
+  { id: 'rise_foot', t0: 42.9, t1: 45.3, bg: 'foot', move: () => ({ z: 1.02, x: 0, y: 0 }), mist: 0.3 },
+  { id: 'rise_c', t0: 45.3, t1: 51, bg: 'hero', move: (u) => ({ z: lerp(1.0, 1.05, smooth(u)), x: 0, y: lerp(-30, 30, smooth(u)) }), rays: { sx: -300, sy: -900, angle: 1.0, spread: 0.24 }, mist: 0.5 },
+  { id: 'look_up', t0: 51, t1: 57, bg: 'up', move: (u) => ({ z: lerp(1.0, 1.06, smooth(u)), x: 0, y: lerp(24, -10, smooth(u)) }), rays: { sx: 880, sy: -260, angle: 1.45, spread: 1.0, n: 11, behind: 1 }, rim: 1 },
+  { id: 'ignite_a', t0: 57, t1: 59.3, bg: 'soft', off: [0, 0, -1], cam: { pos: [-9, 8.5, -14], look: [0.4, 10.8, -1.4], fov: 26 }, move: (u) => ({ z: lerp(1.0, 1.05, u), x: 0, y: 0 }), rim: 1 },
+  { id: 'ignite_ring', t0: 59.3, t1: 61, bg: 'wide', move: () => ({ z: 1.0, x: 0, y: 30 }), rays: RAYS, mist: 0.7 },
+  { id: 'launch', t0: 61, t1: 63, bg: 'wide', move: (u) => ({ z: 1.0, x: 0, y: lerp(60, 100, easeOut(u)) }), rays: RAYS },
+  { id: 'launch_up', t0: 63, t1: 65, bg: 'zenith', move: (u) => ({ z: lerp(1.0, 1.08, u), x: 0, y: 0 }), rays: { sx: 960, sy: 380, angle: 1.57, spread: 5.5, n: 16, alpha: 0.22, len: 1300 } },
+  { id: 'sky', t0: 65, t1: 73, bg: 'sky', kind: 'sky', move: (u) => ({ z: 1.0, x: 0, y: 0 }) },
+  { id: 'leaves', t0: 73, t1: 82, bg: 'after', move: (u) => ({ z: lerp(1.06, 1.0, smooth(u)), y: lerp(-10, 40, smooth(u)), x: 0 }), rays: { ...RAYS, spread: 0.24, alpha: 0.36 }, mist: 0.5, noRobot: true },
 ];
+for (const c of SEQ) if (!c.cam) c.cam = BGS[c.bg].cam;
+export const BG_ORDER = [...new Set(SEQ.map((c) => c.bg))];
 export function cutAt(t) { for (const s of SEQ) if (t >= s.t0 && t < s.t1) return s; return SEQ[SEQ.length - 1]; }
 const HERO_ROCK = [-4.5, 0, 36];
 
@@ -45,7 +63,7 @@ export class Film {
     this.cel = new CelRenderer(W, H, { scale: celScale, samples });
     this.scene = new THREE.Scene();
     this.robot = buildRobot(7); this.scene.add(this.robot.root);
-    this.bg = {}; this.lastCelKey = '';
+    this.bg = {}; this.cams = {}; this.painting = null; this.lastCelKey = '';
     this.flyCam = new THREE.PerspectiveCamera(20, W / H, 1, 5000); this.flyCam.position.set(0, 0, 0); this.flyCam.lookAt(0, 0, -1); this.flyCam.updateMatrixWorld(true);
     this.tracks = this.buildTracks();
     this.debris = this.buildDebris();
@@ -83,17 +101,36 @@ export class Film {
     for (const [tt, nm, n] of [[T_KNEE, 'kneeR', 40], [T_KNEE + 0.5, 'footR', 30], [RISE_U(0.38), 'footR', 26], [RISE_U(0.3), 'wristR', 24]]) for (let i = 0; i < n; i++) emit(tt + r() * 0.5, nm, 1.6);
     return parts;
   }
-  background(cut) {
-    if (this.bg[cut.id]) return this.bg[cut.id];
-    let L;
-    if (cut.kind === 'sky') { L = paintSkySea(W, H, { pad: PAD, ...cut.sky }); }
+  // Painting is a generator so it can be done in slices between frames.
+  *paintGen(key) {
+    const B = BGS[key]; let L;
+    if (B.sky) L = yield* paintSkySeaGen(W, H, { pad: PAD, ...B.sky });
     else {
-      const extra = cut.id === 'leaves' ? ({ f, P, rng }) => { const p = P(...HERO_ROCK); rock(f, p.x, p.y + 6, p.s * 2.6, p.s * 1.5, makeRng(77), { lx: -0.6 }); } : null;
-      L = paintForest(cut.cam, W, H, { pad: PAD, seed: 3, extra, ...(cut.paint || {}) });
-      if (cut.blur) { softBlur(L.back, cut.blur); softBlur(L.sun, cut.blur); }
-      L.P0 = projector(L.cam, W, H, 0, 0);
+      const extra = B.paint.hero ? ({ f, P }) => { const p = P(...HERO_ROCK); rock(f, p.x, p.y + 6, p.s * 2.6, p.s * 1.5, makeRng(77), { lx: -0.6 }); } : null;
+      L = yield* paintForestGen(B.cam, W, H, { pad: PAD, seed: 3, extra, ...B.paint });
+      if (B.blur) { softBlur(L.back, B.blur); softBlur(L.sun, B.blur); }
     }
-    return (this.bg[cut.id] = L);
+    this.bg[key] = L; return L;
+  }
+  ready(t) { return !!this.bg[cutAt(t).bg]; }
+  // Advance background painting by about `ms` milliseconds; `first` = the set needed soonest.
+  paintSome(ms, first) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) {
+      if (!this.painting) {
+        const order = first ? [first, ...BG_ORDER] : BG_ORDER; const key = order.find((k) => !this.bg[k]);
+        if (!key) return true;
+        this.painting = { key, gen: this.paintGen(key) };
+      }
+      if (this.painting.gen.next().done) this.painting = null;
+    }
+    return BG_ORDER.every((k) => this.bg[k]);
+  }
+  paintProgress() { return BG_ORDER.filter((k) => this.bg[k]).length / BG_ORDER.length; }
+  background(cut) {
+    while (!this.bg[cut.bg]) this.paintSome(50, cut.bg);
+    if (!this.cams[cut.id]) { if (!cut.cam) { this.cams[cut.id] = { cam: this.flyCam, P0: null }; return this.bg[cut.bg]; } const cam = makeCamera(cut.cam, W, H); this.cams[cut.id] = { cam, P0: projector(cam, W, H, 0, 0) }; }
+    return this.bg[cut.bg];
   }
   jointScreen(name, P, off) { const v = new THREE.Vector3(); this.robot.j[name].getWorldPosition(v); if (off) v.add(off); return P(v.x, v.y, v.z); }
 
@@ -116,7 +153,7 @@ export class Film {
 
     // --- cel pass (only redrawn when the drawing changes) ---
     let robotVisible = !cut.noRobot && cut.id !== 'birds_burst';
-    let celCam = L.cam; let rootY = 0; let flyInfo = null; let lineScale = 1;
+    const CC = this.cams[cut.id]; let celCam = CC.cam; let rootY = 0; let flyInfo = null; let lineScale = 1;
     const tau = t - CUES.launch;
     if (cut.id === 'launch' && tau > 0) { rootY = 7 * tau + 0.5 * 190 * tau * tau; if (rootY > 80) robotVisible = false; }
     if (cut.id === 'launch_up') { rootY = 46 + 150 * Math.pow(u, 0.7) + 30 * u; }
@@ -142,7 +179,7 @@ export class Film {
       celGlobals.uGrowth.value = 1;
       this.cel.render(this.scene, celCam, { seed: st.index % 997, focus, lineScale });
     }
-    const P = L.P0;
+    const P = CC.P0;
 
     // --- composite ---
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -153,19 +190,22 @@ export class Film {
 
     if (cut.kind === 'sky') this.drawSkyShot(ctx, cut, L, t, tl, u, mv, setK, flyInfo, robotVisible);
     else {
-      setK(0.94, PAD); ctx.drawImage(L.back, 0, 0);
-      if (sunBG > 0) { ctx.globalAlpha = sunBG; ctx.drawImage(L.sun, 0, 0); ctx.globalAlpha = 1; }
+      setK(0.94, PAD);
+      if (cut.off) { if (cut.off[2] < 0) { ctx.translate(L.W, 0); ctx.scale(-1, 1); } ctx.translate(L.W / 2 + cut.off[0], L.H / 2 + cut.off[1]); ctx.scale(1.2, 1.2); ctx.translate(-L.W / 2, -L.H / 2); }
+      ctx.drawImage(L.back, 0, 0);
+      if (sunBG > 0 && L.sun) { ctx.globalAlpha = sunBG; ctx.drawImage(L.sun, 0, 0); ctx.globalAlpha = 1; }
       setK(0.97, 0);
-      if (cut.mist) FX.drawMist(ctx, W, t, { y: H * 0.5, h: H * 0.42, alpha: 0.5 * cut.mist * this.mistAmt(t), speed: 5, scale: 2.6, phase: 1 });
+      if (cut.mist) FX.drawMist(ctx, W, t, { y: H * 0.5, h: H * 0.42, alpha: 0.4 * cut.mist * this.mistAmt(t), speed: 5, scale: 2.6, phase: 1 });
       setK(1, 0);
       this.under(ctx, cut, L, P, t, tl, u, st);
+      if (cut.rays && cut.rays.behind && sunBG > 0) FX.drawRays(ctx, W, H, t, { seed: 3, ...cut.rays, alpha: 0.36 * sunBG });
       if (robotVisible) ctx.drawImage(this.cel.canvas, 0, 0);
       this.mid(ctx, cut, L, P, t, tl, u, st, sunBG);
       // sunbeams fall across the giant, behind the foreground
-      if (cut.rays && sunBG > 0) { const boost = cut.id === 'launch_up' ? 1 : 1; FX.drawRays(ctx, W, H, t, { alpha: (cut.rays.alpha ?? 0.3) * sunBG * boost, seed: 3, ...cut.rays, alphaX: 0 }); }
-      if (cut.mist) FX.drawMist(ctx, W, t, { y: H * 0.62, h: H * 0.36, alpha: 0.42 * cut.mist * this.mistAmt(t), speed: 9, scale: 3.4, phase: 2 });
+      if (cut.rays && !cut.rays.behind && sunBG > 0) FX.drawRays(ctx, W, H, t, { seed: 3, ...cut.rays, alpha: (cut.rays.alpha ?? 0.26) * sunBG });
+      if (cut.mist) FX.drawMist(ctx, W, t, { y: H * 0.62, h: H * 0.36, alpha: 0.3 * cut.mist * this.mistAmt(t), speed: 9, scale: 3.4, phase: 2 });
       const sway = cut.id === 'ignite_ring' ? 26 * Math.exp(-Math.max(0, t - CUES.windRing - 0.25) * 2.2) * (t > CUES.windRing + 0.2 ? Math.sin((t - CUES.windRing) * 22) : 0) : 0;
-      setK(1.12, PAD); ctx.translate(sway, 0); ctx.drawImage(L.front, 0, 0);
+      if (!cut.off) { setK(1.12, PAD); ctx.translate(sway, 0); ctx.drawImage(L.front, 0, 0); }
       setK(1, 0);
       this.over(ctx, cut, L, P, t, tl, u, st, sunBG);
     }
@@ -214,7 +254,7 @@ export class Film {
       }
     }
     if (id.startsWith('rise')) {
-      const bursts = [[T_KNEE, [-1.8, 0, 0.6], 2.6, 11, 1.2], [T_KNEE + 0.25, [-3.9, 0, 0.8], 1.8, 12, 0.8], [T_FOOT1, [-1.95, 0, 2.2], 3.6, 13, 1.7], [T_FOOT1 + 0.1, [-1.0, 0, -1], 2.8, 14, 1.3], [T_FOOT2, [1.9, 0, 2.4], 3.0, 15, 1.5]];
+      const bursts = [[T_KNEE, [-1.8, 0, 0.6], 2.6, 11, 1.2], [T_KNEE + 0.25, [-3.9, 0, 0.8], 1.8, 12, 0.8], [T_FOOT1, [-1.95, 0, 2.2], 2.1, 13, 1.7], [T_FOOT1 + 0.1, [-1.0, 0, -1], 1.7, 14, 1.3], [T_FOOT2, [1.9, 0, 2.4], 3.0, 15, 1.5]];
       for (const [bt, w, sc, sd, sp] of bursts) { const p = P(w[0], w[1], w[2]); if (p) FX.dustBurst(ctx, p.x, p.y, p.s * sc, t - bt, sd, { spread: sp, dur: 2.8 }); }
     }
     if (id === 'ignite_a' || id === 'ignite_ring' || id === 'launch') this.engineFlames(ctx, P, t, st, id);
@@ -244,7 +284,7 @@ export class Film {
 
   heroBird(ctx, P, t) {
     const perch = this.jointScreen('shoulderL', P, new THREE.Vector3(0.75, 1.72, 0.85)); if (!perch) return;
-    const tt = FX.on2(t); const land = CUES.birdLand; const size = 92;
+    const tt = FX.on2(t); const land = CUES.birdLand; const size = 150;
     if (tt < land) {
       const u = clamp((tt - (land - 2.3)) / 2.3); if (u <= 0) return;
       const e = easeOut(u, 1.7); const x = lerp(W + 140, perch.x, e) + Math.sin(u * 7) * 26 * (1 - u), y = lerp(perch.y - 420, perch.y - 30, e) - Math.sin(u * Math.PI) * 120 + Math.sin(u * 11) * 16 * (1 - u);
@@ -280,11 +320,11 @@ export class Film {
   }
   windRing(ctx, P, t) {
     const e = t - CUES.windRing; if (e < 0 || e > 2.6) return; const tt = FX.on2(e);
-    const rad = 78 * (1 - Math.exp(-tt * 2.1)); const n = 46; const fadeK = clamp((tt - 0.9) / 1.4);
+    const rad = 78 * (1 - Math.exp(-tt * 2.1)); const n = 46; const fadeK = clamp((tt - 0.5) / 1.3);
     const pts = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; const rr = rad * (0.94 + 0.12 * hash1(i, 71)); const p = P(Math.cos(a) * rr, 0, Math.sin(a) * rr); if (p) pts.push([p, a, i]); }
     pts.sort((a, b) => b[0].depth - a[0].depth);
-    for (const [p, a, i] of pts) FX.billow(ctx, p.x, p.y - p.s * 1.2, p.s * (2.2 + 2.6 * Math.min(1, tt * 1.4)) * (0.7 + 0.6 * hash1(i, 72)), 500 + i, { age: tt, erode: fadeK, light: '#f4ead0', shade: '#c0b4b4', line: '#8a7a74' });
+    for (const [p, a, i] of pts) FX.billow(ctx, p.x, p.y - Math.min(p.s, 30) * 1.2, Math.min(p.s, 22) * (2.2 + 2.6 * Math.min(1, tt * 1.4)) * (0.7 + 0.6 * hash1(i, 72)), 500 + i, { age: tt, erode: fadeK, light: '#f4ead0', shade: '#c0b4b4', line: '#8a7a74' });
     // a bright pressure line just ahead of the dust
     if (tt < 0.9) { ctx.save(); ctx.strokeStyle = rgb('#fffbe8', 0.8 * (1 - tt / 0.9)); ctx.lineWidth = 5; ctx.beginPath(); let first = true; for (let i = 0; i <= 80; i++) { const a = (i / 80) * 6.283; const p = P(Math.cos(a) * rad * 1.08, 0.3, Math.sin(a) * rad * 1.08); if (!p) { first = true; continue; } first ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); first = false; } ctx.stroke(); ctx.restore(); }
   }

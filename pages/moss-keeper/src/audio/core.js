@@ -111,8 +111,8 @@ export class Track {
 
 /** Fixed set of voices; notes must be allocated in chronological order. Steals the voice that frees first. */
 export class Pool {
-  constructor(n, make, gap = 1.5) {
-    this.voices = []; this.gap = gap;
+  constructor(n, make, gap = 3) {
+    this.voices = []; this.gap = gap; this.steals = 0;
     for (let i = 0; i < n; i++) {
       const v = make(i);
       v.free = -1e9; v.t0 = Infinity; v.t1 = -Infinity; v.idx = i; v.spans = [];
@@ -125,6 +125,7 @@ export class Pool {
     for (const v of this.voices) if (v.free <= t && (!best || v.free < best.free)) best = v;
     if (!best) {
       for (const v of this.voices) if (!best || v.free < best.free) best = v;
+      this.steals++;
       for (const tr of best.cont) tr.cut(t - 0.008);
       for (const tr of best.gains) tr.lin(t - 0.001, 0);
     }

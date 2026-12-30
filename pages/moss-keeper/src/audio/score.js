@@ -155,6 +155,7 @@ export function buildScore() {
       St(K(s), d * u + 0.05, N(n) + 12, 0.5 * v, o);
       St(K(s), d * u + 0.05, N(n) - 12, 0.62 * v, o);
       Ce(K(s), 1.2, N(n) + 12, (d >= 2 || s % 6 === 0 ? 0.6 : 0.42) * v);
+      P(K(s), d * u + 0.35, n, 0.74 * v); P(K(s) + 0.006, d * u + 0.35, N(n) + 12, 0.6 * v);
     }
     const harm = [
       { b: 'D2', ch: ['A3', 'D4', 'F#4'], arp: ['D4', 'A4', 'D5', 'F#5', 'A5', 'D6'], h: ['D4', 'A3'] },
@@ -168,12 +169,12 @@ export function buildScore() {
     ];
     harm.forEach((hh, i) => {
       const s = i * 3, t = K(s), v = dyn(s), len = 3 * u;
-      for (const n of hh.ch) St(t, len + 0.06, n, 0.55 * v, { att: 0.12, rel: 0.3 });
+      for (const n of hh.ch) St(t, len + 0.06, n, 0.44 * v, { att: 0.12, rel: 0.3 });
       Bs(t, len - 0.03, hh.b, 0.95 * v, { att: 0.05, rel: 0.2 }); Bs(t, len - 0.03, N(hh.b) + 12, 0.7 * v, { att: 0.05, rel: 0.2 });
       hh.arp.forEach((n, j) => Hp(K(s + j * 0.5), 1.1, n, (0.55 + (j === 0 ? 0.12 : 0)) * v));
-      Hn(t, len + 0.02, hh.h[0], 0.72 * v, { att: 0.08, rel: 0.25 }); Hn(t, len + 0.02, hh.h[1], 0.6 * v, { att: 0.08, rel: 0.25 });
-      P(t, 1.6, hh.b, 0.8 * v); P(t + 0.008, 1.6, N(hh.b) + 12, 0.75 * v);
-      hh.ch.forEach((n, j) => P(t + 0.012 + j * 0.006, 1.4, n, 0.6 * v));
+      Hn(t, len + 0.02, hh.h[0], 0.62 * v, { att: 0.08, rel: 0.25 }); Hn(t, len + 0.02, hh.h[1], 0.5 * v, { att: 0.08, rel: 0.25 });
+      P(t, 1.1, hh.b, 0.8 * v); P(t + 0.008, 1.1, N(hh.b) + 12, 0.75 * v);
+      hh.ch.forEach((n, j) => P(t + 0.012 + j * 0.006, 1.0, n, 0.55 * v));
     });
     Ti(K(0), 'D2', 1.0); Ti(K(0) + 0.01, 'D3', 0.6); Ti(K(12), 'G2', 0.8); Ti(K(18), 'E2', 0.7);
     roll(K(10.6), K(12) - 0.03, 'G2', 0.2, 0.6);
@@ -201,8 +202,8 @@ export function buildScore() {
 
   // tone / tremolo lanes for the string section
   const cut = new Track(1900);
-  cut.set(0, 1900).hold(C.trembleStart).lin(C.birdsBurst, 2500).hold(C.riseStart).lin(C.riseEnd, 4300)
-    .lin(C.headUp, 2400).hold(C.windRing).lin(C.launch, 4200).lin(C.skyEnter, 5200).hold(lerp(C.skyEnter, C.quiet, 0.75)).lin(C.quiet + 0.6, 2300);
+  cut.set(0, 1900).hold(C.trembleStart).lin(C.birdsBurst, 2500).hold(C.riseStart).lin(C.riseEnd, 5000)
+    .lin(C.headUp, 2400).hold(C.windRing).lin(C.launch, 4600).lin(C.skyEnter, 6800).hold(lerp(C.skyEnter, C.quiet, 0.75)).lin(C.quiet + 0.6, 2300);
   const trem = new Track(0);
   trem.set(0, 0).hold(C.trembleStart - 0.2).lin(C.trembleStart + 0.6, 0.7).hold(C.riseStart - 0.3).lin(C.riseStart + 0.4, 0)
     .hold(C.windRing).lin(C.windRing + 0.3, 0.9).hold(C.launch - 0.05).lin(C.launch + 0.35, 0);

@@ -34,7 +34,7 @@ def _puffs(C, A, P, tones, line, Lx, Ly, Lz, lw):
                     if k <= 0: continue
                     if k < 1: a *= k
                 d = q / (r * lob); nz = math.sqrt(max(0.0, 1 - d * d)); wob = _vn(u / r * 2.7 + 3, v / r * 2.7 + 3, sd + 1, s1 + 4) - .5
-                l = (dx / r) * Lx + (dy / r) * Ly + nz * Lz + wob * .55 - shd
+                l = (dx / r) * Lx + (dy / r) * Ly + nz * Lz + wob * .34 - shd
                 t = 0 if l > .42 else (1 if l > -.02 else (2 if l > -.52 else 3))
                 b0, b1, b2 = tones[t, 0], tones[t, 1], tones[t, 2]
                 if lw > 0 and e < lw * (1.3 - .9 * l):
@@ -44,11 +44,12 @@ def _puffs(C, A, P, tones, line, Lx, Ly, Lz, lw):
                 A[y, x] = A[y, x] + (1 - A[y, x]) * a
 
 
-def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H):
-    """returns premultiplied colour and alpha"""
+def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H, soft=0.0):
+    """returns premultiplied colour and alpha. soft: airbrushed edge in px"""
     C = np.zeros((h, w, 3), np.float32); A = np.zeros((h, w), np.float32)
     P = np.asarray(puffs, np.float64)
     if len(P): _puffs(C, A, P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw))
+    if soft and len(P): C, A = cv2.GaussianBlur(C, (0, 0), soft), cv2.GaussianBlur(A, (0, 0), soft)
     return C, A
 
 
@@ -74,38 +75,63 @@ class Plume:
             x, y, z = xf(q[0], q[1]); r = q[4] * (.35 + (q[11] - .35) * (1 - (1 - a) ** 2.4)) * z
             o.append((x, y, r, q[7] + math.floor(t * 12) * .013, q[8], q[9], q[14], max(0, (a - .42) / .58), 1.0))
         o.sort(key=lambda v: v[1] + v[2] * .25)
+        if len(o) > 3:                                      # puffs hidden from the light by their neighbours fall into shade
+            a = np.array(o); q = a[:, :2] + np.array([.62, -.78]) * a[:, 2:3] * 1.15; k = np.exp(-(((q[:, None] - a[None, :, :2]) ** 2).sum(-1)) / (a[None, :, 2] * .95) ** 2) * (a[None, :, 7] < .5); np.fill_diagonal(k, 0)
+            a[:, 6] += .85 * np.clip(k.sum(1) * .55, 0, 1) - .16; return [tuple(v) for v in a]
         return o
 
 
 # pouring soil --------------------------------------------------------------------------
-@njit(cache=True, parallel=True, fastmath=True)
-def _pour(h, w, S, t):
-    """S rows: x0 y0 x1 y1 (lip of the pour), length, strength, seed. value 0..1 = light/dark soil"""
-    A = np.zeros((h, w), np.float32); T = np.zeros((h, w), np.float32)
-    for x in prange(w):
-        for i in range(S.shape[0]):
-            x0, y0, x1, y1, L, k, sd = S[i]
-            if k <= 0: continue
-            lo, hi = min(x0, x1), max(x0, x1); m = 6 + L * .03
-            if x < lo - m or x > hi + m: continue
-            u = (x - x0) / (x1 - x0 + 1e-6); u = 0.0 if u < 0 else (1.0 if u > 1 else u); top = y0 + (y1 - y0) * u
-            ed = 1.0 if lo <= x <= hi else 1 - (lo - x if x < lo else x - hi) / m
-            for y in range(int(max(0, top)), int(min(h, top + L))):
-                d = (y - top) / L; fall = math.sqrt(d + .02)
-                X = x + (d * 10) * (_vn(x * .02, y * .006, t, 5) - .5) * 3
-                n = .55 * _vn(X * .085, fall * 7.5 - t * 3.4, sd, 11) + .30 * _vn(X * .23, fall * 15 - t * 7.0, sd, 12) + .15 * _vn(X * .6, fall * 34 - t * 15, sd, 13)
-                th = 1.02 - k * ed * (.62 - .42 * d)
-                if n > th:
-                    v = min(1.0, (n - th) * 28)
-                    if v > A[y, x]:
-                        A[y, x] = v; T[y, x] = 1.0 if _vn(X * .05, fall * 5 - t * 3.2, sd + 4, 14) > .52 else 0.0
-    return A, T
+@njit(cache=True, fastmath=True)
+def _grains(C, A, G, cols):
+    """G rows: x y vx vy size tone. fine earth falls as thin dashes, clods as rough chips that turn"""
+    h, w = A.shape
+    for i in range(len(G)):
+        x0, y0, vx, vy, r, tn = G[i]; t = int(tn); v = math.sqrt(vx * vx + vy * vy) + 1e-6; dx, dy = vx / v, vy / v; chip = r > 1.9
+        L = 0.0 if chip else r * 2 + v * .013; m = r * 1.5 + 1.5; x1, y1 = x0 - dx * L, y0 - dy * L; an = y0 * .013 + i * 1.7; ca, sa = math.cos(an), math.sin(an)
+        ya, yb = int(max(0, min(y0, y1) - m)), int(min(h - 1, max(y0, y1) + m)); xa, xb = int(max(0, min(x0, x1) - m)), int(min(w - 1, max(x0, x1) + m))
+        for y in range(ya, yb + 1):
+            for x in range(xa, xb + 1):
+                ex, ey = x - x0, y - y0
+                if chip:
+                    # five-sided chip, no two alike
+                    p, q = ex * ca + ey * sa, (-ex * sa + ey * ca) * (1.15 + .5 * math.sin(i * 2.3)); e = 9.0
+                    for k in range(5):
+                        f = k * 1.2566 + .5 * math.sin(i * 1.1 + k * 2.7); e = min(e, r * (.80 + .28 * math.sin(i * 3.1 + k * 4.1)) - p * math.cos(f) - q * math.sin(f))
+                    a = e + .5; k0 = .72 if p * .6 + q > r * .1 else 1.0
+                else:
+                    q = -(ex * dx + ey * dy); p = abs(-ex * dy + ey * dx); u = q / L; k0 = 1.0
+                    if u < 0 or u > 1: continue
+                    a = r * .62 * math.sin(3.1416 * min(1.0, u * .8 + .16)) - p + .5; a = min(a, .85)
+                if a <= 0: continue
+                a = min(a, 1.0)
+                for k in range(3): C[y, x, k] = C[y, x, k] * (1 - a) + cols[t, k] * k0 * a
+                A[y, x] += (1 - A[y, x]) * a
 
 
-def pour(S, t, light=(.50, .37, .26), dark=(.31, .22, .17), w=W, h=H):
-    if len(S) == 0: return np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
-    A, T = _pour(h, w, np.asarray(S, np.float64), float(t))
-    return (np.float32(light) * T[..., None] + np.float32(dark) * (1 - T[..., None])) * A[..., None], A
+class Soil:
+    """earth running off an edge: ragged streams of grains, stray clods, a thin veil of dust. px, seconds"""
+    def __init__(s, seed=0, g=980.): s.r = np.random.default_rng(seed); s.G = np.zeros((0, 6)); s.g = g; s.d = Plume(seed + 5)
+
+    def emit(s, n, a, b, v=(0, 50), size=(.9, 5.0), t=0.0, k=5, ph=0.0, dust=.4):
+        r = s.r; n = int(n) + (r.random() < n % 1)
+        if n <= 0: return
+        j = r.integers(0, k, n); c = (j + .5) / k + .42 / k * np.sin(t * (1.1 + .37 * j) + j * 2.1 + ph); u = np.where(r.random(n) < .82, c + r.normal(size=n) * .13 / k, r.random(n)).clip(0, 1)
+        z = size[0] + (size[1] - size[0]) * r.random(n) ** 4.2; q = r.random(n) / 24; vx = v[0] + r.normal(size=n) * 24; vy = v[1] * r.uniform(.2, 1.6, n)
+        x = a[0] + (b[0] - a[0]) * u + vx * q; y = a[1] + (b[1] - a[1]) * u + r.uniform(-4, 8, n) + vy * q + .5 * s.g * q * q
+        s.G = np.concatenate([s.G, np.stack([x, y, vx, vy + s.g * q, z, r.choice(3, n, p=(.52, .33, .15))], 1)])
+        if r.random() < dust: u = r.random(); s.d.emit(1, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + 20, v[0] * .5, 250, (14, 40), (.8, 1.7), 16, 10, 1.7, 1.1, -30, -.05, t, .3)
+
+    def step(s, dt, wind=0.0, floor=1e9):
+        G = s.G
+        if len(G): G[:, 3] += s.g * dt; G[:, 3] = np.minimum(G[:, 3], 560 + 190 * G[:, 4]); G[:, 2] += (wind - G[:, 2]) * dt * .8 / G[:, 4]; G[:, :2] += G[:, 2:4] * dt; s.G = G[G[:, 1] < floor]
+        s.d.step(dt, wind)
+
+    def draw(s, t, cols=((.36, .25, .20), (.55, .39, .27), (.80, .60, .38)), veil=((.86, .72, .52), (.74, .60, .45), (.60, .49, .40), (.50, .41, .37)), op=.42, w=W, h=H): return soil(s.G, s.d.draw(t), cols, veil, op, w, h)
+
+
+def soil(G, puffs, cols, veil, op=.42, w=W, h=H):
+    C, A = smoke(puffs, veil, w=w, h=h, soft=5.0); C *= op; A *= op; _grains(C, A, np.asarray(G, np.float64), np.asarray(cols, np.float32)); return C, A
 
 
 # leaves -----------------------------------------------------------------------------------
@@ -175,18 +201,19 @@ def strokes(paths, w=W, h=H):
 # jets ------------------------------------------------------------------------------------------
 @njit(cache=True, parallel=True, fastmath=True)
 def _jet(h, w, x0, y0, dx, dy, L, R0, R1, t, sd, k):
-    """0 outside, 1 outer flame, 2 middle, 3 core: jagged tongues that tear off at the end"""
+    """0 outside, 1 outer flame, 2 middle, 3 core. long tongues drawn along the blast, torn at the end"""
     o = np.zeros((h, w), np.float32); m = math.hypot(dx, dy); dx /= m; dy /= m
     for y in prange(h):
         for x in range(w):
             a = (x - x0) * dx + (y - y0) * dy
-            if a < -R0 * .3 or a > L * 1.25: continue
-            b = -(x - x0) * dy + (y - y0) * dx; u = a / L; U = max(u, 0.0)
-            r = R0 + (R1 - R0) * (U ** .6) if u < .35 else (R0 + (R1 - R0) * (.35 ** .6)) * max(0.0, 1 - (u - .35) / .80) ** .55
-            n = .6 * _vn(b / R1 * 1.6 + 7, u * 3.2 - t * 5.5, sd, 3) + .4 * _vn(b / R1 * 4.0, u * 8.0 - t * 11.0, sd + 3, 4)
-            q = abs(b) / (r + 1e-6) + (n - .5) * (.35 + 1.5 * U) + max(0.0, U - .62) * 1.35
-            if a < 0: q += (a / (R0 * .3)) ** 2
-            o[y, x] = 0 if q > 1 else (1 if q > .70 else (2 if q > .40 else 3))
+            if a < -R0 * .25 or a > L * 1.2: continue
+            b = -(x - x0) * dy + (y - y0) * dx; U = max(a / L, 0.0); D = max(a / R0, 0.0); r = R0 + (R1 - R0) * min(1.0, D / 5)
+            c = b / r                                                   # streaks fan out with the flame
+            if abs(c) > 1.7: continue
+            n = .46 * _vn(c * 3.0 + 7, D * .52 - t * 8.5, sd, 3) + .33 * _vn(c * 7.5, D * .95 - t * 14.0, sd + 3, 4) + .21 * _vn(c * 17., D * 1.6 - t * 21., sd + 5, 5)
+            q = abs(c) + (n - .5) * (.55 + 1.15 * min(1.0, D * .22)) + max(0.0, U - .55) * 2.0
+            if a < 0: q += (a / (R0 * .25)) ** 2
+            o[y, x] = 0 if q > .92 else (1 if q > .70 else (2 if q > .44 else 3))
     return o
 
 

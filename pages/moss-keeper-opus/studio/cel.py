@@ -17,13 +17,13 @@ for k, v in {PAINT: (222, 214, 192), PAINT2: (209, 204, 184), IRON: (112, 104, 1
              FLY: (246, 206, 92), FLB: (128, 146, 214), SOIL: (112, 84, 62), INK: (40, 30, 28), GROUND: (110, 130, 80),
              UNDER: (128, 118, 112), RUST: (150, 92, 60), RUSTL: (192, 152, 112), CHIP: (128, 116, 108),
              MOSSF: (132, 146, 82), GRIME: (190, 182, 160), HL: (255, 252, 240),
-             21: (92, 126, 178), 22: (226, 142, 74), 23: (244, 238, 224), 24: (44, 38, 42), 25: (74, 92, 128), 26: (86, 78, 74)}.items():
+             21: (92, 126, 178), 22: (226, 142, 74), 23: (244, 238, 224), 24: (44, 38, 42), 25: (74, 92, 128), 26: (86, 78, 74), 27: (206, 208, 214), 28: (150, 156, 172)}.items():
     BASE[k] = v
 
 
 # edges --------------------------------------------------------------------------------
 @njit(cache=True, parallel=True, fastmath=True)
-def _edges(z, n, cls, pid, oid, fol, zthr, crease):
+def _edges(z, n, cls, pid, oid, fol, zthr, crease, leaf):
     """weight map: 0 none, else line strength .3...1, painted on the nearer side"""
     h, w = z.shape
     E = np.zeros((h, w), np.float32)
@@ -48,7 +48,7 @@ def _edges(z, n, cls, pid, oid, fol, zthr, crease):
                     jump = dz - 1.5 * s if (abs(z0 - zz0) < dz * .5 and abs(z1 - zz1) < dz * .5) else 0.0
                     near0 = z0 <= z1
                     if f0 and f1:
-                        if jump > zthr * zm * 9: e = .5
+                        if jump > zthr * zm * 9 * leaf: e = .5
                     elif f0 != f1:
                         e = .55 if jump < zthr * zm else .75
                     elif oid[y, x] != oid[y1, x1]:
@@ -59,7 +59,7 @@ def _edges(z, n, cls, pid, oid, fol, zthr, crease):
                         e = .55
                     else:
                         dt = n[y, x, 0] * n[y1, x1, 0] + n[y, x, 1] * n[y1, x1, 1] + n[y, x, 2] * n[y1, x1, 2]
-                        if dt < crease: e = .45
+                        if dt < crease and c0 != 8: e = .45
                 if e > 0:
                     if near0: yy, xx = y, x
                     else: yy, xx = y1, x1
@@ -201,10 +201,12 @@ def _raster(A, S, W, a0, grain, seed):
                 if v > A[y, x]: A[y, x] = min(1.0, v)
 
 
+@njit(cache=True, fastmath=True)
 def n1(s, seed):
     """smooth 1-D noise -1..1"""
-    P = np.zeros((len(s), 3)); P[:, 0] = s; P[:, 1] = seed * 7.13 % 1000
-    return (fbm(P, 1.0, 2, 77) - .5) * 2.6
+    o = np.empty(len(s)); y = seed * 7.13 % 1000
+    for i in range(len(s)): o[i] = ((.5 * _vn(s[i], y, 0., 77) + .25 * _vn(s[i] * 2.03 + 17.3, y * 2.03 - 9.1, 4.7, 78)) / .75 - .5) * 2.6
+    return o
 
 
 def ink(E, d, scale, weight=1.0, boil=0, light2d=(.6, -.8), minlen=7, wob=.45, shade=None):
@@ -341,6 +343,7 @@ def paint(d, scene, scale, boil=0):
     deep = (ndl + wv * .25) < scene.get("deep", -.62)
     deep = nblur(deep.astype(np.float32), v, s) > .5
     # colour classes
+    cls = _mark(cls, oid, d["op"])
     cc = np.zeros(cls.shape, np.int32)
     _weather(cls.astype(np.int32), oid.astype(np.int32), d["op"].astype(np.float32), d["up"].astype(np.float32),
              d["ed"].astype(np.float32), cc, scene.get("wear", 1.0), scene.get("moss", .5))
@@ -356,52 +359,77 @@ def paint(d, scene, scale, boil=0):
     C = BASE[cc].copy()
     # foliage: three or four tones by form + luck
     r = d["rnd"]
-    f = np.clip(ndl * .55 + (r - .5) * .75 + .18, -1, 1)
+    lr = scene.get("leafrnd", .75); f = np.clip(ndl * (.55 + .5 * (.75 - lr)) + (r - .5) * lr + .18, -1, 1)
+    mass = fol & (np.abs(d["ed"] - 5) < .5)                       # crown hearts and turf: leafy patches from noise
+    if mass.any():
+        q = P[mass.ravel()]; nz = (fbm(q, 5.5, 2, 71) - .5) * 1.5 + (fbm(q, 1.6, 2, 72) - .5) * 1.2; f[mass] = np.clip(ndl[mass] * .55 - .12 + nz, -1, 1)
     tone = np.where(f > .62, 1.24, np.where(f > .22, 1.04, np.where(f > -.18, .84, .66)))
     tint = np.stack([tone * (1 + .06 * (r - .5)), tone, tone * (1 - .10 * (r - .5))], -1)
-    C = np.where((fol & (cls != FLW) & (cls != FLY) & (cls != FLB))[..., None], C * tint, C)
+    k = fol & (cls != FLW) & (cls != FLY) & (cls != FLB); C[k] *= tint[k] * np.float32(scene.get("fol", (1, 1, 1)))
     K = np.asarray(scene["key"], np.float32); S_ = np.asarray(scene["amb"], np.float32); D_ = np.asarray(scene.get("dark", np.array(scene["amb"]) * .72), np.float32)
+    if "sky" in scene:
+        q = -np.asarray(scene["skydir"], np.float32); q /= np.linalg.norm(q)
+        k2 = nblur(((sn @ q + wv * .22) > scene.get("skyterm", .30)).astype(np.float32), v, s) > .5; S_ = np.where((k2 & ~deep)[..., None], np.float32(scene["sky"]), S_)
     lum = np.where(key[..., None], K, np.where(deep[..., None], D_, S_))
     under = (cls == UNDER) | (cls == DARK)
     lum = np.where(under[..., None], np.where(key[..., None], S_ * 1.05, D_), lum)
     C = C * lum
     glow = np.zeros((h, w), np.float32)
-    pe, pl = scene.get("eyes", 0.0), scene.get("lamp", 0.0)
+    pe, pl = scene.get("eyes", 0.0), scene.get("lamp", 0.0)          # eyes: one level, or (left, right)
+    def box(m, pad=0):
+        """window around a mask"""
+        r, c = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0)); return slice(max(r[0] - pad, 0), r[-1] + 1 + pad), slice(max(c[0] - pad, 0), c[-1] + 1 + pad)
     m = cls == LENS
     if m.any():
-        o = d["op"]; r = _eye_r(o, m)
-        if pe <= 0:
-            C = np.where((m & (r > .72))[..., None], np.float32([30, 34, 40]), C)
-            C = np.where((m & (r <= .72))[..., None], np.float32([52, 62, 68]) * S_, C)
-        else:
-            rim, mid, hot = np.float32(scene.get("eyecol", ((206, 104, 40), (255, 178, 74), (255, 240, 190))))
-            q = min(pe, 1.0)
-            C = np.where(m[..., None], np.float32([44, 40, 40]) * (1 - q) + rim * q, C)
-            C = np.where((m & (r < .80 * (.35 + .65 * q)))[..., None], mid * q + C * (1 - q), C)
-            C = np.where((m & (r < .46 * (.35 + .65 * q)))[..., None], hot * q + C * (1 - q), C)
-            glow = np.maximum(glow, m * q)
-    m = cls == LAMP
-    if pl > 0 and "lampat" in scene:
+        z = box(m); m = m[z]; o = d["op"][z]; r = _eye_r(o, m); lk = scene.get("look", (0, 0)); ri = _eye_r(o, m, lk); hl = m & (_eye_r(o, m, (.36, .42)) < .17)
+        eL, eR = pe if isinstance(pe, (tuple, list)) else (pe, pe); q = np.where(o[..., 0] > 0, eL, eR).astype(np.float32).clip(0, 1); q3 = q[..., None]
+        am = np.asarray(scene["amb"], np.float32)
+        off = np.where((r > .76)[..., None], np.float32([26, 30, 36]), np.float32([62, 74, 82]) * am); off = np.where(hl[..., None], np.float32([206, 220, 214]) * K, off)
+        rim, mid, hot = np.float32(scene.get("eyecol", ((206, 104, 40), (255, 178, 74), (255, 240, 190)))); g = .35 + .65 * q
+        on = np.where((r > .90)[..., None], rim * .55, rim); on = np.where((ri < .74 * g)[..., None], mid, on); on = np.where((ri < .42 * g)[..., None], hot, on)
+        on = np.where(hl[..., None], np.float32([255, 253, 240]), on); C[z] = np.where(m[..., None], off * (1 - q3) + on * q3, C[z]); glow[z] = np.maximum(glow[z], m * q)
+    if pl > 0 and "lampat" in scene and (oid == scene["lampat"][3]).any():
         # everything inside the chest is lit from the lamp, in three flat steps
-        tor = oid == scene["lampat"][3]; c = np.float32(scene["lampat"][:3]); dv = d["op"] - c; r = np.linalg.norm(dv, axis=-1)
-        r = r * (1 + .5 * wv); ins = tor & (d["op"][..., 1] > scene["lampat"][4]) & np.isin(cls, (DARK, BRASS, IRON, UNDER))
-        w3 = np.float32(((255, 206, 118), (226, 138, 62), (138, 70, 42))); q = min(pl, 1.0)
-        base = BASE[cc] / 255 * .55 + .45
+        tor = oid == scene["lampat"][3]; ins = tor & (d["op"][..., 1] > scene["lampat"][4]) & np.isin(cls, (DARK, BRASS, IRON, UNDER)); z = box(ins | (cls == LAMP) | (np.arange(h * w).reshape(h, w) == 0)); m = cls[z] == LAMP; ins = ins[z]; c = np.float32(scene["lampat"][:3])
+        dv = d["op"][z] - c; r = np.linalg.norm(dv, axis=-1) * (1 + .5 * wv[z]); Cz = C[z]
+        w3 = np.float32(((255, 206, 118), (226, 138, 62), (138, 70, 42))); q = min(pl, 1.0); base = BASE[cc[z]] / 255 * .55 + .45
         for lim, col in ((1.9, w3[2]), (1.05, w3[1]), (.62, w3[0])):
-            z = ins & (r < lim * (.45 + .55 * q)); C = np.where(z[..., None], C * (1 - q) + col * base * q, C)
-        C = np.where(m[..., None], np.float32([120, 100, 84]) * (1 - q) + np.float32([255, 214, 120]) * q, C)
-        C = np.where((m & (r < .30))[..., None] & (sn[..., 1:2] < -.35), C * (1 - q) + np.float32([255, 250, 222]) * q, C)
-        glow = np.maximum(glow, m * q); glow = np.maximum(glow, (ins & (r < 1.05)) * q * .35)
+            k = ins & (r < lim * (.45 + .55 * q)); Cz = np.where(k[..., None], Cz * (1 - q) + col * base * q, Cz)
+        Cz = np.where(m[..., None], np.float32([120, 100, 84]) * (1 - q) + np.float32([255, 214, 120]) * q, Cz)
+        C[z] = np.where((m & (r < .30))[..., None] & (sn[z][..., 1:2] < -.35), Cz * (1 - q) + np.float32([255, 250, 222]) * q, Cz)
+        glow[z] = np.maximum(glow[z], np.maximum(m * q, (ins & (r < 1.05)) * q * .35))
+    if scene.get("engine", (0,))[0] > .02:                          # fire inside the bells: hottest deep in the throat
+        q, ids = scene["engine"]; m = np.isin(oid, ids) & (cls == DARK)
+        if m.any(): k = min(q, 1.0); v_ = np.where((d["op"][..., 2] > -1.2)[..., None], np.float32([255, 232, 150]), np.where((d["op"][..., 2] + .25 * wv > -1.55)[..., None], np.float32([255, 170, 74]), np.float32([206, 98, 44]))); C = np.where(m[..., None], C * (1 - k) + v_ * k, C); glow = np.maximum(glow, m * k * .8)
     if BRASS in cls:
-        k = (cls == BRASS) & (ndl + wv * .15 > .93) & key; C = np.where(k[..., None], np.float32([255, 240, 200]) * K, C)
+        C[(cls == BRASS) & (ndl + wv * .15 > .93) & key] = np.float32([255, 240, 200]) * K
     return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol, glow=glow)
 
 
-def _eye_r(op, m):
+_MK = None
+
+
+def _mark(cls, oid, op):
+    """ring round three strokes on the right shoulder bowl, brushed on by hand"""
+    global _MK
+    if _MK is None:
+        import robot; _MK = robot.mark_frame()
+    k, inv = _MK; m = (oid == k) & (cls == PAINT)
+    if not m.any(): return cls
+    q = op[m].astype(np.float64); P = q @ inv[:3, :3].T + inv[:3, 3]; r = np.hypot(P[:, 0], P[:, 1]); a = np.arctan2(P[:, 0], -P[:, 1])
+    w = (fbm(q, 6.0, 2, 8) - .5) * .05; w2 = (fbm(q + 9, 6.0, 2, 8) - .5) * .05
+    u, v = (a + math.radians(62)) * r + w, (P[:, 2] - .52) * 1.15 + w2; d = np.hypot(u, v)
+    ring = np.abs(d - .27) < .030 + w * .35; st = (np.abs(v) < .105 + w) & (np.min([np.abs(u - x) for x in (-.10, 0, .10)], 0) < .026 + w2 * .2)
+    c = cls.copy(); t = c[m]; t[ring | st] = VERM; c[m] = t
+    return c
+
+
+def _eye_r(op, m, look=(0, 0)):
     """0 at the middle of each lens as the robot faces, 1 at its edge"""
     r = np.ones(m.shape, np.float32); q = op[m]; s = np.where(q[:, 0] > 0, 1, -1)
-    c = np.stack([s * .39 * .9, np.full(len(q), -.775 * .9), np.full(len(q), .66 * .9)], 1); v = (q - c) / (.155 * .9)
+    c = np.stack([s * .39 * .9, np.full(len(q), -.775 * .9), np.full(len(q), .66 * .9)], 1); v = (q - c) / (.190 * .9)
     f = np.stack([s * .358, np.full(len(q), -.934), np.zeros(len(q))], 1)
+    v = v - np.stack([.934 * np.full(len(q), look[0]), s * .358 * look[0], np.full(len(q), look[1])], 1)
     r[m] = np.linalg.norm(v - f * (v * f).sum(1, keepdims=True), axis=1)
     return r
 
@@ -424,12 +452,13 @@ def _rim(z, cls, fol, dx, dy, wpx, zt, seed, op):
 def cel(d, scene, scale, boil=0, out_scale=None):
     """full cel. returns float RGB (0..255), alpha, extras at pass resolution"""
     E = _edges(d["z"], d["n"], d["cls"].astype(np.int32), d["pid"].astype(np.int32), d["oid"].astype(np.int32), FOL,
-               scene.get("zthr", .0045), scene.get("crease", .74))
+               scene.get("zthr", .0045), scene.get("crease", .74), scene.get("leafink", 1.0))
     C, A, x = paint(d, scene, scale, boil)
     if scene.get("rim") is not None:
         dx, dy, wpx = scene["rimdir"]
         R = _rim(d["z"], d["cls"].astype(np.int32), FOL, dx, dy, wpx * scale, .012, 17, d["op"].astype(np.float32))
         R = nblur(R, A, .9 * scale) > .5
+        if not scene.get("leafrim", True): R &= ~x["fol"]
         rc = np.asarray(scene["rim"], np.float32)
         C = np.where(R[..., None], np.minimum(C * .35 + rc * (.35 + .65 * (BASE[x["cc"]] / 235.)), 255), C)
         x["rim"] = R

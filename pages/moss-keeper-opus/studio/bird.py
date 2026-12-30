@@ -111,3 +111,18 @@ def bird(pose="stand", head_yaw=0, head_pitch=0, head_tilt=0, flap=None, fold=0,
         for s in (1, -1): m.join(wing_open(s, flap, fold))
     m.join(legs(tuck))
     return m
+
+
+def dove(up=0.0, tipup=0.0, spread=.6):
+    """forest dove for flocks: slim body, long pointed wings. up: shoulder angle, tipup: angle of the hand"""
+    m = M(); P = [(-.56, .004, .03), (-.50, .030, .035), (-.455, .066, .045), (-.40, .082, .05), (-.34, .074, .035), (-.27, .098, .01), (-.14, .142, -.01), (.02, .150, -.01), (.18, .112, .0), (.32, .062, .01), (.42, .02, .02)]
+    a = np.linspace(0, 2 * math.pi, 14, endpoint=False); V = np.array([[r * math.cos(t), y, z + r * .92 * math.sin(t)] for y, r, z in P for t in a]); k = len(a); F = np.array([[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(len(P) - 1) for j in range(k)])
+    c = np.array([[0, y, z] for y, r, z in P for t in a]); m.add(V, F, BW, 0, unit(V - c))
+    # tail fan, notched
+    n = 9; u = np.linspace(-1, 1, n); r0 = np.stack([u * .05, np.full(n, .34), np.full(n, .015)], 1); r1 = np.stack([u * .24 * spread, .74 - .10 * u ** 2 - .03 * (np.arange(n) % 2), np.full(n, .02)], 1); V = np.concatenate([r0, r1]); m.add(V, np.array([[i, i + 1, n + i + 1, n + i] for i in range(n - 1)]), 28, 1, np.tile([0, 0, 1.0], (2 * n, 1)))
+    for s in (1, -1):
+        g = np.array([0, .16, .33, .50, .62, .74, .86, .95, 1.0]); le = np.interp(g, [0, .25, .50, .75, 1], [-.17, -.27, -.33, -.16, .16]); te = np.interp(g, [0, .25, .50, .75, 1], [.17, .15, .08, .13, .20]) + .022 * (np.arange(len(g)) % 2); a1, a2 = math.radians(up), math.radians(up + tipup); x = [.08]; z = [.05]
+        for q0, q1 in zip(g[:-1], g[1:]): b = a1 if q1 <= .5 else a1 + (a2 - a1) * min(1, (q1 - .5) / .24); x.append(x[-1] + (q1 - q0) * 1.02 * math.cos(b)); z.append(z[-1] + (q1 - q0) * 1.02 * math.sin(b))
+        x, z = np.array(x), np.array(z); w = 4; v = np.linspace(0, 1, w); V = np.array([[s * x[i], le[i] + (te[i] - le[i]) * q, z[i] + .035 * math.sin(q * 3.1) * (1 - g[i])] for i in range(len(g)) for q in v]); tx, tz = np.gradient(x), np.gradient(z); nr = unit(np.stack([-tz * s, tx * 0 + .05, tx], 1)).repeat(w, 0)
+        F = np.array([[i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j] for i in range(len(g) - 1) for j in range(w - 1)]); cl = np.array([28 if i >= 5 or j == w - 2 else BW for i in range(len(g) - 1) for j in range(w - 1)]); m.add(V, F, cl, 2, nr)
+    return m

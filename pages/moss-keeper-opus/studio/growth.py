@@ -68,7 +68,7 @@ def mossfn(P, oid):
     return r
 
 
-STAY = ("head", "shL", "shR", "torso")
+STAY = ("hat", "shL", "shR", "torso")
 
 
 def rnddir(rng, n, z=0.0):
@@ -86,13 +86,16 @@ def tufts(P, N, rng, size=.10, per=5, cls=MOSS, lush=1.0):
                      unit(N + rnddir(rng, m) * .35))
 
 
+FACE = np.array([-.62, -.74, .26])       # the side the camera is on
+
+
 def flowers(P, U, rng, h=(.12, .34), r=.062, cls=FLW, petals=5):
     """small star flowers on thin stems, U is up"""
     n = len(P); H = rng.uniform(*h, n)[:, None]
     lean = rnddir(rng, n) * rng.uniform(.05, .35, (n, 1))
     top = P + (U + lean) * H
     m = blades(P, U + lean, unit(np.cross(U + lean, rnddir(rng, n))), H[:, 0], .016, .02, STEM, rng.random(n) * .5 + .3, U, k=3)
-    F = unit(U * .8 + rnddir(rng, n) * .7)                     # flower facing
+    F = unit(U * .38 + FACE * .85 + rnddir(rng, n) * .5)        # flower facing
     A = unit(np.cross(F, rnddir(rng, n))); Bq = np.cross(F, A)
     ph = rng.random(n) * 6.28; sz = r * rng.uniform(.75, 1.2, n)
     for k in range(petals):
@@ -125,30 +128,35 @@ def fern(P, U, rng, L=.9, fronds=7, cls=LEAF):
 
 
 class Vine:
-    """hanging creeper: a chain of nodes that can be simulated, plus its leaves"""
-    def __init__(s, P, rng, r=.022, leaf=.12, joint=None, name="vine"):
-        s.P0 = np.asarray(P, float); s.P = s.P0.copy(); s.Pv = s.P0.copy(); s.r, s.leaf, s.joint, s.name = r, leaf, joint, name
+    """hanging creeper: a chain of nodes that can be simulated, plus its leaves.
+    The first `pin` nodes stay fixed to the armour so it grows out of the moss."""
+    def __init__(s, P, rng, r=.022, leaf=.12, joint=None, name="vine", pin=1):
+        s.P0 = np.asarray(P, float); s.P = s.P0.copy(); s.Pv = s.P0.copy(); s.r, s.leaf, s.joint, s.name, s.pin = r, leaf, joint, name, pin
         s.seg = np.linalg.norm(np.diff(s.P0, axis=0), axis=1)
-        L = s.seg.sum(); n = max(3, int(L / (leaf * .62)))
-        s.t = np.sort(rng.random(n)) * .97 + .02; s.sd = np.where(np.arange(n) % 2, 1, -1) * rng.uniform(.7, 1.3, n)
-        s.lr = rng.random(n); s.ls = rng.uniform(.7, 1.25, n) * leaf * (1.15 - .4 * s.t); s.ja = rng.normal(size=(n, 3)) * .35
-        s.cut = None
+        L = s.seg.sum(); n = max(4, int(L / (leaf * .50)))
+        s.t = np.sort(rng.random(n)) * .97 + .03; s.sd = np.where(np.arange(n) % 2, 1, -1) * rng.uniform(.7, 1.3, n)
+        s.lr = np.clip(rng.random(n) * .7 + .3 * s.t, 0, .99); s.ls = rng.uniform(.65, 1.35, n) * leaf * (1.2 - .55 * s.t); s.ja = rng.normal(size=(n, 3)) * .35
+        s.ph = rng.random(6) * 6.28; s.am = rng.uniform(.6, 1.3); s.cut = None
 
     def mesh(s):
-        k = len(s.P); u = np.linspace(0, 1, k); uu = np.linspace(0, 1, k * 3)
+        k = len(s.P); u = np.linspace(0, 1, k); uu = np.linspace(0, 1, k * 4)
         C = np.stack([np.interp(uu, u, s.P[:, i]) for i in range(3)], 1)
-        for _ in range(2): C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
-        m = tube(C, np.linspace(s.r, s.r * .45, len(C)), STEM, 0, 6, rnd=.35)
+        for _ in range(3): C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
+        # the wander of a stem that grew toward light, kept while it swings
+        l = uu * s.seg.sum(); w = np.clip((uu - s.pin / k) * 5, 0, 1) * s.am
+        tg = unit(np.gradient(C, axis=0)); e1 = unit(np.cross(tg, [.6, -.8, .05])); e2 = np.cross(tg, e1); p = s.ph
+        C = C + e1 * (w * (.050 * np.sin(l * 5.1 + p[0]) + .026 * np.sin(l * 11.7 + p[1])))[:, None] + e2 * (w * (.040 * np.sin(l * 4.3 + p[2]) + .02 * np.sin(l * 9.1 + p[3])))[:, None]
+        m = tube(C, np.linspace(s.r, s.r * .35, len(C)), STEM, 0, 6, rnd=.35)
         B = np.stack([np.interp(s.t, uu, C[:, i]) for i in range(3)], 1)
         tg = unit(np.stack([np.interp(s.t, uu, np.gradient(C[:, i])) for i in range(3)], 1))
         side = unit(np.cross(tg, [0.35, 1, 0.2]) + 1e-6)
         D = unit(side * s.sd[:, None] * .9 + tg * .35 + [0, 0, -.35] + s.ja * .5)
         N = unit(np.cross(D, tg) * s.sd[:, None] + [0, -.4, .55] + s.ja)
-        m.join(leafcards(B, D, N, s.ls, s.ls * .74, LEAF, s.lr, unit(N + [0, 0, .5]), bend=.22))
+        m.join(leafcards(B, D, N, s.ls, s.ls * .78, LEAF, s.lr, unit(N + [0, 0, .5]), bend=.22))
         return m
 
 
-def tree(base, up, rng, H=4.6, spread=2.3, leaves=5200, lean=(-.55, .35), r0=.42):
+def tree(base, up, rng, H=4.6, spread=2.3, leaves=5200, lean=(-.55, .35), r0=.42, big=1.0):
     """gnarled old tree. returns trunk/branches mesh and crown mesh"""
     k = 16; t = np.linspace(0, 1, k)
     c = np.stack([base[0] + lean[0] * H * t ** 1.5 + .22 * np.sin(t * 5.2 + 1), base[1] + lean[1] * H * t ** 1.4 + .16 * np.sin(t * 4.1),
@@ -164,21 +172,25 @@ def tree(base, up, rng, H=4.6, spread=2.3, leaves=5200, lean=(-.55, .35), r0=.42
         for q in range(2):
             a2 = a + rng.normal() * 1.0; d2 = np.array([math.cos(a2), math.sin(a2), rng.uniform(.1, .8)])
             b2 = b[4 + q * 2] + d2 * L * .5 * u; wood.join(tube(b2, r0 * .15 * (1 - .8 * u[:, 0]), BARK, 20 + i, 8)); tips.append(b2[-1])
-    tips = np.array(tips); crown = M(); per = leaves // len(tips)
+    tips = np.array(tips); crown = M(); per = int(leaves / big ** 1.6) // len(tips)
     for q in tips:
-        R = spread * rng.uniform(.26, .42); n = per
-        d = unit(rng.normal(size=(n, 3)) * [1, 1, .8]); rr = rng.random(n) ** .45
-        P = q + d * rr[:, None] * R * [1.25, 1.25, .72]
+        R = spread * rng.uniform(.26, .42); n = per; off = rng.random(3) * 40
+        lump = lambda d: 1 + nvec(d + off, 1.5, 9)[:, :1] * .7
+        # a dark heart so the crown reads as a mass, not as loose leaves
+        b = sphere(1.0, LEAF, 0, 26, 40); V, sn = b.arr()
+        b.V = [q + V * lump(V) * R * [1.02, 1.02, .60]]; b.sn = [unit(V)]; b.ed = [np.full(len(V), 5.0)]; crown.join(b)
+        d = unit(rng.normal(size=(n, 3)) + [0, 0, .15]); rr = np.where(rng.random(n) < .8, rng.uniform(.93, 1.12, n), rng.uniform(1.1, 1.3, n))
+        P = q + d * lump(d) * rr[:, None] * R * [1.05, 1.05, .64]
         form = unit(d * [1, 1, 1.3] + [0, 0, .25])
-        s = rng.uniform(.10, .19, n)
-        crown.join(leafcards(P, unit(d + rng.normal(size=(n, 3)) * .8 + [0, 0, -.25]), unit(form + rng.normal(size=(n, 3)) * .5), s, s * .62, LEAF,
-                             np.clip(.35 + .5 * rr * (d[:, 2] * .5 + .5) + rng.normal(size=n) * .16, 0, .99), form))
+        s = rng.uniform(.10, .19, n) * big; cl = fbm(P, 2.6, 1, 14)
+        crown.join(leafcards(P, unit(d * .55 + rnddir(rng, n, -.35)), unit(form + rng.normal(size=(n, 3)) * .35), s, s * .62, LEAF,
+                             np.clip(.12 + .75 * cl + .25 * (d[:, 2] * .5) + rng.normal(size=n) * .10, 0, .99), form))
     return wood, crown
 
 
 def roots(V, q, t, base, ends, rng, r=.15):
     """roots that creep over the surface from base toward each end point"""
-    from mathutils.bvhtree import BVHTree
+    import bpy; from mathutils.bvhtree import BVHTree
     bv = BVHTree.FromPolygons(V.tolist(), q.tolist() + t.tolist()); m = M()
     for i, (e, rr) in enumerate(ends):
         k = 34; u = np.linspace(0, 1, k); e = np.asarray(e, float)
@@ -196,20 +208,20 @@ def roots(V, q, t, base, ends, rng, r=.15):
 
 def build(parts, seed=5, density=1.0, fine=1.0, only=None, trees=True):
     """parts: robot.parts(). returns items, vines"""
-    rng = np.random.default_rng(seed); W = robot.fk(robot.solve(robot.KNEEL)); out, vines = [], []
+    rng = np.random.default_rng(seed); W = robot.fk(robot.solve(robot.KNEEL)); out, vines = [], []; fs = min(fine, 1.25)
     allV, allQ, allT, n0 = [], [], [], 0
     for i, (name, j, m) in enumerate(parts):
-        V, _ = m.arr(); q, t, c, p, _ = m.faces(); oid = i + 1
+        V, _ = m.arr(); q, t, c, p, _ = m.faces(); oid = robot.oid(i, name)
         w = W[j]; Vw = V @ w[:3, :3].T + w[:3, 3]
         allV.append(Vw); allQ.append(q + n0); allT.append(t + n0); n0 += len(V)
         if name.startswith(("lid", "neck", "be")) or (only and name not in only): continue
-        P, N, area = sample(V, q, t, int(1500 * density * max(1, np.linalg.norm(np.ptp(V, axis=0)) ** 2) / fine), rng)
+        P, N, area = sample(V, q, t, int(1500 * density * max(1, np.linalg.norm(np.ptp(V, axis=0)) ** 2) / fine ** 1.4), rng)
         Nw = N @ w[:3, :3].T; Pw = P @ w[:3, :3].T + w[:3, 3]
         up = Nw[:, 2] * .5 + .5
         g = mossfn(P, oid) + .42 * (up - .5)
         lim = .645
         ok = (g > lim) & (up > .52)
-        if name == "head": ok &= P[:, 2] > .98 * robot.HS + .10          # hat only, the face stays clear
+        if name in ("head", "hat"): ok &= P[:, 2] > .98 * robot.HS + .10          # hat only, the face stays clear
         if name == "torso": ok &= ~((np.hypot(P[:, 0], P[:, 2] - 1.82) < 1.15) & (P[:, 1] < -1))
         P, N, Nw, Pw, g = P[ok], N[ok], Nw[ok], Pw[ok], g[ok]
         if len(P) < 6: continue
@@ -228,20 +240,22 @@ def build(parts, seed=5, density=1.0, fine=1.0, only=None, trees=True):
             if i1.sum(): 
                 a = i1.sum(); b = 6
                 B = np.repeat(Pk[i1], b, 0) + rnddir(rng, a * b) * .05; D = unit(np.repeat(Uk[i1], b, 0) + rnddir(rng, a * b) * .55)
-                mm.join(blades(B, D, np.cross(D, rnddir(rng, a * b, .3)), rng.uniform(.14, .42, a * b), .024, rng.uniform(.05, .35, a * b), LEAF, rng.random(a * b), np.repeat(Uk[i1], b, 0)))
+                mm.join(blades(B, D, np.cross(D, rnddir(rng, a * b, .3)), rng.uniform(.14, .42, a * b) * fs, .024 * fs, rng.uniform(.05, .35, a * b), LEAF, rng.random(a * b), np.repeat(Uk[i1], b, 0)))
             i2 = (s > .965) & (tk > .15)
-            if i2.sum(): mm.join(flowers(Pk[i2], Uk[i2], rng))
+            if i2.sum(): mm.join(flowers(Pk[i2], Uk[i2], rng, (.12 * fs, .34 * fs), .062 * fs))
             i3 = (s > .955) & (s < .965)
-            if i3.sum(): mm.join(flowers(Pk[i3], Uk[i3], rng, (.10, .22), .045, FLY, 5))
+            if i3.sum(): mm.join(flowers(Pk[i3], Uk[i3], rng, (.10 * fs, .22 * fs), .045 * fs, FLY, 5))
             i4 = (s > .28) & (s < .29) & (tk > .3)
-            for z in np.flatnonzero(i4)[:3]: mm.join(fern(Pk[z], Uk[z], rng, rng.uniform(.35, .75), 6))
+            for z in np.flatnonzero(i4)[:3]: mm.join(fern(Pk[z], Uk[z], rng, rng.uniform(.35, .75) * fs ** .5, 6))
             out.append((f"{name}_g{cl}", j, mm, grp))
     V, Q, T_ = np.concatenate(allV), np.concatenate(allQ), np.concatenate(allT)
     # creepers
-    def hang(j, p, L, seed, sway=.18, n=None):
-        r = np.random.default_rng(seed); p = (W[j] @ np.array([*p, 1]))[:3]; n = n or max(6, int(L / .16)); u = np.linspace(0, 1, n)[:, None]
-        path = p + np.array([0, 0, -1]) * L * u + nvec(np.concatenate([u * 2.2, u * 0 + seed, u * 0], 1), 1.4, seed) * sway * u ** .6 * [1, 1, .2]
-        vines.append(Vine(path, r, .020, r.uniform(.11, .16), j, f"v{seed}"))
+    def hang(j, p, L, seed, sway=.18, n=None, rise=.14):
+        r = np.random.default_rng(seed); p = np.array(p, float); c = np.array([0, 0, p[2]]) if j != "torso" else np.array([p[0], 0, p[2]])
+        o = unit(p - c); w = W[j]; q = [p - o * .34 + [0, 0, rise], p - o * .14 + [0, 0, rise * 1.25], p + [0, 0, rise * .55], p + o * .05]
+        q = np.array([(w @ np.append(v, 1))[:3] for v in q]); n = n or max(7, int(L / .15)); u = np.linspace(0, 1, n)[1:, None]
+        path = q[-1] + np.array([0, 0, -1]) * L * u + nvec(np.concatenate([u * 2.2, u * 0 + seed, u * 0], 1), 1.4, seed) * sway * u ** .6 * [1, 1, .2]
+        vines.append(Vine(np.concatenate([q, path]), r, r.uniform(.011, .017), r.uniform(.11, .17), j, f"v{seed}", 4))
     HB = 1.80
     for i, (a, L) in enumerate(((-152, 1.3), (-128, 2.1), (-104, 1.0), (-84, 1.7), (-70, .7), (62, .8), (96, 1.6), (130, 1.2), (160, 1.8), (182, 1.5))):
         hang("head", (HB * math.sin(math.radians(a)), -HB * math.cos(math.radians(a)), .93), L, 100 + i)
@@ -260,7 +274,7 @@ def build(parts, seed=5, density=1.0, fine=1.0, only=None, trees=True):
     if not trees: return out, vines
     # the old tree: grew behind its right shoulder, roots over the bowl and down the chest
     Wt = W["torso"]; base = (Wt @ np.array([-1.30, 1.55, 3.05, 1]))[:3]
-    wood, crown = tree(base, None, rng)
+    wood, crown = tree(base, None, rng, big=1 + .35 * (fine - 1))
     sh, el, ws = W["shR"][:3, 3], W["faR"][:3, 3], (Wt @ np.array([-1.3, -1.7, 1.2, 1]))[:3]
     rt = roots(V, Q, T_, base, [(sh + [-.7, -1.0, .2], 1.0), (sh + [-1.3, .3, -.3], .9), (el + [-.2, -.5, .4], .8), (ws, .85),
                                 ((Wt @ np.array([.4, -1.4, 3.4, 1]))[:3], .7), ((Wt @ np.array([-1.7, 1.2, .2, 1]))[:3], 1.0),

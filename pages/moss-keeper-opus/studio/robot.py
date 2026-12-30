@@ -101,7 +101,7 @@ def head():
         m.join(torus(.255, .052, BRASS, 20 + s, 48, 10, wob=.01), T(s * .425, -.865, .66, rz=s * 21) @ T(rx=90))
         sock = lathe([(.25, .10), (.245, -.05), (.24, -.30), (.02, -.31)], 40, DARK, 24, smooth=False, wob=0)
         m.join(sock, T(s * .425, -.865, .66, rz=s * 21) @ T(rx=90))
-        m.join(sphere(.155, LENS, 26 + s, 14, 28), T(s * .39, -.775, .66))
+        m.join(sphere(.190, LENS, 26 + s, 20, 40), T(s * .39, -.775, .66))
     # three slits
     for i, x in enumerate((-.15, 0, .15)):
         y = -math.sqrt(max(0, 1.0 - x * x)) * .95 - .012
@@ -111,7 +111,12 @@ def head():
         m.join(cyl(.27, .2, IRON, 40 + s, 32, .05), T(s * 1.03, .05, .58, ry=90))
         m.join(cyl(.13, .27, BRASS, 43 + s, 20, .03), T(s * 1.03, .05, .58, ry=90))
     m.join(tube([(1.14, .05, .62), (1.24, .08, .9), (1.42, .12, 1.0)], [.035, .03, .024], IRON, 46))
-    # roof: bell-shaped hat with a notch in the brim, on its left front
+    return m
+
+
+def hat():
+    """roof: bell-shaped, with a notch in the brim on its left front"""
+    m = M()
     def hc(r, z, a):
         return np.where(z > 1.19, BRASS, np.where(r > 1.80, VERM, PAINT))
     def hp(r, z, a):
@@ -131,9 +136,10 @@ def head():
 
 
 def lid(side, up):
-    """metal shutter: slice of a sphere shell round the lens"""
-    m = lathe([(.0, .216), (.09, .196), (.155, .15), (.20, .08), (.216, .0)], 40, LID, 1, per=4, wob=0, thick=.018, k=.3)
-    return M().join(m, T(rx=0 if up > 0 else 180))
+    """metal shutter: a dome over the lens, axis out of the face; the lower one sits just inside the upper"""
+    b = 80 if up > 0 else 50
+    s = sphere(.222 if up > 0 else .213, LID, 1, 22, 44, zmin=math.cos(d2r(b)))
+    return M().join(s, T(rx=90))
 
 
 def torso():
@@ -171,6 +177,12 @@ def torso():
               (.20 * math.cos(a), -.75 + .20 * math.sin(a), 2.10)]
         m.join(tube(spline([(p[0], p[2]) for p in pt], 1)[:, [0, 0, 1]] * 0 + np.array(pt), .026, BRASS, 52 + i))
     m.join(cyl(.2, .5, BRASS, 60, 24), T(0, -.75, 1.22))
+    for i, (x, z, R, n) in enumerate(((.46, 2.02, .27, 12), (.60, 1.52, .20, 9), (-.50, 1.36, .31, 14), (-.52, 2.06, .19, 9))):
+        a = np.linspace(0, 2 * np.pi, n * 4, endpoint=False); q = np.where(np.arange(n * 4) % 4 < 2, 1.0, .82) * R
+        ring = np.stack([q * np.cos(a), q * np.sin(a), np.zeros(n * 4)], 1); V = np.concatenate([ring, ring + [0, 0, .09], [[0, 0, .09]]]); k = n * 4
+        F = [(j, (j + 1) % k, k + (j + 1) % k, k + j) for j in range(k)] + [(k + j, k + (j + 1) % k, 2 * k) for j in range(k)]
+        m.join(M().add(V, F, BRASS if i % 2 else IRON, 100 + i, np.concatenate([unit(ring), unit(ring), [[0, 0, 1.0]]])), T(x, -.42, z, rx=90)); m.join(cyl(.06, .2, BRASS, 110 + i, 12, .02), T(x, -.50, z, rx=90))
+    for x, z0, z1 in ((.70, 1.0, 1.35), (-.16, 2.15, 2.5), (.16, 2.15, 2.5)): m.join(cyl(.045, z1 - z0, IRON, 120, 12, .01), T(x, -.45, (z0 + z1) / 2))
     # studs, like the bosses on a temple bell
     for s in (1, -1):
         for r_, z in enumerate((1.02, 1.42)):
@@ -233,17 +245,22 @@ def shoulder(s):
             return (np.abs(a - 20 + j * 2) < w) & (P[:, 2] < .50)
     def bc(r, z, a):
         c = np.where(z < .145, IRON, PAINT)
-        if s < 0:        # keeper's mark: a ring round three strokes, like the face
-            u, v = (a + d2r(62)) * r, (z - .52) * 1.15; q = np.hypot(u, v)
-            mark = ((q > .235) & (q < .30)) | ((np.abs(v) < .10) & (np.min([np.abs(u - k) for k in (-.10, 0, .10)], 0) < .026))
-            c = np.where(mark, VERM, c)
         return c
     b = lathe([(1.13, -.06), (1.17, .0), (1.17, .12), (1.09, .17), (1.09, .17), (1.06, .38), (.93, .66), (.68, .89),
-               (.36, 1.02), (0, 1.06)], 128 if s > 0 else 288, bc,
-              lambda r, z, a: np.where(z < .145, 10, 11 + (z > .92)), per=5 if s > 0 else 12, wob=.035, seed=41 + s, drop=cr, thick=.09,
+               (.36, 1.02), (0, 1.06)], 128, bc,
+              lambda r, z, a: np.where(z < .145, 10, 11 + (z > .92)), per=5, wob=.035, seed=41 + s, drop=cr, thick=.09,
               under=UNDER, k=.72, proxy=(1.15, 1.15, 1.1))
     m.join(b, T(s * .28, 0, -.30, ry=s * 27))
     return m
+
+
+def oid(i, name): return 4 if name == "hat" else i + 1
+
+
+def mark_frame():
+    """object id of the right shoulder and the transform back to its bowl, for painting the keeper's mark"""
+    n = 4 + 21 + 3
+    return n, np.linalg.inv(T(-.28, 0, -.30, ry=-27)) @ T(s=1 / SS)
 
 
 def upper_arm(s):
@@ -374,6 +391,7 @@ def parts():
                   (f"f{i}c{s}", f"f{i}c{s}", finger_seg(.32, .145, False, 1).scaled(HA))]
         P += [(f"t0{s}", f"t0{s}", finger_seg(.46, .19, True, 1).scaled(HA)),
               (f"t1{s}", f"t1{s}", finger_seg(.38, .165, False, 1).scaled(HA))]
+    P.append(("hat", "head", hat().scaled(HS)))
     # how each surface faced the sky while it knelt: that is where moss grew
     W = fk(solve(KNEEL))
     for n, j, m in P:
@@ -390,7 +408,7 @@ def solve(spec):
     spec keys: pel (x,y,z), pel_r (rx,ry,rz), torso, neck, head (deg triples),
     foot_L/R (x,y,z ankle), foot_Lr/Rr (deg), knee_L/R pole,
     hand_L/R (x,y,z wrist, world) with hand_Lr/Rr world rotation (deg), elbow_L/R pole,
-    or arm_L/R FK triples ((ua),(fa),(ha)). curl_L/R (a,b,c), sh_L/R, lid (0 shut..1 wide), bells (out, back).
+    or arm_L/R FK triples ((ua),(fa),(ha)). curl_L/R (a,b,c), sh_L/R, lid (0 shut..1 wide), low (lower lid, follows lid), brow, bells (out, back).
     """
     s = spec
     P = {"root": T(*s.get("pel", (0, 0, 4.35)))}
@@ -404,8 +422,9 @@ def solve(spec):
         P[f"be{q}"] = rot(b, -x * o, 0)
         lu = s.get(f"lid_{q}", s.get("lid", .5))
         yaw = x * 21
-        P[f"lidU{q}"] = rot(0, 0, yaw) @ rot(90, 0, 0) @ rot(-(96 - 0) + 100 * (1 - lu) - 0, 0, 0)
-        P[f"lidD{q}"] = rot(0, 0, yaw) @ rot(90, 0, 0) @ rot(118 - 40 * (1 - lu), 0, 0)
+        # upper rim sits at -35 deg when shut and +65 when wide; brow > 0 is gentle, < 0 is stern
+        P[f"lidU{q}"] = rot(0, 0, yaw) @ rot(0, x * s.get("brow", 0), 0) @ rot(-(45 + 100 * lu), 0, 0)
+        P[f"lidD{q}"] = rot(0, 0, yaw) @ rot(75 + 48 * s.get(f"low_{q}", s.get("low", lu)), 0, 0)
     W = fk(P)
     inv = np.linalg.inv
     for q, x in (("L", 1), ("R", -1)):

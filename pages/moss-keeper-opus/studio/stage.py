@@ -6,6 +6,7 @@ physics runs at 24 fps between them so weight and overlap stay true.
 import numpy as np, math, cv2, os, time
 import bl, robot, growth, cel
 from geo import *
+from geo import grid_faces
 from growth import leafcards, blades, tufts, flowers, fern, rnddir
 
 G = 4.9           # gravity in units/s^2 (1 unit = 2 m), so big things fall slowly
@@ -63,22 +64,40 @@ def shake(p, t, amp, seed=0, keys=("pel", "torso", "head")):
 
 
 # ground plants ---------------------------------------------------------------------
-def flora(spots, seed=1, lush=1.0, soil=True):
+def flora(spots, seed=1, lush=1.0, fs=1.0):
     """cel plants round the contact points. spots: (x, y, radius, amount)"""
     rng = np.random.default_rng(seed); m = M(); up = np.array([0, 0, 1.0])
     for x, y, r, k in spots:
-        n = int(260 * k * r * lush); a = rng.random(n) * 6.283; q = r * np.sqrt(rng.random(n)) * 1.05
+        n = int(260 * k * r * lush / fs ** 1.4); a = rng.random(n) * 6.283; q = r * np.sqrt(rng.random(n)) * 1.05
         P = np.stack([x + np.cos(a) * q, y + np.sin(a) * q, np.full(n, -.04)], 1); U = np.tile(up, (n, 1))
         P[:, 2] += .10 * np.clip(1 - q / r, 0, 1) + .05 * (fbm(P, 1.3, 2, 3) - .5)
-        m.join(tufts(P, U, rng, .13, 5, MOSS))
+        m.join(tufts(P, U, rng, .13 * fs, 5, MOSS))
         i = rng.random(n) < .45; b = 5; c = i.sum()
-        B = np.repeat(P[i], b, 0) + rnddir(rng, c * b) * .07; D = unit(np.tile(up, (c * b, 1)) + rnddir(rng, c * b) * rng.uniform(.1, .75, (c * b, 1)))
-        m.join(blades(B, D, np.cross(D, rnddir(rng, c * b, .2)), rng.uniform(.25, .75, c * b), .034, rng.uniform(.08, .45, c * b), LEAF, rng.random(c * b), up))
+        B = np.repeat(P[i], b, 0) + rnddir(rng, c * b) * .07 * fs; D = unit(np.tile(up, (c * b, 1)) + rnddir(rng, c * b) * rng.uniform(.1, .75, (c * b, 1)))
+        m.join(blades(B, D, np.cross(D, rnddir(rng, c * b, .2)), rng.uniform(.25, .75, c * b) * fs, .034 * fs, rng.uniform(.08, .45, c * b), LEAF, rng.random(c * b), up))
         i = rng.random(n) < .035
-        if i.sum(): m.join(flowers(P[i], U[i], rng, (.25, .55), .075))
+        if i.sum(): m.join(flowers(P[i], U[i], rng, (.25 * fs, .55 * fs), .075 * fs))
         i = np.flatnonzero(rng.random(n) < .012 * lush)
-        for z in i[:14]: m.join(fern(P[z], up, rng, rng.uniform(.7, 1.35), 7))
+        for z in i[:14]: m.join(fern(P[z], up, rng, rng.uniform(.7, 1.35) * fs, 7))
     return m
+
+
+def turf(x0, y0, x1, y1, step=.12, bump=.16, seed=2, hills=()):
+    """mossy ground sheet. hills: (x, y, r, h) humps of earth"""
+    X, Y = np.meshgrid(np.arange(x0, x1, step), np.arange(y0, y1, step), indexing="ij"); r, c = X.shape
+    P = np.stack([X.ravel(), Y.ravel(), np.zeros(X.size)], 1); z = (fbm(P, .55, 3, seed) - .5) * bump * 2.2 - .07
+    for x, y, q, h in hills: z += h * np.exp(-((P[:, 0] - x) ** 2 + (P[:, 1] - y) ** 2) / q ** 2)
+    P[:, 2] = z; G = P.reshape(r, c, 3); n = unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)).reshape(-1, 3))
+    F = np.array(grid_faces(r, c, wrap=False)); m = M(); m.add(P, F, MOSS, 0, unit(n + [0, 0, .4]), .30, np.full(len(P), 5.0)); m.z = z.reshape(r, c); m.g = (x0, y0, step)
+    return m
+
+
+def gobo(L, at_, u0=-22, soft=3.2, n=620, seed=4, size=(.25, .62)):
+    """leaves between the sun and the subject: solid for u < 0, thinning out over `soft`. L: light travel direction"""
+    d = unit(np.asarray(L, float)); u = unit(np.cross(d, [0, 0, 1.0])); v = np.cross(u, d); g = np.random.default_rng(seed); o = np.asarray(at_, float) - d * 14
+    m = M(); m.add(np.array([o + u * a + v * b for a, b in ((u0, -14), (0, -14), (0, 14), (u0, 14))]), [(0, 1, 2, 3)], DARK, 0, np.tile(-d, (4, 1)))
+    a = soft * g.random(n) ** 1.7; b = g.uniform(-9, 9, n); s = g.uniform(*size, n); f = unit(u[None] * g.normal(size=(n, 1)) + v[None] * g.normal(size=(n, 1)))
+    m.join(leafcards(o + u * a[:, None] + v * b[:, None] - f * s[:, None] * .5, f, np.tile(-d, (n, 1)) + rnddir(g, n) * .3, s, s * .62, DARK, .5, -d)); m.u = u; return m
 
 
 def rock(rng, r):
@@ -107,7 +126,7 @@ class Stage:
     def __init__(s, plants=None, grown=True, res=(1920, 1080), pct=150, seed=5, density=1.0, fine=1.0, keep=("stay", "shed", "tree"), floor=-.6, vines=True, only=None, trees=True):
         bl.reset(); s.res, s.pct, s.floor = res, pct, floor; s.k = 100; s.t = 0.0
         s.parts = robot.parts(); s.rigid = []; s.free = []; s.loose = {}; s.vines = []; s.cl = []; s.lv = []
-        for i, (n, j, m) in enumerate(s.parts): s.rigid.append((bl.add(n, m, i + 1), j, "body", n, np.zeros(3)))
+        for i, (n, j, m) in enumerate(s.parts): s.rigid.append((bl.add(n, m, robot.oid(i, n)), j, "body", n, np.zeros(3)))
         if grown:
             it, vn = growth.build(s.parts, seed, density, fine, only, trees)
             for n, j, m, g in it:
@@ -115,17 +134,39 @@ class Stage:
             if vines:
                 W0 = robot.fk(robot.solve(robot.KNEEL)); 
                 for v in vn:
-                    v.anchor = (np.linalg.inv(W0[v.joint]) @ np.append(v.P0[0], 1))[:3]; v.o = bl.add(v.name, v.mesh(), s._id()); s.vines.append(v)
+                    v.anchor = np.concatenate([v.P0[:v.pin], np.ones((v.pin, 1))], 1) @ np.linalg.inv(W0[v.joint])[:3].T; v.o = bl.add(v.name, v.mesh(), s._id()); s.vines.append(v)
         s.flo = None
         if plants is not None: s.flo = bl.add("flora", plants, s._id()); s.fm = plants; s.fV, _ = plants.arr()
-        s.W = None; s.rng = np.random.default_rng(77)
+        s.W = None; s.rng = np.random.default_rng(77); s.cr = None
+        s.leafy = [(o, j, *next(m.arr() for q, _, m, _ in it if q == n), len(n)) for o, j, g, n, _ in s.rigid if n.endswith("crown")] if grown else []
 
     def _id(s): s.k += 1; return s.k
 
     def add(s, name, m, W=np.eye(4)):
         o = bl.add(name, m, s._id()); bl.place(o, W); return o
 
-    def camera(s, loc, look, lens=35, roll=0, shift=(0, 0)): bl.camera(loc, look, lens, roll, s.res, s.pct, shift)
+    def rustle(s, t, amp=.05, T=3.0):
+        """wind in the crowns, repeats every T seconds"""
+        w = 2 * math.pi / T
+        for o, j, V, sn, k in s.leafy:
+            p = V @ np.array([[1.1, .7, 0], [.4, 1.3, .3], [.2, .5, 1.0]]); a = amp * (1.0 if k > 9 else .35)
+            d = np.stack([np.sin(w * t + p[:, 0] * 1.2) + .4 * np.sin(2 * w * t + p[:, 1] * 3.1), .5 * np.sin(w * t + p[:, 1] * 1.4 + 1), .4 * np.sin(2 * w * t + p[:, 2] * 2.2)], 1)
+            bl.move(o, V + d * a)
+
+    def _hide(s, v): v.o.hide_render = True; return False
+
+    def shed(s, prefix): return [n for o, j, g, n, c in s.rigid if g == "shed" and n.startswith(prefix)]
+
+    def obj(s, name): return next(o for o, j, g, n, c in s.rigid if n == name)
+
+    def solo(s, on=True):
+        """hide the robot and everything on it, to draw another character alone"""
+        for o, *_ in s.rigid: o.hide_render = on
+        for v in s.vines: v.o.hide_render = on
+        if s.flo: s.flo.hide_render = on
+
+    def camera(s, loc, look, lens=35, roll=0, shift=(0, 0), crop=None):
+        s.cr = crop; s.out = (crop[2], crop[3]) if crop else s.res; bl.camera(loc, look, lens, roll, s.res, s.pct, shift, crop)
 
     # motion ------------------------------------------------------------------------
     def pose(s, p):
@@ -149,6 +190,20 @@ class Stage:
             q = s.rng.uniform(*r) * s.rng.uniform(.5, 1.0); o = bl.add("clod", rock(s.rng, q), s._id()); c = np.asarray(where, float) + s.rng.normal(size=3) * spread
             T0 = np.eye(4); T0[:3, 3] = c; b = Body(o, T0, np.asarray(v, float) + s.rng.normal(size=3) * jitter, s.rng.normal(size=3) * 4, c); s.free.append(b)
 
+    def fell(s, names, pivot, dirn, T=1.9, ang=112, slide=.55):
+        """a tree tears loose and topples about its foot toward dirn; its foot drops away behind"""
+        p = np.asarray(pivot, float); d = unit(np.asarray(dirn, float)); ax = np.cross([0, 0, 1.0], d)
+        for o, j, g, n, c in s.rigid:
+            if n in names and n not in s.loose:
+                s.loose[n] = True; T0 = s.W[j].copy()
+                s.falls = getattr(s, "falls", []) + [(o, T0, p, d, ax, s.t, T, math.radians(ang), slide)]
+
+    def _falls(s):
+        for o, T0, p, d, k, t0, T, ang, sl in getattr(s, "falls", []):
+            u = max(0.0, (s.t - t0) / T); a = min(ang * u ** 2.3, ang); K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+            Rm = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K; q = max(0.0, u - .35) * T; M_ = np.eye(4); M_[:3, :3] = Rm @ T0[:3, :3]
+            M_[:3, 3] = p + Rm @ (T0[:3, 3] - p) + d * sl * q * 1.6 - np.array([0, 0, .5 * G * q * q]); bl.place(o, M_); o.hide_render = bool(M_[2, 3] < -14)
+
     def step(s, dt, wind=(0, 0, 0), sub=2):
         """advance debris and vines"""
         for _ in range(sub):
@@ -158,14 +213,14 @@ class Stage:
             for v in s.vines:
                 a = v.P + (v.P - v.Pv) * (1 - 1.7 * h) ; a[:, 2] -= G * h * h
                 k = np.linspace(0, 1, len(a))[:, None]; a += np.asarray(wind, float) * h * h * k
-                v.Pv = v.P.copy()
+                v.Pv = v.P.copy(); w = s.W[v.joint]; pin = v.anchor @ w[:3, :3].T + w[:3, 3]
                 for _ in range(10):
-                    if v.cut is None: a[0] = (s.W[v.joint] @ np.append(v.anchor, 1))[:3]
+                    if v.cut is None: a[:v.pin] = pin
                     d = a[1:] - a[:-1]; L = np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; e = d * (1 - v.seg[:, None] / L) * .5
                     a[:-1] += e; a[1:] -= e
-                if v.cut is None: a[0] = (s.W[v.joint] @ np.append(v.anchor, 1))[:3]
+                if v.cut is None: a[:v.pin] = pin
                 v.P = a
-        s.t += dt
+        s.t += dt; s._falls()
 
     def settle(s, n=40):
         for _ in range(n): s.step(1 / 24)
@@ -192,12 +247,12 @@ class Stage:
             m = v.mesh(); V, sn = m.arr(); bl.move(v.o, V, sn)
         for b in s.free:
             b.o.hide_render = not b.live; b.live and bl.place(b.o, b.T)
-        bl.sun(scene["sun"]); tmp = f"{path}.exr"; os.makedirs(os.path.dirname(path), exist_ok=True)
-        d = bl.load(bl.render(tmp)); os.remove(tmp)
-        C, A, x = cel.cel(d, scene, s.pct / 100, boil); c, a = cel.down(C, A, s.res)
+        bl.sun(scene["sun"]); os.makedirs(os.path.dirname(path), exist_ok=True); d = bl.render()
+        C, A, x = cel.cel(d, scene, s.pct / 100, boil); c, a = cel.down(C, A, s.out)
         out = np.dstack([c[..., ::-1], a * 255]).clip(0, 255).astype(np.uint8)
         cv2.imwrite(f"{path}.png", out, [cv2.IMWRITE_PNG_COMPRESSION, 2])
+        if s.cr: open(f"{path}.crop", "w").write(" ".join(str(int(v)) for v in s.cr))
         g = x.get("glow")
         if g is not None and g.max() > 0:
-            cv2.imwrite(f"{path}_g.png", (cv2.resize(g, s.res, interpolation=cv2.INTER_AREA) * 255).clip(0, 255).astype(np.uint8))
+            cv2.imwrite(f"{path}_g.png", (cv2.resize(g, s.out, interpolation=cv2.INTER_AREA) * 255).clip(0, 255).astype(np.uint8))
         return (d, C, A, x) if keep_passes else None

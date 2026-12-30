@@ -97,8 +97,16 @@ def camera(loc, look, lens=35, roll=0, res=(1920, 1080), pct=150, shift=(0, 0)):
     d = Vector(look) - Vector(loc)
     q = d.to_track_quat("-Z", "Y")
     co.matrix_world = Matrix.Translation(Vector(loc)) @ q.to_matrix().to_4x4() @ Matrix.Rotation(math.radians(roll), 4, "Z")
-    co.data.lens = lens; co.data.sensor_width = 36; co.data.shift_x, co.data.shift_y = shift
+    co.data.lens = lens; co.data.sensor_width = 36; co.data.sensor_fit = "HORIZONTAL"; co.data.shift_x, co.data.shift_y = shift
     sc.render.resolution_x, sc.render.resolution_y = res; sc.render.resolution_percentage = pct
+
+
+def proj(P):
+    """world points -> output pixels (x, y, distance)"""
+    sc = bpy.context.scene; co = sc.camera; bpy.context.view_layer.update()
+    M_ = np.linalg.inv(np.array(co.matrix_world)); P = np.atleast_2d(np.asarray(P, float)); Q = P @ M_[:3, :3].T + M_[:3, 3]
+    w, h = sc.render.resolution_x, sc.render.resolution_y; k = co.data.lens / 36; d = -Q[:, 2]
+    return np.stack([w * (.5 + k * Q[:, 0] / d - co.data.shift_x), h * .5 - w * (k * Q[:, 1] / d - co.data.shift_y), d], 1)
 
 
 def sun(direction):

@@ -453,8 +453,8 @@ STAND = dict(pel=(0, 0, 4.50), foot_L=(1.20, -.1, SOLE), foot_R=(-1.20, .1, SOLE
              torso=(5, 0, 0), arm_L=((2, -15, 0), (-16, 0, 0), (0, 0, 0)), arm_R=((2, 15, 0), (-16, 0, 0), (0, 0, 0)), lid=.9)
 
 # one knee down (its right), left foot planted, right hand on the ground, head bowed
-KNEEL = dict(pel=(0, .75, 2.20), pel_r=(8, 0, 0), torso=(17, 0, -3), neck=(4, 0, 0), head=(6, 0, -6),
-             foot_L=(1.30, -1.55, SOLE), foot_Lr=(0, 0, 8), knee_L=(.28, -1, .5),
-             foot_R=(-1.15, 2.75, .80), foot_Rr=(66, 0, -4), knee_R=(-.15, -1, -.6),
-             hand_R=(-2.75, -2.15, .52), hand_Rr=(-86, 0, 10), elbow_R=(-1, .55, .3), curl_R=(-3, 8, 12), thumb_R=(4, 46, 10),
-             hand_L=(1.35, -3.30, 3.05), hand_Lr=(-58, 0, -16), elbow_L=(1, .25, .1), curl_L=(30, 34, 26), lid=.10)
+KNEEL = dict(pel=(0, 1.05, 1.86), pel_r=(12, 0, 0), torso=(20, 0, -3), neck=(1, 0, 0), head=(2, 0, -8),
+             foot_L=(1.35, -1.45, SOLE), foot_Lr=(0, 0, 8), knee_L=(.22, -1, .6),
+             foot_R=(-1.15, 2.05, .84), foot_Rr=(70, 0, -4), knee_R=(-.12, -1, -.5),
+             hand_R=(-2.62, -1.72, .50), hand_Rr=(-88, 0, 12), elbow_R=(-1, .5, .25), curl_R=(-2, 6, 10), thumb_R=(4, 46, 10),
+             hand_L=(1.10, -2.55, 3.05), hand_Lr=(-42, 0, -20), elbow_L=(1, .35, .1), curl_L=(24, 30, 24), lid=.10)

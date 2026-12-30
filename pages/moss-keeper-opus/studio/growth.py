@@ -194,7 +194,7 @@ def roots(V, q, t, base, ends, rng, r=.15):
     return m
 
 
-def build(parts, seed=5, density=1.0, fine=1.0):
+def build(parts, seed=5, density=1.0, fine=1.0, only=None, trees=True):
     """parts: robot.parts(). returns items, vines"""
     rng = np.random.default_rng(seed); W = robot.fk(robot.solve(robot.KNEEL)); out, vines = [], []
     allV, allQ, allT, n0 = [], [], [], 0
@@ -202,7 +202,7 @@ def build(parts, seed=5, density=1.0, fine=1.0):
         V, _ = m.arr(); q, t, c, p, _ = m.faces(); oid = i + 1
         w = W[j]; Vw = V @ w[:3, :3].T + w[:3, 3]
         allV.append(Vw); allQ.append(q + n0); allT.append(t + n0); n0 += len(V)
-        if name.startswith(("lid", "neck", "be")): continue
+        if name.startswith(("lid", "neck", "be")) or (only and name not in only): continue
         P, N, area = sample(V, q, t, int(1500 * density * max(1, np.linalg.norm(np.ptp(V, axis=0)) ** 2) / fine), rng)
         Nw = N @ w[:3, :3].T; Pw = P @ w[:3, :3].T + w[:3, 3]
         up = Nw[:, 2] * .5 + .5
@@ -237,22 +237,6 @@ def build(parts, seed=5, density=1.0, fine=1.0):
             for z in np.flatnonzero(i4)[:3]: mm.join(fern(Pk[z], Uk[z], rng, rng.uniform(.35, .75), 6))
             out.append((f"{name}_g{cl}", j, mm, grp))
     V, Q, T_ = np.concatenate(allV), np.concatenate(allQ), np.concatenate(allT)
-    # the old tree: grew behind its right shoulder, roots over the bowl and down the chest
-    Wt = W["torso"]; base = (Wt @ np.array([-1.30, 1.55, 3.05, 1]))[:3]
-    wood, crown = tree(base, None, rng)
-    sh, el, ws = W["shR"][:3, 3], W["faR"][:3, 3], (Wt @ np.array([-1.3, -1.7, 1.2, 1]))[:3]
-    rt = roots(V, Q, T_, base, [(sh + [-.7, -1.0, .2], 1.0), (sh + [-1.3, .3, -.3], .9), (el + [-.2, -.5, .4], .8), (ws, .85),
-                                ((Wt @ np.array([.4, -1.4, 3.4, 1]))[:3], .7), ((Wt @ np.array([-1.7, 1.2, .2, 1]))[:3], 1.0),
-                                ((Wt @ np.array([.3, 2.0, .4, 1]))[:3], .9)], rng)
-    iw = np.linalg.inv(Wt)
-    out += [("tree_wood", "torso", M().join(wood, iw), "tree"), ("tree_crown", "torso", M().join(crown, iw), "tree"),
-            ("tree_roots", "torso", M().join(rt, iw), "tree")]
-    # a sapling on the hat, this one it keeps
-    Wh = W["head"]; hb = (Wh @ np.array([.55, .35, 1.78, 1]))[:3]
-    sw, sc = tree(hb, None, np.random.default_rng(3), H=.95, spread=.42, leaves=700, lean=(.12, .2), r0=.05)
-    ih = np.linalg.inv(Wh)
-    sc.V = [hb + (v - hb) * 1.0 for v in sc.V]
-    out += [("sap_wood", "head", M().join(sw, ih), "stay"), ("sap_crown", "head", M().join(sc, ih), "stay")]
     # creepers
     def hang(j, p, L, seed, sway=.18, n=None):
         r = np.random.default_rng(seed); p = (W[j] @ np.array([*p, 1]))[:3]; n = n or max(6, int(L / .16)); u = np.linspace(0, 1, n)[:, None]
@@ -273,4 +257,21 @@ def build(parts, seed=5, density=1.0, fine=1.0):
         hang("faR", (.93 * math.sin(math.radians(a)), -.9 * math.cos(math.radians(a)), -.75), L, 180 + i)
     for i, (a, L) in enumerate(((-60, 1.0), (10, .8), (70, 1.2))):
         hang("faL", (.93 * math.sin(math.radians(a)), -.9 * math.cos(math.radians(a)), -1.3), L, 190 + i)
+    if not trees: return out, vines
+    # the old tree: grew behind its right shoulder, roots over the bowl and down the chest
+    Wt = W["torso"]; base = (Wt @ np.array([-1.30, 1.55, 3.05, 1]))[:3]
+    wood, crown = tree(base, None, rng)
+    sh, el, ws = W["shR"][:3, 3], W["faR"][:3, 3], (Wt @ np.array([-1.3, -1.7, 1.2, 1]))[:3]
+    rt = roots(V, Q, T_, base, [(sh + [-.7, -1.0, .2], 1.0), (sh + [-1.3, .3, -.3], .9), (el + [-.2, -.5, .4], .8), (ws, .85),
+                                ((Wt @ np.array([.4, -1.4, 3.4, 1]))[:3], .7), ((Wt @ np.array([-1.7, 1.2, .2, 1]))[:3], 1.0),
+                                ((Wt @ np.array([.3, 2.0, .4, 1]))[:3], .9)], rng)
+    iw = np.linalg.inv(Wt)
+    out += [("tree_wood", "torso", M().join(wood, iw), "tree"), ("tree_crown", "torso", M().join(crown, iw), "tree"),
+            ("tree_roots", "torso", M().join(rt, iw), "tree")]
+    # a sapling on the hat, this one it keeps
+    Wh = W["head"]; hb = (Wh @ np.array([.55, .35, 1.78, 1]))[:3]
+    sw, sc = tree(hb, None, np.random.default_rng(3), H=.95, spread=.42, leaves=700, lean=(.12, .2), r0=.05)
+    ih = np.linalg.inv(Wh)
+    sc.V = [hb + (v - hb) * 1.0 for v in sc.V]
+    out += [("sap_wood", "head", M().join(sw, ih), "stay"), ("sap_crown", "head", M().join(sc, ih), "stay")]
     return out, vines

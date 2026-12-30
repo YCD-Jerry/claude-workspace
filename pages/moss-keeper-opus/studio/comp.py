@@ -1,0 +1,118 @@
+"""Camera stand: multiplane moves, mist, beams, glow, grade, grain. Float RGB 0..1."""
+import numpy as np, cv2, math, os
+from numba import njit, prange
+from geo import _vn
+
+R = os.environ.get("STUDIO", "/tmp/claude-0/s/148036023635/scratchpad")
+W, H = 1920, 1080
+
+
+def img(p, size=None):
+    a = cv2.imread(p, cv2.IMREAD_UNCHANGED)
+    if a is None: raise FileNotFoundError(p)
+    a = a.astype(np.float32) / 255
+    a = a[..., [2, 1, 0, 3]] if a.shape[2] == 4 else a[..., ::-1]
+    if size: a = cv2.resize(a, size, interpolation=cv2.INTER_CUBIC if size[0] > a.shape[1] else cv2.INTER_AREA).clip(0, 1)
+    return np.ascontiguousarray(a)
+
+
+def save(p, a): cv2.imwrite(p, (np.clip(a[..., ::-1], 0, 1) * 255 + .5).astype(np.uint8))
+
+
+def view(a, cx, cy, z, rot=0.0, w=W, h=H, border=cv2.BORDER_REPLICATE):
+    """look at layer a: centre (cx, cy) in layer pixels, z = output px per layer px"""
+    M = cv2.getRotationMatrix2D((float(cx), float(cy)), rot, z)
+    M[0, 2] += w / 2 - cx; M[1, 2] += h / 2 - cy
+    f = cv2.INTER_CUBIC if z > .8 else cv2.INTER_AREA
+    if z < .7:                      # prefilter for strong reduction
+        a = cv2.GaussianBlur(a, (0, 0), .5 / z)
+    return cv2.warpAffine(a, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=border)
+
+
+def over(bg, rgb, a, op=1.0):
+    a = a[..., None] * op if a.ndim == 2 else a * op
+    return bg * (1 - a) + rgb * a
+
+
+def screen(bg, l): return 1 - (1 - bg) * (1 - np.clip(l, 0, 1))
+
+
+def sm(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0 + 1e-9), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+@njit(cache=True, parallel=True, fastmath=True)
+def _fld(h, w, sx, sy, ox, oy, t, octv, seed, st):
+    o = np.empty((h // st + 1, w // st + 1), np.float32)
+    for j in prange(o.shape[0]):
+        for i in range(o.shape[1]):
+            x, y = (i * st + ox) / sx, (j * st + oy) / sy
+            v, a, f, m = 0.0, .5, 1.0, 0.0
+            for k in range(octv):
+                v += a * _vn(x * f + 3.1 * k, y * f - 1.7 * k, t * (1 + .5 * k) + k * 5.0, seed + k); m += a; a *= .5; f *= 2.07
+            o[j, i] = v / m
+    return o
+
+
+def field(sx, sy, ox=0, oy=0, t=0.0, octv=4, seed=0, w=W, h=H, st=4):
+    """slow smooth noise 0..1 for mist and light, evolves with t"""
+    f = _fld(h, w, float(sx), float(sy), float(ox), float(oy), float(t), octv, seed, st)
+    return cv2.resize(f, (f.shape[1] * st, f.shape[0] * st), interpolation=cv2.INTER_CUBIC)[:h, :w]
+
+
+def beams(src, ang, spread, t=0.0, seed=1, n=34, reach=2200, w=W, h=H, soft=9):
+    """sunbeams from src. ang: main direction in degrees (0 right, 90 down)"""
+    st = 2; Y, X = np.mgrid[0:h:st, 0:w:st].astype(np.float32)
+    dx, dy = X - src[0], Y - src[1]; r = np.hypot(dx, dy) + 1; a = np.degrees(np.arctan2(dy, dx))
+    d = (a - ang + 180) % 360 - 180
+    P = np.linspace(-90, 90, 1440); q = np.zeros(1440)
+    for k, (f, am) in enumerate(((.16, .55), (.38, .30), (.9, .15))):
+        q += am * np.array([_vn(p * f + 50 * k, t * (.5 + .3 * k), k * 3.3, seed) for p in P])
+    q = sm(.47, .72, q)
+    b = np.interp(d, P, q).astype(np.float32) * np.exp(-(d / spread) ** 2) * np.clip(1 - r / reach, 0, 1) ** .8
+    b = cv2.GaussianBlur(b, (0, 0), soft / st)
+    return cv2.resize(b, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def bloom(a, thr=.78, amt=.35, s=(6, 22, 60)):
+    l = a.max(-1, keepdims=True); hi = a * sm(thr, 1.0, l)
+    sm_ = cv2.resize(hi, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
+    g = sum(cv2.GaussianBlur(sm_, (0, 0), q / 4) * w for q, w in zip(s, (.5, .3, .2)))
+    return screen(a, cv2.resize(g, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR) * amt)
+
+
+_G = None
+
+
+def grain(a, f, amt=.010):
+    """fine film grain, a new pattern on every frame"""
+    global _G
+    if _G is None:
+        r = np.random.default_rng(1); g = r.normal(size=(H + 256, W + 256)).astype(np.float32)
+        _G = cv2.GaussianBlur(g, (0, 0), .75); _G /= _G.std()
+    r = np.random.default_rng(1000 + f); y, x = r.integers(0, 256, 2); s = r.choice([-1, 1])
+    l = a.mean(-1, keepdims=True)
+    return a + (_G[y:y + H, x:x + W, None] * s) * amt * (.35 + 1.3 * l * (1 - l) * 2)
+
+
+def grade(a, lift=(0, 0, 0), gain=(1, 1, 1), sat=1.0, con=1.0, piv=.45):
+    a = a * np.float32(gain) + np.float32(lift) * (1 - a)
+    if con != 1: a = (a - piv) * con + piv
+    if sat != 1:
+        l = (a @ np.float32([.3, .59, .11]))[..., None]; a = l + (a - l) * sat
+    return a
+
+
+def grassline(xs, ys, seed=1, blade=46, dens=1.0, w=W, h=H, lean=.25, thick=5.0):
+    """mask below a ground line whose upper edge is cut into grass blades"""
+    s = 2; m = np.zeros((h * s, w * s), np.uint8); rng = np.random.default_rng(seed)
+    X = np.arange(0, w); Y = np.interp(X, xs, ys)
+    cv2.fillPoly(m, [np.concatenate([np.stack([X, Y + blade * .35], 1), [[w, h + 9], [0, h + 9]]]).astype(np.float32).__mul__(s).astype(np.int32)], 255)
+    n = int(w * .55 * dens)
+    for x in rng.uniform(-10, w + 10, n):
+        y = np.interp(x, X, Y) + blade * .5; L = blade * rng.gamma(4, .25) * 1.1; d = rng.normal(0, lean) * L; c = rng.normal(0, .25) * L; t = thick * rng.uniform(.5, 1.2)
+        u = np.linspace(0, 1, 7); px = x + d * u ** 1.6 + c * u * (1 - u); py = y - L * u; ww = t * (1 - u) ** .8
+        poly = np.concatenate([np.stack([px - ww, py], 1), np.stack([px + ww, py], 1)[::-1]])
+        cv2.fillPoly(m, [(poly * s * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+    return cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255

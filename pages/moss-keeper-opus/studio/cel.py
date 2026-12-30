@@ -16,7 +16,8 @@ for k, v in {PAINT: (222, 214, 192), PAINT2: (209, 204, 184), IRON: (112, 104, 1
              BARK: (118, 98, 78), MOSS: (122, 146, 66), LEAF: (110, 150, 74), STEM: (92, 116, 60), FLW: (246, 244, 236),
              FLY: (246, 206, 92), FLB: (128, 146, 214), SOIL: (112, 84, 62), INK: (40, 30, 28), GROUND: (110, 130, 80),
              UNDER: (128, 118, 112), RUST: (150, 92, 60), RUSTL: (192, 152, 112), CHIP: (128, 116, 108),
-             MOSSF: (132, 146, 82), GRIME: (190, 182, 160), HL: (255, 252, 240)}.items():
+             MOSSF: (132, 146, 82), GRIME: (190, 182, 160), HL: (255, 252, 240),
+             21: (92, 126, 178), 22: (226, 142, 74), 23: (244, 238, 224), 24: (44, 38, 42), 25: (74, 92, 128), 26: (86, 78, 74)}.items():
     BASE[k] = v
 
 
@@ -344,7 +345,8 @@ def paint(d, scene, scale, boil=0):
     _weather(cls.astype(np.int32), oid.astype(np.int32), d["op"].astype(np.float32), d["up"].astype(np.float32),
              d["ed"].astype(np.float32), cc, scene.get("wear", 1.0), scene.get("moss", .5))
     sm = scene.get("clean", .95) * scale
-    W = (RUST, RUSTL, CHIP, PAINT2, MOSSF, GRIME)
+    W = (RUST, RUSTL, CHIP, PAINT2, MOSSF, GRIME, VERM)
+    cls = np.where(cls == VERM, PAINT, cls)
     if np.isin(cc, W).any():
         t, wins = tidy(cc, W, sm)
         worn = np.isin(cc, W)
@@ -363,9 +365,45 @@ def paint(d, scene, scale, boil=0):
     under = (cls == UNDER) | (cls == DARK)
     lum = np.where(under[..., None], np.where(key[..., None], S_ * 1.05, D_), lum)
     C = C * lum
-    # small hard glints on metal and glass
-    V = np.array([0, 0, 1.0], np.float32)
-    return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol)
+    glow = np.zeros((h, w), np.float32)
+    pe, pl = scene.get("eyes", 0.0), scene.get("lamp", 0.0)
+    m = cls == LENS
+    if m.any():
+        o = d["op"]; r = _eye_r(o, m)
+        if pe <= 0:
+            C = np.where((m & (r > .72))[..., None], np.float32([30, 34, 40]), C)
+            C = np.where((m & (r <= .72))[..., None], np.float32([52, 62, 68]) * S_, C)
+        else:
+            rim, mid, hot = np.float32(scene.get("eyecol", ((206, 104, 40), (255, 178, 74), (255, 240, 190))))
+            q = min(pe, 1.0)
+            C = np.where(m[..., None], np.float32([44, 40, 40]) * (1 - q) + rim * q, C)
+            C = np.where((m & (r < .80 * (.35 + .65 * q)))[..., None], mid * q + C * (1 - q), C)
+            C = np.where((m & (r < .46 * (.35 + .65 * q)))[..., None], hot * q + C * (1 - q), C)
+            glow = np.maximum(glow, m * q)
+    m = cls == LAMP
+    if pl > 0 and "lampat" in scene:
+        # everything inside the chest is lit from the lamp, in three flat steps
+        tor = oid == scene["lampat"][3]; c = np.float32(scene["lampat"][:3]); dv = d["op"] - c; r = np.linalg.norm(dv, axis=-1)
+        r = r * (1 + .5 * wv); ins = tor & (d["op"][..., 1] > scene["lampat"][4]) & np.isin(cls, (DARK, BRASS, IRON, UNDER))
+        w3 = np.float32(((255, 206, 118), (226, 138, 62), (138, 70, 42))); q = min(pl, 1.0)
+        base = BASE[cc] / 255 * .55 + .45
+        for lim, col in ((1.9, w3[2]), (1.05, w3[1]), (.62, w3[0])):
+            z = ins & (r < lim * (.45 + .55 * q)); C = np.where(z[..., None], C * (1 - q) + col * base * q, C)
+        C = np.where(m[..., None], np.float32([120, 100, 84]) * (1 - q) + np.float32([255, 214, 120]) * q, C)
+        C = np.where((m & (r < .30))[..., None] & (sn[..., 1:2] < -.35), C * (1 - q) + np.float32([255, 250, 222]) * q, C)
+        glow = np.maximum(glow, m * q); glow = np.maximum(glow, (ins & (r < 1.05)) * q * .35)
+    if BRASS in cls:
+        k = (cls == BRASS) & (ndl + wv * .15 > .93) & key; C = np.where(k[..., None], np.float32([255, 240, 200]) * K, C)
+    return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol, glow=glow)
+
+
+def _eye_r(op, m):
+    """0 at the middle of each lens as the robot faces, 1 at its edge"""
+    r = np.ones(m.shape, np.float32); q = op[m]; s = np.where(q[:, 0] > 0, 1, -1)
+    c = np.stack([s * .39 * .9, np.full(len(q), -.775 * .9), np.full(len(q), .66 * .9)], 1); v = (q - c) / (.155 * .9)
+    f = np.stack([s * .358, np.full(len(q), -.934), np.zeros(len(q))], 1)
+    r[m] = np.linalg.norm(v - f * (v * f).sum(1, keepdims=True), axis=1)
+    return r
 
 
 @njit(cache=True, parallel=True, fastmath=True)

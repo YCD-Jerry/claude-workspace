@@ -5,8 +5,12 @@
 | 目录 | 内容 |
 | --- | --- |
 | `.claude/skills/` | 自己写的 skills，每个一个文件夹，内含 `SKILL.md` |
-| `scripts/` | 脚本和小工具 |
+| `scripts/` | 脚本和小工具：`shanghai-bund-lujiazui`（外滩和陆家嘴的体块模型） |
 | `docs/` | 文档和笔记，其中 [`about-me.md`](docs/about-me.md) 是我的情况和长期要求 |
 | `pages/` | 网页作品：`ai-dots-2026`（全球 AI 使用点阵图，中英两版）、`dot-morph-demo`（粒子变形演示，内含引擎源码） |
 
 有独立项目的内容放各自的仓库。不要提交密钥或密码。
+
+## 来自别处的 skill
+
+- `.claude/skills/ai-wide-area-modeling`：[Kotohibi/ai-wide-area-modeling](https://github.com/Kotohibi/ai-wide-area-modeling) 的副本（MIT，版本见其中的 `UPSTREAM_COMMIT`）。从 360° 相机的点群和照片在 Blender 里建大范围实景模型。

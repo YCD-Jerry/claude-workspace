@@ -1,0 +1,5 @@
+[
+ {"name": "bund_promenade", "eye": [-845, 120, 14], "target": [400, 150, 200], "lens_mm": 20},
+ {"name": "aerial_from_west", "eye": [-2300, -700, 1000], "target": [100, 0, 60], "lens_mm": 28},
+ {"name": "lujiazui_to_bund", "eye": [150, 250, 240], "target": [-950, 0, 0], "lens_mm": 22}
+]

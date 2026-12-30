@@ -1,0 +1,24 @@
+import * as THREE from 'three';
+import { CelRenderer, celGlobals } from './cel.js';
+import { buildRobot, POSES, mixPose } from './robot.js';
+const W = 1920, H = 1040;
+const cr = new CelRenderer(W, H, { scale: 1, samples: 4 });
+document.body.style.margin = '0'; document.body.style.background = '#b9c9b0';
+document.body.appendChild(cr.canvas);
+const scene = new THREE.Scene();
+const R = buildRobot(7); scene.add(R.root);
+const cam = new THREE.PerspectiveCamera(22, W / H, 1, 400);
+window.__shot = (o = {}) => {
+  const { yaw = 30, pitch = 8, dist = 62, pose = 'kneel', mixT = 0, ty = 6, fov = 22, sun = 1, glow = 0, lids = 0 } = o;
+  R.setPose(mixT ? mixPose(POSES.kneel, POSES.stand, mixT) : POSES[pose]);
+  R.setGlow({ eyes: glow, heart: glow, lids });
+  cam.fov = fov; cam.updateProjectionMatrix();
+  const a = (yaw * Math.PI) / 180, p = (pitch * Math.PI) / 180;
+  cam.position.set(Math.sin(a) * Math.cos(p) * dist, ty + Math.sin(p) * dist, Math.cos(a) * Math.cos(p) * dist);
+  cam.lookAt(0, ty, 0);
+  celGlobals.uSunAmount.value = sun;
+  celGlobals.uSunDir.value.set(-0.55, 0.62, 0.56).normalize();
+  cr.render(scene, cam, { seed: o.seed || 0, focus: new THREE.Vector3(0, 7, 0) });
+  return true;
+};
+window.__ready = true;

@@ -16,3 +16,4 @@ __pycache__/
 .DS_Store
 *.npz
 __pycache__/
+pages/moss-keeper/out/

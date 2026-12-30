@@ -98,11 +98,12 @@ export function buildRobot(seed = 7) {
   // heart lantern (its left breast)
   const heart = group(chest, 'heart', [1.05, 2.45, 1.86]); heart.rotation.set(-0.12, 0.42, 0);
   mesh(heart, tf(torus(0.58, 0.13, 26), {}), COL.brass, { weather: W_METAL });
-  R.mats.heart = mesh(heart, tf(sph(0.52, 1, 1, 0.32, 20, 12), { p: [0, 0, -0.05] }), COL.glass, { emissive: COL.heart, line: 0 }).material;
+  R.mats.heartGlass = mesh(heart, tf(sph(0.53, 1, 1, 0.22, 20, 12), { p: [0, 0, -0.1] }), '#34494b', { emissive: '#f0a850', line: 0 }).material;
+  R.mats.heart = mesh(heart, tf(lumpy(0.2, 2, 0.12, 2.0, 5, [1, 1.15, 0.5]), { p: [0.02, -0.02, 0.02] }), '#4a5c58', { emissive: COL.heart, line: 0 }).material;
   mesh(heart, tf(rbox(1.08, 0.09, 0.1, 0.03, 1), { p: [0, 0, 0.12] }), COL.brass, { line: 0 });
   mesh(heart, tf(rbox(0.09, 1.08, 0.1, 0.03, 1), { p: [0, 0, 0.12] }), COL.brass, { line: 0 });
   // vent slats (its right breast)
-  for (let i = 0; i < 3; i++) mesh(chest, tf(rbox(0.95, 0.13, 0.2, 0.05, 1), { r: [-0.1, -0.42, 0], p: [-1.08, 2.75 - i * 0.3, 1.82 - i * 0.03] }), COL.dark, { line: 0 });
+  for (let i = 0; i < 3; i++) mesh(chest, tf(rbox(0.95, 0.13, 0.2, 0.05, 1), { r: [-0.12, -0.44, 0], p: [-1.1, 2.78 - i * 0.3, 1.95 + i * 0.035] }), COL.dark, { line: 0 });
   // back: spine housing and two engines
   mesh(chest, tf(rbox(1.6, 3.0, 1.1, 0.4, 4), { p: [0, 2.0, -1.9] }), COL.armor2, { weather: W_PANEL, moss: 0.8 });
   R.engines = [];
@@ -134,7 +135,9 @@ export function buildRobot(seed = 7) {
     const eye = group(head, 'eye' + (s < 0 ? 'R' : 'L'), [s * 0.56, 0.8, 1.2]);
     mesh(eye, tf(torus(0.3, 0.075, 22), {}), COL.brass, { weather: [0, 0.4, 0, 0] });
     R.mats.eyes.push(mesh(eye, tf(sph(0.27, 1, 1, 0.4, 18, 10), {}), COL.glass, { emissive: COL.eye, line: 0 }).material);
-    const lid = mesh(eye, tf(rbox(0.74, 0.62, 0.16, 0.06, 2), { p: [0, 0, 0.1] }), COL.slate2, { line: 1 });
+    const lid = group(eye, 'lid' + (s < 0 ? 'R' : 'L'), [0, 0, 0.12]);
+    mesh(lid, tf(cyl(0.33, 0.33, 0.1, 22), { r: [Math.PI / 2, 0, 0] }), COL.armor2, { weather: [0.3, 0.5, 0, 0] });
+    mesh(lid, tf(rbox(0.6, 0.05, 0.05, 0.02, 1), { p: [0, -0.02, 0.06] }), COL.dark, { line: 0 });
     R.lids.push(lid);
   }
   // ear discs, antenna stub, crest
@@ -199,13 +202,22 @@ export function buildRobot(seed = 7) {
     R.legs[k] = { hip, knee, foot, s };
   }
 
+  // rivets: small brass studs along the rims
+  const rivets = (parent, pts, r = 0.07) => { const gs = pts.map((p) => { const g = new THREE.IcosahedronGeometry(r, 1); g.translate(p[0], p[1], p[2]); return strip(g); }); mesh(parent, mergeGeometries(gs), COL.brass, { line: 0 }); };
+  rivets(head, Array.from({ length: 7 }, (_, i) => [(i - 3) * 0.36, 1.16 - Math.abs(i - 3) * 0.004, 1.51]), 0.055);
+  for (const s of [-1, 1]) {
+    const a = R.arms[s < 0 ? 'R' : 'L'];
+    rivets(a.sh, Array.from({ length: 12 }, (_, i) => { const an = (i / 12) * 6.283; return [s * 0.45 + Math.cos(an) * 1.72, 0.13, Math.sin(an) * 1.82]; }), 0.075);
+    rivets(a.el, Array.from({ length: 10 }, (_, i) => { const an = (i / 10) * 6.283; return [Math.cos(an) * 1.3, -3.02, Math.sin(an) * 1.3]; }), 0.06);
+  }
+  rivets(chest, Array.from({ length: 9 }, (_, i) => { const an = -0.9 + (i / 8) * 1.8; return [Math.sin(an) * 2.2, 3.35, 0.05 + Math.cos(an) * 1.72]; }), 0.07);
   R.setPose = (P) => applyPose(R, P);
   R.setGlow = ({ eyes = 0, heart = 0, engines = 0, lids = 0 } = {}) => {
     for (const m of R.mats.eyes) m.uniforms.uGlow.value = eyes;
-    R.mats.heart.uniforms.uGlow.value = heart;
+    R.mats.heart.uniforms.uGlow.value = heart * 1.6; R.mats.heartGlass.uniforms.uGlow.value = heart * 0.55;
     for (const e of R.engines) e.mat.uniforms.uGlow.value = engines;
     // lids: 0 closed (covering), 1 open (slid up under the brow)
-    for (const l of R.lids) { l.position.y = lids * 0.58; l.visible = lids < 0.97; }
+    for (const l of R.lids) { l.position.y = lids * 0.62; l.position.z = 0.12 - lids * 0.1; l.visible = lids < 0.97; }
   };
   // grow the moss, plants and trees in the kneeling pose
   R.setPose(POSES.kneel); root.updateMatrixWorld(true);
@@ -221,7 +233,7 @@ export function buildRobot(seed = 7) {
 export const POSES = {
   kneel: {
     px: 0.25, py: 4.05, pz: 0, pPitch: 0.14, pYaw: 0, pRoll: 0.02,
-    wPitch: 0.34, wYaw: 0.06, wRoll: 0.03, hPitch: 0.52, hYaw: -0.1, hRoll: 0.05,
+    wPitch: 0.32, wYaw: 0.06, wRoll: 0.03, hPitch: 0.42, hYaw: -0.1, hRoll: 0.05,
     aLx: -0.52, aLz: 0.16, aLy: 0, eL: -0.86, wrL: 0.35, cL: 0.55,
     aRx: -0.16, aRz: 0.2, aRy: 0, eR: -0.2, wrR: 0.2, cR: 0.9,
     fLx: 1.95, fLy: ANKLE, fLz: 2.85, fLp: 0, fLyaw: 0.12, kLout: 0.25,

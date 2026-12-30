@@ -121,61 +121,59 @@ export function clump(ctx, cx, cy, r, pal, rng, { lx = -0.6, ly = -0.8, leaf = 5
 }
 
 // ---- trees ------------------------------------------------------------------
-// Paints one tree. (bx,by) screen position of its foot, s = pixels per metre at its depth.
-export function tree(ctx, T, bx, by, s, o) {
+// Paints one tree through a 3D projector Q(x,y,z) -> {x,y,s} | null, so trunks converge
+// correctly when the camera looks up.
+export function tree(ctx, T, Q, o) {
   const rng = makeRng(T.seed);
-  const { fog = 0, haze = PAL.haze, lx = -0.6, ly = -0.8, detail = 1, topY = -1e9, shade = 0 } = o;
+  const { fog = 0, haze = PAL.haze, lx = -0.6, ly = -0.8, detail = 1, shade = 0, right = [1, 0, 0] } = o;
   const sh = (p) => { if (!shade) return p; const q = {}; for (const k in p) q[k] = mix(scaleC(p[k], 1 - 0.5 * shade), '#16303a', 0.3 * shade); return q; };
   const P = sh(palFog(PAL.trunk, fog, haze));
   const leafPal = sh(palFog(PAL[T.pal || 'leaf'], fog * 0.92, haze));
-  const Hpx = T.h * s, Wpx = Math.max(T.d * s, 1.2);
-  const lean = T.lean * Hpx;
-  const cxAt = (t) => bx + lean * t * t + Math.sin(t * 5 + T.seed) * Wpx * 0.18 * t;
-  const wAt = (t) => Wpx * (0.5 * (1 - 0.55 * t) + 0.5 * Math.pow(Math.max(0, 1 - t * 14), 2) * 0.9 + 0.02);
+  const base = Q(T.x, 0, T.z); if (!base) return;
   const tTop = T.kind === 'conifer' ? 0.97 : 0.78;
-  const tMaxVisible = clamp((by - topY) / Hpx + 0.05, 0, 1);
-  // --- canopy behind trunk (far side clumps, darker) ---
+  // trunk centre line in 3D
+  const c3 = (t) => { const l = T.lean * T.h * t * t + Math.sin(t * 5 + T.seed) * T.d * 0.18 * t; return [T.x + right[0] * l, T.h * t, T.z + right[2] * l]; };
+  const wM = (t) => T.d * (0.5 * (1 - 0.55 * t) + 0.5 * Math.pow(Math.max(0, 1 - t * 14), 2) * 0.9 + 0.02);
+  const N = 26; const pts = [];
+  for (let i = 0; i <= N; i++) { const t = (i / N) * tTop; const c = c3(t); const q = Q(c[0], c[1], c[2]); if (!q) break; pts.push({ t, x: q.x, y: q.y, w: Math.max(wM(t) * q.s, 0.6), s: q.s }); }
+  if (pts.length < 2) return;
+  const Wpx = Math.max(T.d * base.s, 1.2);
+  const at = (t) => { const f = clamp(t / tTop) * (pts.length - 1); const i = Math.min(pts.length - 2, Math.floor(f)), u = f - i; const a = pts[i], b = pts[i + 1]; return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), w: lerp(a.w, b.w, u), s: lerp(a.s, b.s, u), dx: b.x - a.x, dy: b.y - a.y }; };
+  const tVis = pts[pts.length - 1].t;
+  // --- crown clumps, as 3D points ---
   const crown = [];
+  const add = (t, off, up, rM, flat) => { const c = c3(Math.min(t, 1)); const an = rng() * 6.283; const q = Q(c[0] + Math.cos(an) * off, T.h * t + up, c[2] + Math.sin(an) * off); if (q) crown.push({ x: q.x, y: q.y, r: rM * q.s, s: q.s, flat, z: rng(), t }); };
   if (T.kind === 'conifer') {
-    const n = Math.round(clamp(Hpx / (22 + 26 * (1 - detail)), 6, 34));
-    for (let i = 0; i < n; i++) {
-      const t = lerp(T.crownStart ?? 0.3, 0.99, i / (n - 1)); const wdt = Hpx * 0.17 * (1 - (i / (n - 1)) * 0.82) * rng.range(0.75, 1.2);
-      for (const side of [-1, 1]) crown.push({ x: cxAt(t) + side * wdt * rng.range(0.3, 0.75), y: by - t * Hpx + wdt * 0.2, r: wdt * rng.range(0.5, 0.75), flat: 0.6, z: rng() });
-    }
+    const n = Math.round(clamp((T.h * base.s) / (22 + 26 * (1 - detail)), 6, 34));
+    for (let i = 0; i < n; i++) { const k = i / (n - 1); const t = lerp(T.crownStart ?? 0.3, 0.99, k); const wdt = T.h * 0.17 * (1 - k * 0.82) * rng.range(0.75, 1.2); add(t, wdt * rng.range(0.3, 0.75), wdt * -0.2, wdt * rng.range(0.5, 0.75), 0.6); add(t, wdt * rng.range(0.3, 0.75), wdt * -0.2, wdt * rng.range(0.5, 0.75), 0.6); }
   } else {
-    const n = Math.round(clamp(5 + T.h * 0.28 * (T.full ?? 1), 5, 24));
-    const cs = T.crownStart ?? 0.5; const cw = (T.spread ?? 0.3) * Hpx;
-    for (let i = 0; i < n; i++) {
-      const t = lerp(cs, 1.02, Math.pow(rng(), 0.8)); const env = Math.sin(clamp((t - cs) / (1.05 - cs)) * Math.PI) * 0.75 + 0.3;
-      crown.push({ x: cxAt(Math.min(t, 1)) + rng.gauss() * cw * env, y: by - t * Hpx + rng.gauss() * Hpx * 0.03, r: Hpx * rng.range(0.07, 0.13) * (T.clump ?? 1), flat: rng.range(0.7, 0.95), z: rng() });
-    }
+    const n = Math.round(clamp(5 + T.h * 0.28 * (T.full ?? 1), 5, 24)); const cs = T.crownStart ?? 0.5; const cw = (T.spread ?? 0.3) * T.h;
+    for (let i = 0; i < n; i++) { const t = lerp(cs, 1.02, Math.pow(rng(), 0.8)); const env = Math.sin(clamp((t - cs) / (1.05 - cs)) * Math.PI) * 0.75 + 0.3; add(t, Math.abs(rng.gauss()) * cw * env * 1.3, rng.gauss() * T.h * 0.03, T.h * rng.range(0.07, 0.13) * (T.clump ?? 1), rng.range(0.7, 0.95)); }
   }
   crown.sort((a, b) => a.z - b.z);
-  const leaf = clamp(s * 0.42, 1.5, 22);
   const nBack = Math.floor(crown.length * 0.4);
   const darkPal = { dark: scaleC(leafPal.dark, 0.9), mid: mix(leafPal.dark, leafPal.mid, 0.45), light: mix(leafPal.mid, leafPal.light, 0.25), hi: leafPal.light };
-  for (let i = 0; i < nBack; i++) { const c = crown[i]; if (c.y + c.r > topY - 50) clump(ctx, c.x, c.y, c.r, fog > 0.75 ? leafPal : darkPal, rng, { lx, ly, leaf, detail, flat: c.flat }); }
+  const lf = (c) => clamp(c.s * 0.42, 1.5, 22);
+  for (let i = 0; i < nBack; i++) { const c = crown[i]; clump(ctx, c.x, c.y, c.r, fog > 0.75 ? leafPal : darkPal, rng, { lx, ly, leaf: lf(c), detail, flat: c.flat }); }
   // --- trunk ---
-  const seg = Math.max(6, Math.ceil((Hpx * Math.min(tTop, tMaxVisible)) / 22));
-  const tEnd = Math.min(tTop, tMaxVisible);
   ctx.beginPath();
-  for (let i = 0; i <= seg; i++) { const t = (i / seg) * tEnd; const x = cxAt(t) - wAt(t), y = by - t * Hpx; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-  for (let i = seg; i >= 0; i--) { const t = (i / seg) * tEnd; ctx.lineTo(cxAt(t) + wAt(t), by - t * Hpx); }
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[Math.min(i + 1, pts.length - 1)], r0 = pts[Math.max(i - 1, 0)]; const dx = q.x - r0.x, dy = q.y - r0.y, l = Math.hypot(dx, dy) || 1; p.nx = -dy / l; p.ny = dx / l; if (p.nx > 0) { p.nx = -p.nx; p.ny = -p.ny; } const x = p.x + p.nx * p.w, y = p.y + p.ny * p.w; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; ctx.lineTo(p.x - p.nx * p.w, p.y - p.ny * p.w); }
   ctx.closePath(); setFill(ctx, P.mid); ctx.fill();
+  const Hpx = Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y);
   if (Wpx > 5) {
-    // shadow side, light side, bark streaks; light comes from lx
-    const nS = Math.ceil(clamp((Hpx * tEnd * Wpx) / 520, 6, 900) * detail);
+    const nS = Math.ceil(clamp((Hpx * Wpx) / 520, 6, 900) * detail);
     for (let i = 0; i < nS; i++) {
-      const t = rng() * tEnd, u = rng() * 2 - 1; const w = wAt(t);
-      const lit = -u * Math.sign(lx || -1); // +1 on lit edge
+      const t = rng() * tVis, u = rng() * 2 - 1; const a = at(t); const w = a.w;
+      const lit = -u * Math.sign(lx || -1);
       let col = lit > 0.35 ? P.light : lit < -0.15 ? P.dark : P.mid;
       if (lit > 0.78 && rng() < 0.5) col = P.hi;
       const mossy = t < 0.12 * rng() + 0.02 || (rng() < 0.05 && lit < 0.6); if (mossy) col = rng() < 0.3 ? P.mossHi : P.moss;
       setFill(ctx, jitter(col, rng, 7), 0.95);
-      const len = clamp(Wpx * rng.range(0.5, 1.6) * (mossy ? 0.35 : 1), 5, 150);
-      touch(ctx, cxAt(t) + u * w * 0.88, by - t * Hpx, len, clamp(w * rng.range(0.12, 0.3), 1.2, 22), -Math.PI / 2 + rng.gauss() * 0.12 + (lean / Hpx) * 2 * t);
+      const len = clamp(w * 2 * rng.range(0.5, 1.6) * (mossy ? 0.35 : 1), 5, 150);
+      touch(ctx, a.x + u * w * 0.88, a.y, len, clamp(w * rng.range(0.12, 0.3), 1.2, 22), Math.atan2(a.dy, a.dx) + rng.gauss() * 0.12);
     }
-    // buttress roots: short ridges that widen the foot
+    const bx = pts[0].x, by = pts[0].y;
     for (let i = 0; i < 6; i++) {
       const side = i % 2 ? 1 : -1; const rl = Wpx * rng.range(0.25, 0.7), rh = Wpx * rng.range(0.5, 1.2);
       const lit = side * lx < 0;
@@ -192,14 +190,12 @@ export function tree(ctx, T, bx, by, s, o) {
   if (T.kind !== 'conifer' && Wpx > 3) {
     setFill(ctx, P.mid);
     for (let i = nBack; i < crown.length; i += 2) {
-      const c = crown[i]; const t0 = clamp((by - c.y) / Hpx - 0.16, 0.3, tTop);
-      const x0 = cxAt(t0), y0 = by - t0 * Hpx, w0 = wAt(t0) * 0.5;
-      ctx.beginPath(); ctx.moveTo(x0 - w0, y0); ctx.quadraticCurveTo(lerp(x0, c.x, 0.35), lerp(y0, c.y, 0.75), c.x, c.y);
-      ctx.quadraticCurveTo(lerp(x0, c.x, 0.4) + w0, lerp(y0, c.y, 0.6) + w0, x0 + w0, y0 + w0 * 2); ctx.closePath(); ctx.fill();
+      const c = crown[i]; const a = at(clamp(c.t - 0.16, 0.3, tVis)); const w0 = a.w * 0.5;
+      ctx.beginPath(); ctx.moveTo(a.x - w0, a.y); ctx.quadraticCurveTo(lerp(a.x, c.x, 0.35), lerp(a.y, c.y, 0.75), c.x, c.y);
+      ctx.quadraticCurveTo(lerp(a.x, c.x, 0.4) + w0, lerp(a.y, c.y, 0.6) + w0, a.x + w0, a.y + w0 * 2); ctx.closePath(); ctx.fill();
     }
   }
-  // --- canopy in front ---
-  for (let i = nBack; i < crown.length; i++) { const c = crown[i]; if (c.y + c.r > topY - 50) clump(ctx, c.x, c.y, c.r, leafPal, rng, { lx, ly, leaf, detail, flat: c.flat }); }
+  for (let i = nBack; i < crown.length; i++) { const c = crown[i]; clump(ctx, c.x, c.y, c.r, leafPal, rng, { lx, ly, leaf: lf(c), detail, flat: c.flat }); }
 }
 
 // ---- small things -----------------------------------------------------------

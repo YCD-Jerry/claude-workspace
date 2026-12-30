@@ -73,13 +73,13 @@ export function projector(cam, W, H, ox = 0, oy = 0) {
 // Paints the forest for one camera. Returns {back, front, sun, W, H}: `back` is everything
 // behind the giant, `front` everything nearer, `sun` the direct sunlight to fade in on top of back.
 export function paintForest(spec, W, H, o = {}) {
-  const { pad = 0, splitDepth = null, robot = true, fogLen = 130, seed = 1, detail = 1, skyTop = '#a9c9cf', skyGlow = '#fff0b8', sunScreen = [0.2, 0.12] } = o;
+  const { pad = 0, splitDepth = null, robot = true, shadow = 1, imprint = 0, fogLen = 130, seed = 1, detail = 1, skyTop = '#a9c9cf', skyGlow = '#fff0b8', sunScreen = [0.2, 0.12] } = o;
   const CW = W + pad * 2, CH = H + pad * 2;
   const cam = makeCamera(spec, W, H); const P = projector(cam, W, H, pad, pad);
   const rng = makeRng(seed * 7919 + 13);
   const back = makeCanvas(CW, CH), front = makeCanvas(CW, CH), sun = makeCanvas(CW, CH);
   const b = back.getContext('2d'), f = front.getContext('2d'), sx = sun.getContext('2d');
-  const origin = P(0, 0, 0); const split = splitDepth ?? (origin ? origin.depth - 4 : 1e9);
+  const origin = P(0, 0, 0); const split = splitDepth ?? (origin ? origin.depth - 2.5 : 1e9);
   const horizon = P(cam.position.x + (spec.look[0] - spec.pos[0]) * 1e4, 0, cam.position.z + (spec.look[2] - spec.pos[2]) * 1e4);
   const hy = horizon ? horizon.y : CH * 0.6;
   // light direction on screen (toward the light)
@@ -88,6 +88,8 @@ export function paintForest(spec, W, H, o = {}) {
   const hazeAt = (x, y) => { const k = clamp(1 - Math.hypot((x - sunPx[0]) / CW, (y - sunPx[1]) / CH) * 1.5); return mix(PAL.haze, PAL.hazeWarm, k * k); };
   const fogOf = (depth) => clamp(1 - Math.exp(-Math.max(0, depth - 58) / fogLen), 0, 0.9);
 
+  const Q3 = (x, y, z) => { const q = P(x, y, z); return q && q.x > -CW * 2 && q.x < CW * 3 && q.y > -CH * 3 && q.y < CH * 4 ? q : null; };
+  const cr = new THREE.Vector3(1, 0, 0).transformDirection(cam.matrixWorld); const camRight = [cr.x, 0, cr.z];
   // 1. the glowing air between the far trunks
   wash(b, 0, 0, CW, CH, (u, v) => {
     const x = u * CW, y = v * CH; const g = clamp(1 - Math.hypot((x - sunPx[0]) / CW * 1.1, (y - sunPx[1]) / CH * 1.4));
@@ -113,6 +115,9 @@ export function paintForest(spec, W, H, o = {}) {
       if (nz > 0.6) c = mix(c, G.light, (nz - 0.6) * 1.6 * (0.4 + op * 0.6));
       if (vnoise(wx * 0.5, wz * 0.5, 3) > 0.8) c = mix(c, G.soil, 0.5);
       const mot = vnoise(wx * 0.9, wz * 0.9, 41); c = mot > 0.62 ? mix(c, G.light, 0.22) : mot < 0.3 ? mix(c, G.dark, 0.3) : c;
+      const shd = shadow * clamp(1.25 - Math.hypot((wx - 1.6) / 7.5, (wz + 1.8) / 6.5) * 1.1);
+      if (shd > 0.2) c = mix(c, '#1d3a34', clamp(shd) * 0.62);
+      if (imprint) { const im = clamp(1.3 - Math.hypot((wx - 0.3) / 4.6, (wz + 0.2) / 5.0) * 1.15) * (0.6 + 0.6 * vnoise(wx * 0.9, wz * 0.9, 8)); if (im > 0.35) c = mix(c, im > 0.7 ? '#4b3d2f' : '#6a5740', clamp(im * 1.2)); }
       c = mix(c, hazeAt(p.x, p.y), fogOf(p.depth));
       setFill(b, jitter(c, rng, 6), 0.96);
       const sz = clamp(p.s * 2.6, 6, 150);
@@ -125,7 +130,7 @@ export function paintForest(spec, W, H, o = {}) {
         }
       }
       // the sun layer: warm light on the same spot
-      const sp = sunPatch(wx, wz);
+      const sp = sunPatch(wx, wz) * (1 - clamp(shd * 1.4));
       if (sp > 0.25) {
         setFill(sx, jitter(mix(mix(G.light, G.hi, clamp(sp * 1.2 - 0.3)), hazeAt(p.x, p.y), fogOf(p.depth) * 0.7), rng, 7), clamp(sp * 1.3));
         blob(sx, p.x, p.y, sz * rng.range(1.0, 2.0), sz * rng.range(0.18, 0.34), rng.gauss() * 0.06, rng, 7, 0.34);
@@ -136,7 +141,7 @@ export function paintForest(spec, W, H, o = {}) {
   // 3. everything standing on the ground, far to near
   const items = [];
   for (const T of WORLD.trees) { const p = P(T.x, 0, T.z); if (p && p.depth > 3) items.push({ p, T, tree: true }); }
-  for (const O of WORLD.props) { const p = P(O.x, 0, O.z); if (p && p.depth > 2 && p.s > 2.2) items.push({ p, O }); }
+  for (const O of WORLD.props) { const p = P(O.x, 0, O.z); if (p && p.depth > 2 && p.s > 2.2 && !(p.s > 55 && (O.kind === 'bush' || O.kind === 'rock'))) items.push({ p, O }); }
   items.sort((a, c) => c.p.depth - a.p.depth);
   const mistDepths = [150, 110, 80, 58, 42, 30];
   let mi = 0;
@@ -155,7 +160,7 @@ export function paintForest(spec, W, H, o = {}) {
       const T = it.T; const wpx = T.d * p.s;
       // very near trees: cooler, darker (they frame the shot in shade)
       const near = p.depth < split - 6;
-      tree(ctx, T, p.x, p.y, p.s, { fog: near ? 0 : fog, haze, lx, ly, detail: detail * clamp(wpx / 26, 0.35, 1), topY: -80, shade: near ? clamp((split - p.depth) / 25, 0.35, 1) : 0 });
+      tree(ctx, T, Q3, { fog: near ? 0 : fog, haze, lx, ly, detail: detail * clamp(wpx / 26, 0.35, 1), shade: near ? clamp((split - p.depth) / 25, 0.35, 1) : 0, right: camRight });
     } else {
       const O = it.O; const r2 = makeRng(O.seed); const s = p.s * O.size;
       const pal = { dark: mix(G.dark, haze, fog), mid: mix(G.mid, haze, fog), light: mix(G.light, haze, fog), hi: mix(G.hi, haze, fog) };
@@ -167,6 +172,7 @@ export function paintForest(spec, W, H, o = {}) {
       else clump(ctx, p.x, p.y - s * 0.7, s * 1.1, { dark: mix(PAL.leaf.dark, haze, fog), mid: mix(PAL.leaf.mid, haze, fog), light: mix(PAL.leaf.light, haze, fog), hi: mix(PAL.leaf.hi, haze, fog) }, r2, { lx, ly, leaf: clamp(s * 0.16, 1.6, 12), flat: 0.8 });
     }
   }
+  if (o.extra) o.extra({ b, f, sx, P, rng });
   gouacheTexture(b, CW, CH, 0.1); gouacheTexture(f, CW, CH, 0.1); gouacheTexture(sx, CW, CH, 0.08);
   return { back, front, sun, W: CW, H: CH, pad, cam, P, lx, ly, hy, sunPx };
 }

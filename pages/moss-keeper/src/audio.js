@@ -88,7 +88,7 @@ export function scheduleSoundtrack(ctx, { when = ctx.currentTime, offset = 0, de
   const duck = new Track(1);
   duck.set(0, 0.72).hold(C.trembleStart).lin(C.birdsBurst, 1.1).hold(C.riseStart - 0.2).lin(C.riseStart + 0.3, 0.85).lin(C.riseEnd - 0.3, 1.15)
     .lin(C.riseEnd + 0.5, 1.05).hold(C.headUp - 0.5).lin(C.headUp + 0.3, 0.75).hold(C.ignite).lin(C.windRing, 1.2)
-    .hold(C.launch - 0.06).lin(C.launch + 0.02, 0.7).lin(lerp(C.launch, C.skyEnter, 0.5), 0.9).lin(C.skyEnter - 0.15, 1.08)
+    .hold(C.launch - 0.06).lin(C.launch + 0.02, 0.7).lin(lerp(C.launch, C.skyEnter, 0.5), 0.9).lin(C.skyEnter - 0.15, 1.2)
     .hold(C.quiet).lin(C.quiet + 1.2, 0.95);
   S.auto(B.music.gain, duck);
   // effects step back under the theme

@@ -9,7 +9,7 @@ const LV = {
   air: 0.1, gust: 0.07, birdsNear: 0.11, birdsFar: 0.05, hero: 0.13, flutter: 0.5, burstFlutter: 1.4,
   shimmer: 0.05, tick: 0.3, buzz: 0.6, hum: 0.065, heart: 0.18, eyes: 0.1, servo: 0.64,
   rumble: 0.2, rattle: 3.2, burstWash: 1.0, cries: 0.16,
-  groan: 4.6, moan: 0.21, soil: 0.8, gravel: 3.4, leaves: 0.7, twang: 0.27, thud: 0.4,
+  groan: 4.6, moan: 0.21, soil: 0.8, gravel: 2.0, leaves: 0.7, twang: 0.27, thud: 0.4,
   turbine: 0.063, whoomp: 0.6, wind: 1.9, roar: 0.4, crackle: 1.1, sub: 0.4, rustle: 0.7,
 };
 

@@ -33503,14 +33503,6 @@ void main(){
         this.thwEnd = t + 0.07;
       }
     }
-    roll(t0, t1, m, v0, v1, rate = 13.5, rng) {
-      let t = t0;
-      while (t < t1 - 0.02) {
-        const x = (t - t0) / (t1 - t0);
-        this.hit(t, m, (v0 + (v1 - v0) * x * x) * (0.9 + 0.1 * rng.next()));
-        t += 1 / rate * (0.9 + 0.2 * rng.next());
-      }
-    }
     build(S2, out) {
       let any = false;
       for (const v of this.pool.voices) {
@@ -33814,6 +33806,8 @@ void main(){
         St(K2(s), d * u + 0.05, N(n) + 12, 0.5 * v, o);
         St(K2(s), d * u + 0.05, N(n) - 12, 0.62 * v, o);
         Ce(K2(s), 1.2, N(n) + 12, (d >= 2 || s % 6 === 0 ? 0.6 : 0.42) * v);
+        P(K2(s), d * u + 0.35, n, 0.74 * v);
+        P(K2(s) + 6e-3, d * u + 0.35, N(n) + 12, 0.6 * v);
       }
       const harm = [
         { b: "D2", ch: ["A3", "D4", "F#4"], arp: ["D4", "A4", "D5", "F#5", "A5", "D6"], h: ["D4", "A3"] },
@@ -33827,15 +33821,15 @@ void main(){
       ];
       harm.forEach((hh, i) => {
         const s = i * 3, t = K2(s), v = dyn(s), len = 3 * u;
-        for (const n of hh.ch) St(t, len + 0.06, n, 0.55 * v, { att: 0.12, rel: 0.3 });
+        for (const n of hh.ch) St(t, len + 0.06, n, 0.44 * v, { att: 0.12, rel: 0.3 });
         Bs(t, len - 0.03, hh.b, 0.95 * v, { att: 0.05, rel: 0.2 });
         Bs(t, len - 0.03, N(hh.b) + 12, 0.7 * v, { att: 0.05, rel: 0.2 });
         hh.arp.forEach((n, j) => Hp(K2(s + j * 0.5), 1.1, n, (0.55 + (j === 0 ? 0.12 : 0)) * v));
-        Hn(t, len + 0.02, hh.h[0], 0.72 * v, { att: 0.08, rel: 0.25 });
-        Hn(t, len + 0.02, hh.h[1], 0.6 * v, { att: 0.08, rel: 0.25 });
-        P(t, 1.6, hh.b, 0.8 * v);
-        P(t + 8e-3, 1.6, N(hh.b) + 12, 0.75 * v);
-        hh.ch.forEach((n, j) => P(t + 0.012 + j * 6e-3, 1.4, n, 0.6 * v));
+        Hn(t, len + 0.02, hh.h[0], 0.62 * v, { att: 0.08, rel: 0.25 });
+        Hn(t, len + 0.02, hh.h[1], 0.5 * v, { att: 0.08, rel: 0.25 });
+        P(t, 1.1, hh.b, 0.8 * v);
+        P(t + 8e-3, 1.1, N(hh.b) + 12, 0.75 * v);
+        hh.ch.forEach((n, j) => P(t + 0.012 + j * 6e-3, 1, n, 0.55 * v));
       });
       Ti(K2(0), "D2", 1);
       Ti(K2(0) + 0.01, "D3", 0.6);
@@ -33901,7 +33895,7 @@ void main(){
     groan: 4.6,
     moan: 0.21,
     soil: 0.8,
-    gravel: 3.4,
+    gravel: 2,
     leaves: 0.7,
     twang: 0.27,
     thud: 0.4,
@@ -34618,7 +34612,7 @@ void main(){
   }
 
   // src/audio.js
-  var MIX = { piano: 1, harp: 0.55, celesta: 0.7, strings: 1.3, horns: 0.9, bass: 0.5, timp: 0.55, cymbal: 0.14, music: 0.42, sfx: 1, amb: 1, reverb: 0.9, master: 1 };
+  var MIX = { piano: 1, harp: 0.45, celesta: 0.7, strings: 1.3, horns: 0.9, bass: 0.5, timp: 0.55, cymbal: 0.14, music: 0.42, sfx: 1, amb: 1, reverb: 0.9, master: 1 };
   var CEIL = 0.88;
   var curve = null;
   function softClip() {
@@ -34634,14 +34628,6 @@ void main(){
   }
   function buildMusic(S2, B, skip = []) {
     const sc = buildScore();
-    const inst = (level, wet, pan) => {
-      const g = S2.gain(level);
-      g.connect(B.music);
-      const w = S2.gain(level * wet);
-      g.connect(w);
-      w.connect(B.rev);
-      return g;
-    };
     const mk = (level, wet) => {
       const input = S2.gain(1), d = S2.gain(level), w = S2.gain(level * wet);
       input.connect(d);
@@ -34650,9 +34636,8 @@ void main(){
       w.connect(B.rev);
       return input;
     };
-    void inst;
-    const piano = new Keys(14, PIANO), harp = new Keys(10, HARP), cel = new Keys(6, CELESTA);
-    const str = new Strings(16), horn = new Horns(5), bass = new Bass(3), timp = new Timp(3), cym = new Cymbal();
+    const piano = new Keys(18, PIANO), harp = new Keys(10, HARP), cel = new Keys(6, CELESTA);
+    const str = new Strings(16), horn = new Horns(5), bass = new Bass(4), timp = new Timp(3), cym = new Cymbal();
     for (const n of sc.piano) piano.note(n.t, n.d, n.m, n.v);
     for (const n of sc.harp) harp.note(n.t, n.d, n.m, n.v);
     for (const n of sc.cel) cel.note(n.t, n.d, n.m, n.v);
@@ -34708,7 +34693,7 @@ void main(){
     const solo = (k) => _solo && _solo !== k ? 0 : 1;
     const mg = S2.gain(MIX.music * solo("music")), sg = S2.gain(MIX.sfx * solo("sfx")), ag = S2.gain(MIX.amb * solo("amb"));
     const duck = new Track(1);
-    duck.set(0, 0.72).hold(CUES.trembleStart).lin(CUES.birdsBurst, 1.1).hold(CUES.riseStart - 0.2).lin(CUES.riseStart + 0.3, 0.85).lin(CUES.riseEnd - 0.3, 1.15).lin(CUES.riseEnd + 0.5, 1.05).hold(CUES.headUp - 0.5).lin(CUES.headUp + 0.3, 0.75).hold(CUES.ignite).lin(CUES.windRing, 1.2).hold(CUES.launch - 0.06).lin(CUES.launch + 0.02, 0.7).lin(lerp3(CUES.launch, CUES.skyEnter, 0.5), 0.9).lin(CUES.skyEnter - 0.15, 1.08).hold(CUES.quiet).lin(CUES.quiet + 1.2, 0.95);
+    duck.set(0, 0.72).hold(CUES.trembleStart).lin(CUES.birdsBurst, 1.1).hold(CUES.riseStart - 0.2).lin(CUES.riseStart + 0.3, 0.85).lin(CUES.riseEnd - 0.3, 1.15).lin(CUES.riseEnd + 0.5, 1.05).hold(CUES.headUp - 0.5).lin(CUES.headUp + 0.3, 0.75).hold(CUES.ignite).lin(CUES.windRing, 1.2).hold(CUES.launch - 0.06).lin(CUES.launch + 0.02, 0.7).lin(lerp3(CUES.launch, CUES.skyEnter, 0.5), 0.9).lin(CUES.skyEnter - 0.15, 1.2).hold(CUES.quiet).lin(CUES.quiet + 1.2, 0.95);
     S2.auto(B.music.gain, duck);
     const sduck = new Track(1);
     sduck.set(0, 1).hold(CUES.skyEnter - 0.6).lin(CUES.skyEnter + 0.8, 0.6).hold(CUES.quiet - 0.5).lin(CUES.quiet + 1, 1);
@@ -34806,49 +34791,48 @@ void main(){
   var track = null;
   var master = null;
   var tBase = 0;
-  var now = () => actx ? actx.currentTime : performance.now() / 1e3;
+  var stalled = false;
+  var now = () => performance.now() / 1e3;
   function startAudio(offset) {
-    if (!actx) {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      master = actx.createGain();
-      master.connect(actx.destination);
+    try {
+      if (!actx) {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        master = actx.createGain();
+        master.connect(actx.destination);
+      }
+      if (actx.state === "suspended") actx.resume();
+      if (track) track.stop();
+      master.gain.value = muted ? 0 : 1;
+      track = scheduleSoundtrack(actx, { when: actx.currentTime + 0.15, offset, destination: master });
+    } catch (e) {
+      console.warn("sound unavailable", e);
     }
-    if (track) track.stop();
-    master.gain.value = muted ? 0 : 1;
-    const when = actx.currentTime + 0.12;
-    track = scheduleSoundtrack(actx, { when, offset, destination: master });
-    tBase = when - offset;
+    tBase = now() + 0.15 - offset;
+  }
+  function stopAudio() {
+    if (track) {
+      try {
+        track.stop();
+      } catch (e) {
+      }
+      track = null;
+    }
   }
   function play() {
     if (tFilm >= DURATION - 0.05) tFilm = 0;
-    try {
-      startAudio(tFilm);
-      if (actx.state === "suspended") actx.resume();
-    } catch (e) {
-      console.warn(e);
-      tBase = now() - tFilm;
-    }
+    startAudio(tFilm);
     playing = true;
     $("pp").textContent = "\u275A\u275A";
   }
   function pause() {
     playing = false;
-    if (track) {
-      track.stop();
-      track = null;
-    }
+    stopAudio();
     $("pp").textContent = "\u25B6";
   }
   function seek(t) {
     tFilm = Math.max(0, Math.min(DURATION - 0.05, t));
     lastFrame = -1;
-    if (playing) {
-      try {
-        startAudio(tFilm);
-      } catch (e) {
-        tBase = now() - tFilm;
-      }
-    }
+    if (playing) startAudio(tFilm);
   }
   function loop() {
     requestAnimationFrame(loop);
@@ -34864,7 +34848,7 @@ void main(){
       }
       return;
     }
-    if (playing) {
+    if (playing && !stalled) {
       const t = now() - tBase;
       if (t >= DURATION) {
         tFilm = DURATION - 0.05;
@@ -34875,14 +34859,17 @@ void main(){
     const waiting = !film.ready(tFilm);
     $("wait").classList.toggle("on", waiting);
     if (waiting) {
-      if (playing) tBase += 1 / 60;
-      if (track && actx.state === "running") {
-        actx.suspend();
+      if (playing && !stalled) {
+        stalled = true;
+        stopAudio();
       }
       film.paintSome(30, cutAt(tFilm).bg);
       return;
     }
-    if (playing && actx && actx.state === "suspended") actx.resume();
+    if (stalled) {
+      stalled = false;
+      if (playing) startAudio(tFilm);
+    }
     const f = Math.floor(tFilm * FPS + 1e-4);
     if (f !== lastFrame) {
       lastFrame = f;
@@ -34900,7 +34887,8 @@ void main(){
     $("seek").querySelector("i").style.width = tFilm / DURATION * 100 + "%";
     $("time").textContent = fmt(tFilm) + " / " + fmt(DURATION);
   }
-  $("play").addEventListener("click", () => {
+  $("play").addEventListener("click", (e) => {
+    e.stopPropagation();
     started = true;
     $("veil").classList.add("hide");
     tFilm = 0;

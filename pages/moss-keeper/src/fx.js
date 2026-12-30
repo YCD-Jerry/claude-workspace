@@ -134,15 +134,19 @@ export function drawFlock(ctx, flock, ox, oy, t, color) {
 // ---- cel smoke / dust -----------------------------------------------------------
 // One billow: a cluster of lobes with a hard shadow, drawn like effects animation.
 export function billow(ctx, x, y, r, seed, { age = 0, light = '#e6d6b4', shade = '#b09c8c', line = '#84705f', lit = [-0.5, -0.6], erode = 0, lw = 2.2 } = {}) {
-  const rng = makeRng(seed + Math.floor(age * 6) * 131); // shape changes every other drawing
-  const n = 7; const lobes = [];
-  for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rng() * 0.6; const d = r * rng.range(0.25, 0.62); lobes.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.78, r * rng.range(0.34, 0.6) * (1 - erode)]); }
-  lobes.push([x, y, r * 0.62 * (1 - erode)]);
   if (erode >= 0.98) return;
-  ctx.lineWidth = lw * 2; ctx.strokeStyle = line; ctx.lineJoin = 'round';
-  ctx.beginPath(); for (const [lx, ly, lr] of lobes) { ctx.moveTo(lx + lr, ly); ctx.arc(lx, ly, lr, 0, 6.283); } ctx.stroke();
-  ctx.fillStyle = shade; ctx.beginPath(); for (const [lx, ly, lr] of lobes) { ctx.moveTo(lx + lr, ly); ctx.arc(lx, ly, lr, 0, 6.283); } ctx.fill();
-  ctx.fillStyle = light; ctx.beginPath(); for (const [lx, ly, lr] of lobes) { const q = lr * 0.72; ctx.moveTo(lx + lit[0] * lr * 0.26 + q, ly + lit[1] * lr * 0.26); ctx.arc(lx + lit[0] * lr * 0.26, ly + lit[1] * lr * 0.26, q, 0, 6.283); } ctx.fill();
+  const rng = makeRng(seed + Math.floor(age * 6) * 131); // shape changes every other drawing
+  // an irregular mass: one body, a few big shoulders, small knuckles along the top edge
+  const k = 1 - 0.3 * erode; const lobes = [[x, y, r * 0.58 * k]];
+  for (let i = 0; i < 4; i++) { const a = -0.3 - (i / 3) * 2.6 + rng.range(-0.3, 0.3); const d = r * rng.range(0.38, 0.62); lobes.push([x + Math.cos(a) * d * 1.25, y + Math.sin(a) * d * 0.7, r * rng.range(0.3, 0.5) * k]); }
+  for (let i = 0; i < 6; i++) { const a = -0.1 - rng() * 2.95; const d = r * rng.range(0.7, 0.98); lobes.push([x + Math.cos(a) * d * 1.2, y + Math.sin(a) * d * 0.72, r * rng.range(0.1, 0.24) * k]); }
+  const path = (ox, oy, q) => { ctx.beginPath(); for (const [lx, ly, lr] of lobes) { const R = lr * q; ctx.moveTo(lx + ox * lr + R, ly + oy * lr); ctx.arc(lx + ox * lr, ly + oy * lr, R, 0, 6.283); } };
+  ctx.save(); ctx.globalAlpha *= (1 - erode) * (1 - erode * 0.4);
+  ctx.lineWidth = lw * 0.9; ctx.strokeStyle = line; ctx.lineJoin = 'round'; ctx.globalAlpha *= 0.55; path(0, 0, 1); ctx.stroke(); ctx.globalAlpha /= 0.55;
+  ctx.fillStyle = shade; path(0, 0, 1); ctx.fill();
+  ctx.fillStyle = light; path(lit[0] * 0.3, lit[1] * 0.3, 0.74); ctx.fill();
+  ctx.globalAlpha *= 0.55; ctx.fillStyle = '#fffaf0'; path(lit[0] * 0.5, lit[1] * 0.5, 0.36); ctx.fill();
+  ctx.restore();
 }
 // A dust burst at ground point (x,y): puffs rolling outward. scale px. u = seconds since start
 export function dustBurst(ctx, x, y, scale, u, seed, { n = 7, dur = 2.4, spread = 1, rise = 1, pal = {} } = {}) {

@@ -63,7 +63,7 @@ function updateBar() { $('seek').querySelector('i').style.width = (tFilm / DURAT
 $('play').addEventListener('click', (e) => { e.stopPropagation(); started = true; $('veil').classList.add('hide'); tFilm = 0; play(); });
 $('pp').addEventListener('click', (e) => { e.stopPropagation(); playing ? pause() : play(); });
 $('mute').addEventListener('click', (e) => { e.stopPropagation(); muted = !muted; if (master) master.gain.value = muted ? 0 : 1; $('mute').style.opacity = muted ? 0.4 : 1; });
-$('fs').addEventListener('click', (e) => { e.stopPropagation(); const d = document, el = $('frame'); if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else (el.requestFullscreen || el.webkitRequestFullscreen).call(el); });
+$('fs').addEventListener('click', (e) => { e.stopPropagation(); const d = document, el = $('frame'); try { if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else { const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.catch) p.catch(() => {}); } } catch (err) {} });
 $('seek').addEventListener('click', (e) => { e.stopPropagation(); const r = $('seek').getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * DURATION); });
 $('bar').addEventListener('click', (e) => e.stopPropagation());
 let uiTimer = 0; const showUI = () => { $('frame').classList.add('ui'); clearTimeout(uiTimer); uiTimer = setTimeout(() => { if (playing) $('frame').classList.remove('ui'); }, 2200); };

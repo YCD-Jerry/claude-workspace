@@ -135,6 +135,7 @@ export function buildRobot(seed = 7) {
     const eye = group(head, 'eye' + (s < 0 ? 'R' : 'L'), [s * 0.56, 0.8, 1.2]);
     mesh(eye, tf(torus(0.3, 0.075, 22), {}), COL.brass, { weather: [0, 0.4, 0, 0] });
     R.mats.eyes.push(mesh(eye, tf(sph(0.27, 1, 1, 0.4, 18, 10), {}), COL.glass, { emissive: COL.eye, line: 0 }).material);
+    mesh(eye, tf(torus(0.15, 0.028, 18), { p: [0, 0, 0.1] }), '#c98f3c', { emissive: '#fff7d6', line: 0, glow: 0 }).material.userData.iris = true;
     const lid = group(eye, 'lid' + (s < 0 ? 'R' : 'L'), [0, 0, 0.12]);
     mesh(lid, tf(cyl(0.33, 0.33, 0.1, 22), { r: [Math.PI / 2, 0, 0] }), COL.armor2, { weather: [0.3, 0.5, 0, 0] });
     mesh(lid, tf(rbox(0.6, 0.05, 0.05, 0.02, 1), { p: [0, -0.02, 0.06] }), COL.dark, { line: 0 });

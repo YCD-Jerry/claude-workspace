@@ -255,7 +255,7 @@ export class Film {
     }
     if (id.startsWith('rise')) {
       const bursts = [[T_KNEE, [-1.8, 0, 0.6], 2.6, 11, 1.2], [T_KNEE + 0.25, [-3.9, 0, 0.8], 1.8, 12, 0.8], [T_FOOT1, [-1.95, 0, 2.2], 2.1, 13, 1.7], [T_FOOT1 + 0.1, [-1.0, 0, -1], 1.7, 14, 1.3], [T_FOOT2, [1.9, 0, 2.4], 3.0, 15, 1.5]];
-      for (const [bt, w, sc, sd, sp] of bursts) { const p = P(w[0], w[1], w[2]); if (p) FX.dustBurst(ctx, p.x, p.y, p.s * sc, t - bt, sd, { spread: sp, dur: 2.8 }); }
+      for (const [bt, w, sc, sd, sp] of bursts) { const p = P(w[0], w[1], w[2]); if (p) FX.dustBurst(ctx, p.x, p.y, Math.min(p.s * sc * 0.8, 150), t - bt, sd, { spread: sp, dur: 2.8, n: 9 }); }
     }
     if (id === 'ignite_a' || id === 'ignite_ring' || id === 'launch') this.engineFlames(ctx, P, t, st, id);
     if (id === 'ignite_ring' || id === 'launch') this.windRing(ctx, P, t);
@@ -341,9 +341,9 @@ export class Film {
     }
     FX.glow(ctx, base.x, base.y, base.s * 30, '#ffe2a8', 0.7 * clamp(1.6 - e));
     // the ground wave
-    for (let i = 0; i < 16; i++) {
-      const side = (i / 15) * 2 - 1; const out = base.s * 34 * side * (1 - Math.exp(-tt * 1.8)); const up = base.s * (2 + 9 * hash1(i, 81)) * (1 - Math.exp(-tt * 1.3)) * (1 - Math.abs(side) * 0.5);
-      FX.billow(ctx, base.x + out, base.y - up, base.s * (3 + 5 * (1 - Math.exp(-tt * 2))) * (0.7 + 0.6 * hash1(i, 82)), 900 + i, { age: tt, erode: clamp((tt - 1.3) / 1.2), light: '#f6ead0', shade: '#c4b5ad', line: '#8a7a74', lw: 2.6 });
+    for (let i = 0; i < 22; i++) {
+      const side = (i / 21) * 2 - 1; const out = base.s * 34 * side * (1 - Math.exp(-tt * 1.8)); const up = base.s * (2 + 9 * hash1(i, 81)) * (1 - Math.exp(-tt * 1.3)) * (1 - Math.abs(side) * 0.5);
+      FX.billow(ctx, base.x + out, base.y - up, base.s * (2.4 + 3.4 * (1 - Math.exp(-tt * 2))) * (0.7 + 0.6 * hash1(i, 82)), 900 + i, { age: tt, erode: clamp((tt - 1.3) / 1.2), light: '#f6ead0', shade: '#c4b5ad', line: '#8a7a74', lw: 2.6 });
     }
   }
   drawSkyShot(ctx, cut, L, t, tl, u, mv, setK, fly, robotVisible) {

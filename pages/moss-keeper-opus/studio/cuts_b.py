@@ -35,6 +35,15 @@ def on(f, a, b, up=8, dn=16):
     return float(sm(a, a + up, f) * (1 - sm(b, b + dn, f)))
 
 
+def firelight(a, lum, A, J, hot, k=4.2):
+    """light of the jets on whatever stands near them: three flat steps, whose edges wander and follow the forms"""
+    l = np.zeros((H, W), np.float32)
+    for x, y, r in J: l += np.exp(-((X - x) ** 2 + (Y - y) ** 2) / (r * k) ** 2)
+    l = l * np.clip(1 + 1.3 * (field(210, 160, 60, 20, 0, 3, 41) - .5) + 1.5 * (cv2.GaussianBlur(lum * A, (0, 0), 3) - .36), .25, 2.2)
+    l = np.where(l > .66, 1.0, np.where(l > .30, .48, np.where(l > .12, .16, 0))).astype(np.float32); l = cv2.GaussianBlur(l, (0, 0), 1.2)
+    return a + np.float32([1.0, .52, .16]) * (l * A * (.12 + lum) * .50 * hot)[..., None]
+
+
 @cut("c09", 252)
 class C09:
     w, h, cam, shift, crop = 1920, 2146, ((-9.4, -11.2, 1.1), (-.35, -.5, 4.75), 35), (.034, 0), (0, 0, 1660, 1960)
@@ -358,9 +367,7 @@ class C11:
         flame("L"); C, A = cel("c11", "robot", d // 2); a = over(a, C, A)
         # firelight on whatever is near the mouths
         if hot > .02:
-            l = np.zeros((H, W), np.float32)
-            for w in "LR": m, r = q[w][1], q[w][3]; l += np.exp(-((X - m[0]) ** 2 + (Y - m[1]) ** 2) / (r * 4.2) ** 2)
-            l = np.where(l > .66, 1.0, np.where(l > .30, .48, np.where(l > .12, .16, 0))).astype(np.float32); l = cv2.GaussianBlur(l, (0, 0), 1.2); lum = (C @ np.float32([.3, .6, .1])); a = a + (np.float32([1.0, .52, .16]) * (l * A * (.12 + lum) * .50 * min(hot, 1.2))[..., None])
+            a = firelight(a, C @ np.float32([.3, .6, .1]), A, [(*q[w][1][:2], q[w][3]) for w in "LR"], min(hot, 1.2))
         C, A = fx.smoke(Sb, [(.62, .54, .50), (.47, .41, .41), (.34, .30, .33), (.25, .22, .27)], soft=2.0); a = a * (1 - A[..., None] * .86) + C * .86; flame("R")
         if hot > .02:
             for w in "LR": m, r = q[w][1], q[w][3]; e = np.exp(-(((X - m[0]) ** 2 + (Y - m[1] - r) ** 2) ** .5) / (r * 1.7)); a = screen(a, np.float32([1.0, .56, .20]) * (e * min(hot, 1.3) * .40)[..., None])

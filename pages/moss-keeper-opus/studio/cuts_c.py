@@ -4,7 +4,7 @@ import film, fx
 from film import cut, cel, glow, bg
 from comp import *
 from cuts_a import Perch, aim_px, hermite, snap, io, poly, wind, finish, X, Y
-from cuts_b import GOLD, LAMP, after, on, pts_save, pts_load
+from cuts_b import GOLD, LAMP, after, on, pts_save, pts_load, firelight
 
 SMOKE = [(1.0, .95, .83), (.95, .84, .73), (.80, .745, .72), (.655, .64, .685)]           # gold where the sun is, lavender where it is not
 FLAME = ((1., .56, .20), (1., .82, .42), (1., .985, .90))
@@ -32,7 +32,7 @@ def jets(st, bl, legs=True, reach=6.0):
 # the ring of wind ----------------------------------------------------------------------------
 @cut("c12", 96)
 class C12:
-    c, q, f0 = (960, 656), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
+    c, q, f0 = (984, 660), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
 
     def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 420 * (1 - math.exp(-3.0 * t)) + 215 * t
 
@@ -52,9 +52,9 @@ class C12:
         for f in range(s.n):
             t = f / 24
             if f >= s.f0 - 3:
-                T_.emit(3, cx, cy - 2, g.normal() * 16, -150 - 90 * g.random() * math.exp(-max(f - s.f0, 0) / 40), (4, 11), (.9, 2.1), 7, 4, 2.7, .75, 10, .16, t, .45)
+                T_.emit(4, cx, cy - 2, g.normal() * 22, -120 - 90 * g.random() * math.exp(-max(f - s.f0, 0) / 40), (4, 12), (.9, 2.3), 9, 5, 3.5, .75, 10, .16, t, .45)
                 if f % 2: T_.emit(3, cx, cy + 6, (-1) ** (f // 2) * 60, -10, (5, 12), (.8, 1.6), 22, 4, 2.4, 1.6, 4, .10, t, .6, flat=(.5, .8))
-            T_.step(1 / 24, 26); s.fr.append(T_.draw(t))
+            T_.step(1 / 24, 92); s.fr.append(T_.draw(t))            # the breeze takes it to the right
         s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
 
     def shoot(s, f):
@@ -63,7 +63,7 @@ class C12:
         d = f - f % 2; t = (d - s.f0) / 24; cx, cy = s.c; ox, oy = (2208 - W) / 2, (1242 - H) / 2; a = s.b; R_ = s.R(d); on = f >= s.f0
         z = 1.10 - .10 * io(0, 96, f); e = 0 if not on else 6 * math.exp(-(f - s.f0) / 9); sh = np.random.default_rng(d).normal(size=2) * e; zx, zy = (cx - 960) * z + 960 - sh[0], (cy - 540) * z + 540 - sh[1] - 30 * (z - 1) * z
         if on:
-            yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; p = r - R_; w = 40 + R_ * .10; fade = math.exp(-t * .30)
+            yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; p = (np.abs(dx) ** 2.4 + np.abs(dy) ** 2.4) ** (1 / 2.4) - R_; w = 40 + R_ * .10; fade = math.exp(-t * .30)
             G = np.stack([(dx / r * 7).ravel(), (dy / r * 7).ravel(), (p / (90 + R_ * .22) + t * 1.2).ravel()], 1).astype(np.float64); n1 = fbm(G, 1.0, 3, 4).reshape(r.shape).astype(np.float32) - .5; n2 = field(22, 15, 0, 0, d * 1.9, 2, 9, 2208, 1242) - .5
             # the crowns bow outward under the front, spring back, and shiver after it has gone by
             wave = np.where(p > 0, np.exp(-(p / (w * .8)) ** 2), np.exp(p / (w * 2.6)) * np.cos(p / (w * .72))); shiver = np.exp(-np.clip(-p, 0, None) / (180 + R_ * .5)) * (p < 0)
@@ -88,14 +88,6 @@ class C12:
 
 
 # from the ground ------------------------------------------------------------------------------
-def firelight(a, lum, A, J, hot, k=4.2):
-    """hard-edged light of the jets on whatever stands near them"""
-    l = np.zeros((H, W), np.float32)
-    for x, y, r in J: l += np.exp(-((X - x) ** 2 + (Y - y) ** 2) / (r * k) ** 2)
-    l = np.where(l > .66, 1.0, np.where(l > .30, .48, np.where(l > .12, .16, 0))).astype(np.float32); l = cv2.GaussianBlur(l, (0, 0), 1.2)
-    return a + np.float32([1.0, .52, .16]) * (l * A * (.12 + lum) * .50 * hot)[..., None]
-
-
 @cut("c13", 100)
 class C13:
     """it gathers itself between the great trunks and goes"""
@@ -414,7 +406,8 @@ class C15:
         b1 = beams((1560, -380), 112, 34, 3 + t * .22, 12, reach=2500, soft=13); a = screen(a, np.float32([.80, .62, .34]) * b1[..., None] * .62)
         C, A = s.l1.draw(t, 1.0, (1.1, 1.0, .76)); li = np.clip(.55 + b1 * 1.2, 0, 1.25)[..., None]; a = a * (1 - A[..., None]) + C * A[..., None] * li
         a = screen(a, np.float32([1.0, .88, .58]) * (fx.motes(t, 120, 6, r=(.9, 2.6), drift=(-8, 8)) * np.clip(b1 * 2.4, 0, 1) * .85)[..., None])
-        C, A = cel("c15", "ground", (f - f % 3) // 3); C2, A2 = cel("c15", "bird", s.bi(f), "auto") if f >= 84 else (None, None); a = over(a, C, A)
+        C, A = cel("c15", "ground", (f - f % 3) // 3); k = np.clip((C[..., 0] - np.maximum(C[..., 1], C[..., 2])) * 2.6 - .3, 0, 1)[..., None] * .34; C = C * (1 - k) + (C @ np.float32([.42, .46, .12]))[..., None] * np.float32([1.30, .94, .66]) * k      # old paint, sun-bleached
+        C2, A2 = cel("c15", "bird", s.bi(f), "auto") if f >= 84 else (None, None); a = over(a, C, A)
         if A2 is not None: a = over(a, C2, A2)
         C, A = s.l2.draw(t, 1.0, (1.1, 1.0, .76)); a = a * (1 - A[..., None]) + C * A[..., None]; a = screen(a, np.float32([.70, .52, .27]) * b1[..., None] * .16)
         a = a * (1 - .20 * sm(830, 1080, Y))[..., None]; z = 1 + .035 * io(0, 250, f); a = finish(view(a, 960, 540 + 10 * (z - 1) / .035, z), f, .76, .36, con=1.02) * (1 - io(200, 231, f))

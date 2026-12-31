@@ -135,6 +135,16 @@ def hat():
     return m
 
 
+def torn(m, segs=256, it=9):
+    """the break in the brim as one ragged edge, not the steps of the modelling grid. Done after planting, so the moss stays put"""
+    V = m.arr()[0].copy(); q, t, c, p, rd = m.faces(); n = len(V) // 2; nb = {}
+    for a, b in q[p[:len(q)] == 91][:, :2]:
+        if not ((a < segs and b < segs) or (a >= n - segs and b >= n - segs)): nb.setdefault(a, []).append(b); nb.setdefault(b, []).append(a)
+    I = np.array([v for v, l in nb.items() if len(l) == 2]); N = np.array([nb[v] for v in I]); P = V[:n].copy()
+    for _ in range(it): P[I] = .5 * P[I] + .25 * (P[N[:, 0]] + P[N[:, 1]])
+    V[n:] += P - V[:n]; V[:n] = P; return V
+
+
 def lid(side, up):
     """metal shutter: a dome over the lens, axis out of the face; the lower one sits just inside the upper"""
     b = 80 if up > 0 else 50

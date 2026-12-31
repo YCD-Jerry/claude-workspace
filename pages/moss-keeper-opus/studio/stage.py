@@ -154,6 +154,8 @@ class Stage:
                 W0 = robot.fk(robot.solve(robot.KNEEL)); 
                 for v in vn:
                     v.anchor = np.concatenate([v.P0[:v.pin], np.ones((v.pin, 1))], 1) @ np.linalg.inv(W0[v.joint])[:3].T; v.o = bl.add(v.name, v.mesh(), s._id()); s.vines.append(v)
+        for n, j, m in s.parts:
+            if n == "hat": bl.move(s.obj("hat"), robot.torn(m))
         s.flo = None
         if plants is not None: s.flo = bl.add("flora", plants, s._id()); s.fm = plants; s.fV, _ = plants.arr()
         s.W = None; s.rng = np.random.default_rng(77); s.cr = None

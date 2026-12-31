@@ -146,9 +146,9 @@ class Cloud3:
 @njit(cache=True, fastmath=True)
 def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     """is there mist at height z above this spot? also the distance behind the front"""
-    gy = (y0 + z * up) / q; r = math.sqrt(x * x + gy * gy) + 1e-6; p = r - R
+    gy = (y0 + z * up) / q; r = (abs(x) ** 2.4 + abs(gy) ** 2.4) ** (1 / 2.4) + 1e-6; p = r - R      # a little fuller than an ellipse, or its ends look like an eye's
     if p > wf * 2.2 or p < -lb * 3.4: return False, p
-    a, b = x / r, gy / r; K = 7.5; am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12); p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0
+    a, b = x / r, gy / r; K = 7.5; am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12); e = a * a * a * a; p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0 * (1 - .85 * e) - R * .02 * e * e
     c0, _, _, _ = _cell(a * K + 40, b * K + 40, z / (hh * 1.5) + t * .7 + 40, sd); c1, _, _, _ = _cell(a * K * 2.4 + 40, b * K * 2.4 + 40, z / (hh * .62) + t * 1.2 + 40, sd + 1); b0, b1 = 1 - min(c0, 1.0), 1 - min(c1, 1.0); F = am * (.42 + .85 * b0 + .42 * b1)
     if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
     s = .58 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 1.3) + t * .8, sd + 3) + .42 * _vn(a * K * 6.0, b * K * 6.0, p / (lb * .8) + t * 1.3, sd + 4)
@@ -163,7 +163,7 @@ def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
     for j in prange(Z.shape[0]):
         for i in range(Z.shape[1]):
             x = float(i * st - cx); y0 = float(j * st - cy); g0 = y0 / q; g1 = (y0 + top * up) / q; r0 = math.sqrt(x * x + min(g0 * g0, g1 * g1) * (0.0 if g0 * g1 < 0 else 1.0)); r1 = math.sqrt(x * x + max(g0 * g0, g1 * g1))
-            if r0 > R + wf * 2.2 or r1 < R - lb * 3.4: continue
+            if r0 * .94 > R + wf * 2.2 or r1 < R - lb * 3.4: continue
             for k in range(n + 1):
                 z = top * (1 - k / n); ok, p = _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd)
                 if ok:

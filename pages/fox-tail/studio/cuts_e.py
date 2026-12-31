@@ -44,6 +44,12 @@ class Giants(Cold):
 
     WHO = (kid, bear, elder, lynx, badger)
     REARED = dict(REAR)
+    FLEECES = tuple(functools.partial(hide, f"h{i}") for i in (1, 2, 3, 4))
+
+    @staticmethod
+    def shed(*where):
+        """what they had on lies in the snow: (x, y, degrees, size)"""
+        return {f"h{i + 1}": dict(at=(x, y, 0.0), turn=(0, 0, a), flat=0.85, size=z) for i, (x, y, a, z) in enumerate(where)}
 
 
 @cut("c702", 156)
@@ -52,8 +58,8 @@ class C702(Giants):
 
     PIC, LOOK, BLUR, SKYLINE = "lowsky", None, 0.0, 800
     AT, M, DOWN = (960, 985), 400, 2
-    WHO = (kid, bear, elder, lynx, badger, functools.partial(hide, "h1"), functools.partial(hide, "h2"), functools.partial(hide, "h3"))
-    ROWS = (("bear", ("bear",), 0.9), ("elder", ("elder",), 0.45), ("lynx", ("lynx",), 0.40), ("fleeces", ("h1", "h2", "h3"), 0.25, 60), ("badger", ("badger",), 0.10), ("kid", ("kid",), -0.45))
+    WHO = (*Giants.WHO, *Giants.FLEECES)
+    ROWS = (("bear", ("bear",), 0.9), ("elder", ("elder",), 0.45), ("lynx", ("lynx",), 0.40), ("fleeces", ("h1", "h2", "h3", "h4"), 0.25, 60), ("badger", ("badger",), 0.10), ("kid", ("kid",), -0.45))
     LENSMOVE = [(0, (960, 700, 1.42)), (18, (960, 700, 1.42)), (92, (960, 540, 1.0)), (155, (960, 540, 1.0))]
 
     def play(s, f):
@@ -66,9 +72,7 @@ class C702(Giants):
         g = stay("snarl", 0.92, 0.10, -30, jaw=0.6, brow=0.8)
         k = stay("stand", -0.22, -0.45, 164, neck=(-22, 0, 0), head=(-20, 0, 6), up=-30, ears=0.3)
         out = dict(bear=b, elder=add(e, z=0.004 * math.sin(f * 2.3)), lynx=add(l, z=0.004 * math.sin(f * 2.1 + 1)), badger=add(g, z=0.004 * math.sin(f * 2.6 + 2)), kid=add(k, z=0.003 * math.sin(f * 2.5)))
-        for n, x, y, a, z in (("h1", 0.70, 0.30, 70, 1.0), ("h2", -0.92, 0.20, 110, 0.72), ("h3", 1.92, 0.22, 60, 0.56)):
-            out[n] = dict(at=(x, y, 0.0), turn=(0, 0, a), flat=0.85, size=z)
-        return out
+        return dict(out, **s.shed((0.55, 0.30, 70, 1.0), (-0.92, 0.20, 110, 0.72), (1.98, 0.22, 60, 0.56), (1.36, 0.18, 100, 0.42)))
 
 
 @cut("c703", 168)
@@ -77,7 +81,8 @@ class C703(Giants):
 
     AT, M, DOWN = (960, 950), 560, 6
     LOOK, BLUR = (1436, 580, 1.2), 1.0
-    ROWS = (("bear", ("bear",), 1.0), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
+    WHO = (*Giants.WHO, *Giants.FLEECES)
+    ROWS = (("bear", ("bear",), 1.0), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("fleeces", ("h1", "h2", "h3", "h4"), 0.20, 84), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
     BEATS = dict(badger=20, lynx=52, elder=84, bear=116)
 
     def play(s, f):
@@ -100,7 +105,7 @@ class C703(Giants):
         b = add(b, neck=(10 * u, 0, 0.4 * look), head=(8 * u, 0, 0.6 * look))
         k = stay("stand", -0.30, -0.10, 168, neck=(-16, 0, 0), head=(-10, 0, turns([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f, 5)), up=-34, ears=0.2)
         W_ = lambda n: dict(wide=big_(Q[n]), brow=-big_(Q[n]), ears=0.5 * big_(Q[n]))
-        return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")))
+        return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")), **s.shed((0.40, 0.30, 70, 0.90), (-1.18, 0.16, 110, 0.60), (1.62, 0.18, 60, 0.50), (0.86, 0.14, 100, 0.38)))
 
 
 # 8 ------------------------------------------------------------------------------------------------------
@@ -119,8 +124,8 @@ class C801(After):
     """so there is one sheep. It stands in the middle, and nobody dares to look at it"""
 
     AT, M, DOWN = (960, 905), 430, 8
-    WHO = (kid, bear, elder, lynx, badger, lamb)
-    ROWS = (("bear", ("bear",), 1.25, 2), ("elder", ("elder",), 0.75, 2), ("lynx", ("lynx",), 0.60, 2), ("badger", ("badger",), 0.15, 2), ("lamb", ("lamb",), 0.0), ("kid", ("kid",), -0.10))
+    WHO = (kid, bear, elder, lynx, badger, lamb, *Giants.FLEECES)
+    ROWS = (("bear", ("bear",), 1.25, 2), ("elder", ("elder",), 0.75, 2), ("lynx", ("lynx",), 0.60, 2), ("fleeces", ("h1", "h2", "h3", "h4"), 0.48, 54), ("badger", ("badger",), 0.15, 2), ("lamb", ("lamb",), 0.0), ("kid", ("kid",), -0.10))
     LENSMOVE = [(0, (960, 540, 1.0)), (107, (960, 575, 1.10))]
 
     def play(s, f):
@@ -132,7 +137,7 @@ class C801(After):
                  kid=stay("stand", -0.98, -0.10, -58, neck=(24 * away, 0, 0), head=(12 * away, 0, -10 * away), ears=0.7 * float(away), up=-40.0, ribs=0.8))  # fmt: skip
         look = turns([(0, 0.0), (36, -44.0), (58, 46.0), (82, 0.0)], f, 6)
         l = stay("stand", 0.0, 0.0, 4, neck=(-10, 0, 0.35 * look), head=(-10, 0, 0.65 * look), eyes=blink(f, 48, 92))
-        return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l)
+        return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l, **Giants.shed((1.02, 0.60, 62, 0.95), (-1.92, 0.50, 110, 0.66), (2.10, 0.42, 60, 0.52), (-0.52, 0.52, 100, 0.40)))
 
 
 @cut("c802", 108)

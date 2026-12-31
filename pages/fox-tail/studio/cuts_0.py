@@ -179,7 +179,7 @@ class Scene:
 
     def layer(s, name, f, k=1):
         C, A = cel(s.name, name, f // 2 // k * k)
-        return (C * MOON if s.SUN is NIGHT else C), A
+        return (C * MOON if s.SUN["amb"] == NIGHT["amb"] else C), A
 
     # shooting ------------------------------------------------------------------------------------------
     BREEZE = 6.0  # pixels that the wind moves the nearest grass of the painting

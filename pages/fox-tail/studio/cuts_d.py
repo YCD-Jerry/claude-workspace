@@ -352,6 +352,7 @@ class C602(Cold):
 
     AT, M, DOWN = (960, 948), 1010, 5  # legs, no heads: who they are is not said yet
     LOOK, BLUR = (1536, 640, 1.7), 4.5
+    SUN = dict(NIGHT, sun=(0.40, 0.55, -0.73))  # no odd shadow on that large belly
     WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger)
     ROWS = (("lynx", ("lynx",), 0.50, 2), ("badger", ("badger",), 0.40, 2), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
     A, B, C = 12, 34, 64
@@ -405,11 +406,11 @@ class C603(Cold):
         return q
 
     def over(s, a, f):
-        # something stands between them and the moon
-        k = sm(26, 78, f)
-        edge = 1900 - 1500 * k + 60 * np.sin(Y_ / 90) + 24 * np.sin(Y_ / 31)
-        m = sm(-50, 50, edge - X_)
-        m = 1 - m if False else sm(-60, 60, X_ - (1980 - 2300 * k) + 70 * np.sin(Y_ / 120) + 0.25 * (Y_ - 540))
+        # something gets up between them and the moon. It has a very large head, and round ears
+        k = ease((f - 24) / 56)
+        g = lambda y, w: np.exp(-(((Y_ - y) / w) ** 2))
+        edge = -760 + 2900 * k + 330 * g(560, 250) + 110 * g(330, 62) + 110 * g(800, 62) + 10 * np.sin(Y_ / 23)
+        m = sm(46, -46, X_ - edge)
         a = a * (1 - 0.50 * m[..., None] * np.float32([1.0, 0.95, 0.80]))
         return super().over(a, f)
 

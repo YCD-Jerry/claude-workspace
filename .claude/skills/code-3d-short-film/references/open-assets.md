@@ -15,6 +15,7 @@
 ```bash
 python3 scripts/find_assets.py sound "rain on window"      # 还有 hdri、texture、model、cast（会动的低面数角色）、font
 python3 scripts/find_assets.py get sound fsd:dev:266689 assets/
+python3 scripts/find_assets.py get font "Noto Sans SC" assets/ --text "片子里用到的所有字"      # 10 MB 变成几十 KB
 ```
 
 不需要密钥；默认不列非商用许可；下载时自动往 `assets/CREDITS.md` 记一行，“Changes” 自己补。用英文搜，同一个声音换三四个词：*engine、motor、car idle、rev*。
@@ -30,6 +31,7 @@ python3 scripts/find_assets.py get sound fsd:dev:266689 assets/
 | Freesound（经 Hugging Face 上的 FSD50K 和另一份更大的副本） | 什么录音都有 | 逐个不同：CC0、CC-BY（要署名）、CC-BY-NC（别用） | `find_assets.py sound`；原站要登录或 API 密钥 |
 | [Poly Haven](https://polyhaven.com) | 天空、表面、模型，电影级 | CC0 | `find_assets.py`，公开 API |
 | [ambientCG](https://ambientcg.com) | 表面、天空 | CC0 | 公开 API |
+| [NASA SVS](https://svs.gsfc.nasa.gov)、[NASA 图库](https://images.nasa.gov) | 地球、月球等星球贴图，太空照片 | 多为公有领域，标志除外 | 逐页看，可直接下载 |
 | [KayKit](https://github.com/KayKit-Game-Assets) | 低面数角色（带几十个动作）、地牢、城市、家具、食物 | CC0 | `find_assets.py cast` |
 | [Google Fonts](https://fonts.google.com) | 各种文字的字体 | 多为 OFL，可用于影片 | `find_assets.py font` |
 | [Openverse](https://openverse.org)、[Wikimedia Commons](https://commons.wikimedia.org) | 图片、录音、老音乐 | 逐个不同 | 有 API，匿名调用限额很低 |

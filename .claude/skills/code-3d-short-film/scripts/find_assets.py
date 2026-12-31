@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find and fetch open assets, and keep the credits. Only the Python standard library.
 
-  find_assets.py sound   "sheep bleat"        recordings: animals, doors, weather, crowds, vehicles (51,000 curated ones and more, all from Freesound)
+  find_assets.py sound   "door creak"         recordings: animals, doors, weather, crowds, vehicles (51,000 curated ones and more, all from Freesound)
   find_assets.py hdri    "winter evening"     photographed skies and rooms, to light the scene
   find_assets.py texture "old wood planks"    photographed surfaces: colour, normal, roughness
   find_assets.py model   "wooden chair"       3D objects (glTF)
@@ -9,8 +9,9 @@
   find_assets.py font    "ma shan zheng"      fonts by name, or by script and kind: "chinese simplified handwriting"
   find_assets.py get sound fsd:dev:4918 assets/     fetch by the id in the first column; writes the file(s) and a line in assets/CREDITS.md
 
-Options: --n 10 results, --any also show licences that need care (non-commercial), --res 1k|2k|4k for hdri, texture, model.
-Search in English; try several words for the same thing (bleat, baa, lamb, goat), most libraries know only one of them."""
+Options: --n 10 results, --any also show licences that need care (non-commercial), --res 1k|2k|4k for hdri, texture, model,
+--text "every character of the film" makes a font of a few KB instead of 10 MB (for get font; run it again when the words change).
+Search in English; try several words for the same thing (engine, motor, car idle, rev), most libraries know only one of them."""
 import argparse, json, os, re, signal, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 UA = 'asset-finder/1.0 (open asset search script)'
 SOUNDS = 'benjamin-paine/freesound-laion-640k'                      # both are copies of Freesound recordings with their licences, on Hugging Face
@@ -139,8 +140,8 @@ def get_cast(id_, out, o):
     return done, dict(id=id_, title=os.path.basename(p), licence='CC0-1.0', author='Kay Lousberg (KayKit)', page=f'https://github.com/KayKit-Game-Assets/{r}')
 
 
-def font_css(name):
-    try: return urllib.request.urlopen(urllib.request.Request('https://fonts.googleapis.com/css2?family=' + urllib.parse.quote_plus(name), headers={'User-Agent': UA}), timeout=30).read().decode()
+def font_css(name, text=None):
+    try: return urllib.request.urlopen(urllib.request.Request('https://fonts.googleapis.com/css2?family=' + urllib.parse.quote_plus(name) + ('&text=' + q(''.join(sorted(set(text)))) if text else ''), headers={'User-Agent': UA}), timeout=30).read().decode()
     except urllib.error.HTTPError: return ''
 
 
@@ -159,7 +160,10 @@ def find_font(text, o):
 
 
 def get_font(id_, out, o):
-    u = re.search(r'url\((https://[^)]+\.ttf)\)', font_css(id_ if id_ in fonts() else next((n for n in fonts() if n.lower() == id_.lower()), id_))) or sys.exit('no such family; use find_assets.py font first'); f = f'{out}/{slug(id_)}.ttf'; open(f, 'wb').write(fetch(u[1], raw=True)); return [f], find_font(id_, o)[0]
+    name = next((n for n in fonts() if n.lower() == id_.lower()), id_); u = re.search(r'url\((https://[^)]+)\)', font_css(name, o.text)) or sys.exit('no such family; use find_assets.py font first')
+    f = f'{out}/{slug(name)}.ttf'; open(f, 'wb').write(fetch(u[1], raw=True)); r = find_font(name, o)[0]
+    b = fetch(f'https://fonts.google.com/metadata/fonts/{urllib.parse.quote_plus(name)}', raw=True).decode(); d = json.loads(b[b.index('{'):]); lic = {'ofl': 'OFL-1.1', 'apache2': 'Apache-2.0', 'ufl': 'UFL-1.0'}.get(d.get('license'), d.get('license') or r['licence'])
+    return [f], {**r, 'licence': lic, 'author': ', '.join(x['name'] for x in d.get('designers', [])) or 'see the page', 'changes': 'cut down to the characters used' if o.text else ''}
 
 
 slug = lambda s: re.sub(r'[^A-Za-z0-9]+', '-', re.sub(r'\.(wav|mp3|flac|ogg|aiff?)$', '', s, flags=re.I)).strip('-').lower()[:60] or 'sound'
@@ -171,12 +175,12 @@ def credit(out, files, r):
     p = f'{out}/CREDITS.md'; new = not os.path.exists(p)
     with open(p, 'a') as f:
         if new: f.write('# Credits\n\nWork by others in this film. CC-BY asks for name, title, link and licence, and a word on changes: put these lines where people see the film (description, end card, README).\n\n')
-        f.write(f"- [{r['title']}]({r['page']}) by {r['author']}, {'[' + r['licence'] + '](' + CC[r['licence']] + ')' if r['licence'] in CC else r['licence']}. File: `{os.path.basename(files[0])}`. Changes: \n")
+        f.write(f"- [{r['title']}]({r['page']}) by {r['author']}, {'[' + r['licence'] + '](' + CC[r['licence']] + ')' if r['licence'] in CC else r['licence']}. File: `{os.path.basename(files[0])}`. Changes: {r.get('changes', '')}\n")
 
 
 if __name__ == '__main__':
     if hasattr(signal, 'SIGPIPE'): signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('what', choices=[*FIND, 'get']); a.add_argument('rest', nargs='+'); a.add_argument('--n', type=int, default=10); a.add_argument('--any', action='store_true'); a.add_argument('--res', default='1k'); o = a.parse_args()
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('what', choices=[*FIND, 'get']); a.add_argument('rest', nargs='+'); a.add_argument('--n', type=int, default=10); a.add_argument('--any', action='store_true'); a.add_argument('--res', default='1k'); a.add_argument('--text'); o = a.parse_args()
     if o.what == 'get':
         if len(o.rest) != 3 or o.rest[0] not in GET: sys.exit('find_assets.py get <sound|hdri|texture|model|cast|font> <id> <folder>')
         k, id_, out = o.rest; out = out.rstrip('/'); os.makedirs(out, exist_ok=True); files, r = GET[k](id_, out, o); credit(out, files, r); print('\n'.join(files)); print(r['licence'], '|', r['author'], '|', r['page'])

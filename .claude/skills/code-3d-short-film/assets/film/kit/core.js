@@ -92,7 +92,7 @@ export class Builder {
   push(m) { this.stack.push(this.M.clone()); this.M = this.M.clone().multiply(m); return this; }
   pop() { this.M = this.stack.pop(); return this; }
   at(x, y, z) { return V3(x, y, z).applyMatrix4(this.M); }
-  add(g, m, o) {                                // o: t type, c colour, id group, z roughness, w metal or gain, uv use uv as local position
+  add(g, m, o = {}) {                                // o: t type, c colour, id group, z roughness, w metal or gain, uv use uv as local position
     const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, base = this.p.length / 3, c = col(o.c ?? 0xffffff), t = o.t ?? 0;
     _m.copy(this.M); if (m) _m.multiply(m); _nm.getNormalMatrix(_m); const L = m || _mw.identity();
     for (let k = 0; k < P.count; k++) {
@@ -165,7 +165,8 @@ export function text(B, str, x, y, z, s, o = {}) {
    sun: direction to it (a street in the shade wants it high: y .9) | hemi: [colour from above, from below, strength] = light in the shade | key: [colour, strength] of sun or moon
    fog: [r, g, b, density] | top, low, glow: colours of the sky | stars, clouds: 0..1 | env: strength of reflections
    reach: half the size of the ground that gets shadows from the sun, around the shot (13; a table top 2, a landscape 80) | ground: false = stars also below the horizon (space has it)
-   cards: softboxes seen only in reflections, [[x, y, z, width, height, colour, brightness], ...]: they draw the bright edges on metal, glass, eyes */
+   cards: softboxes seen only in reflections, [[x, y, z, width, height, colour, brightness], ...]: they draw the bright edges on metal, glass, eyes. 15 to 25 units away; they face the middle
+   In a shot's f(t): light: 0..1 dims all of this (not the lamps), turn: angle moves the reflections round the things: that is what makes metal and glass alive */
 const SKIES = {
   night: { top: [.008, .014, .05], low: [.026, .032, .085], glow: [.075, .028, .022], sun: [-.62, .62, -.48], disc: [.75, .78, .82], size: .06, stars: 1, clouds: .5, key: [0x86a4ff, 1.5], hemi: [0x3f5fae, 0x2a1512, .55], env: 1.6 },
   dusk: { top: [.05, .07, .2], low: [.55, .25, .2], glow: [1.1, .38, .1], sun: [-.7, .22, -.65], disc: [3, 1.6, .7], size: .05, stars: .25, clouds: .9, key: [0xffa060, 2.2], hemi: [0x7a80c8, 0x5a3020, .8], env: .8, fog: [.2, .12, .13, .008] },
@@ -187,6 +188,52 @@ export function setSky(preset = 'night', o = {}) {
   keyLight.color.set(s.key[0]); keyLight.intensity = s.key[1]; fillLight.color.set(s.hemi[0]); fillLight.groundColor.set(s.hemi[1]); fillLight.intensity = s.hemi[2]; keyDir.set(...s.sun).normalize(); Object.assign(keyLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: .5, far: 34 + 3.2 * reach }); keyLight.shadow.camera.updateProjectionMatrix(); keyLight.shadow.normalBias = .003 * reach;
   const e = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), skyMat); e.add(dome); const card = (x, y, z, w, h, c, i) => { const m = new THREE.Mesh(plane(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
   skyMat.uniforms.u_all.value = s.ground === false || preset === 'space' ? 1 : 0; for (const c of s.cards ?? (preset === 'night' || preset === 'dusk' ? [[-26, 14, 20, 15, 12, 0xffa65c, 5], [24, 18, -20, 12, 16, 0x7fa2ff, 3]] : [])) card(...c);      // softboxes that are seen only in reflections: they make eyes, horns and glazes shine
-  const pm = new THREE.PMREMGenerator(renderer); world.environment?.dispose?.(); world.environment = pm.fromScene(e, .015, .1, 100).texture; pm.dispose(); world.environmentIntensity = s.envIntensity ?? .32 * s.env;
+  const pm = new THREE.PMREMGenerator(renderer); world.environment?.dispose?.(); world.environment = pm.fromScene(e, .015, .1, 100).texture; pm.dispose(); world.environmentIntensity = s.envIntensity ?? .32 * s.env; base = null;
 }
+let base = null;      // a shot may dim the whole sky light and turn the reflections round: f(t) -> { ..., light: 0..1, turn: angle }
+BEFORE_CAMERA.push((t, c, s) => { if (s.light !== undefined || s.turn !== undefined) base ??= [world.environmentIntensity, keyLight.intensity, fillLight.intensity, world.environmentRotation.y]; if (!base) return; const k = s.light ?? 1; world.environmentIntensity = base[0] * k; keyLight.intensity = base[1] * k; fillLight.intensity = base[2] * k; world.environmentRotation.y = s.turn ?? base[3]; });
 BEFORE_CAMERA.push((t, c, s) => { const p = s.care ?? s.look; keyLight.target.position.set(p[0], 0, p[2]); keyLight.position.copy(keyDir).multiplyScalar(16 + 1.5 * reach).add(keyLight.target.position); keyLight.target.updateMatrixWorld(); keyLight.updateMatrixWorld(); });
+
+/* ---------- letters that move one by one ---------- flat cards, for titles and graphics; needs useFont first
+   letters('words', { size: 1, fill: '#fff' or i => colour, line: outline colour, lineWidth: .06, gap: 0, parent, lit: false }) -> { list: [{ mesh, x, ch, i }], width, group }
+   Each mesh stands on y = 0, looks along +z; animate mesh.position, scale, rotation: L.list.forEach(l => l.mesh.scale.setScalar(pop(t - 2 - l.i * .1))) */
+export function letters(str, o = {}) {
+  const s = o.size ?? 1, R = 512, F = R * .74, group = new THREE.Group(), list = []; (o.parent ?? world).add(group); let run = 0;
+  [...str].forEach((ch, i) => { const c = document.createElement('canvas'); c.width = c.height = R; const p = c.getContext('2d'); Object.assign(p, { font: `${F}px ${family}`, textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', lineWidth: (o.lineWidth ?? .06) * R, strokeStyle: o.line ?? '#000', fillStyle: typeof o.fill === 'function' ? o.fill(i) : o.fill ?? '#fff' });
+    const w = p.measureText(ch).width / F * s + (o.gap ?? 0); if (ch !== ' ') { if (o.line) p.strokeText(ch, R / 2, R * .52); p.fillText(ch, R / 2, R * .52); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const k = s * R / F;
+      const m = new THREE.Mesh(plane(k, k).translate(0, s * .5, 0), o.lit ? std(0xffffff, .6, 0, { map, alphaTest: .5, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ map, alphaTest: .5, side: THREE.DoubleSide })); group.add(m); list.push({ mesh: m, x: run + w / 2, ch, i }); } run += w; });
+  for (const l of list) { l.x -= run / 2; l.mesh.position.x = l.x; } return { list, width: run, group };
+}
+
+/* ---------- words over the picture ---------- captions, titles, labels. They lie on top of the film (ordinary HTML, which is filmed with it): never blurred, never hidden
+   say('text', from, to, o)   from, to: seconds; '\n' starts a new line. o: { at: [50, 88] in % of the frame, or () => [x, y, z] a point in the world that the label hangs on, size: 5.5 % of the shorter side of the frame,
+     color: '#fff', align: 'center', fade: .3, css: 'any more CSS' }. Font: the one of useFont. Reading time: about a second for 5 Chinese characters or 3 words, and one second at least. */
+const words = [];
+export function say(str, from, to, o = {}) {
+  const e = document.createElement('div'); e.textContent = str; e.style.cssText = `position:fixed;transform:translate(-50%,-50%);white-space:pre;line-height:1.35;font-family:${family},sans-serif;font-size:${o.size ?? 5.5}vmin;color:${o.color ?? '#fff'};text-align:${o.align ?? 'center'};text-shadow:0 0 1.2vmin #0009,0 0 .3vmin #0009;${o.css ?? ''}`;
+  document.body.append(e); words.push({ e, from, to, at: o.at ?? [50, 88], fade: o.fade ?? .3 }); return e;
+}
+BEFORE_CAMERA.push((t, cam) => { for (const { e, from, to, at, fade: f } of words) { let [x, y] = Array.isArray(at) ? at : [0, 0], k = t < from || t >= to ? 0 : Math.min(smooth(from, from + f, t), 1 - smooth(to - f, to, t)); if (f === 0) k = +(t >= from && t < to);
+  if (!Array.isArray(at)) { const p = V3(...at(t)).project(cam); [x, y] = [50 + 50 * p.x, 50 - 50 * p.y]; if (p.z > 1) k = 0; } Object.assign(e.style, { left: x + '%', top: y + '%', opacity: k, display: k ? '' : 'none' }); } });
+
+/* ---------- two subjects in one picture ---------- for the f of a shot: { ...both(pos, p, q), aperture: .3 }: looks between p and q, with a lens as wide as they need. fill: the part of the frame between them */
+export function both(pos, p, q, fill = .6, minFov = 18) {
+  const c = V3(...pos), u = V3(...p).sub(c), v = V3(...q).sub(c), d = (u.length() + v.length()) / 2; u.normalize(); v.normalize(); const a = u.clone().sub(v), flat = Math.hypot(a.x, a.z) / Math.max(1e-6, a.length()), asp = mix(1, innerWidth / innerHeight, flat);
+  return { pos, look: u.add(v).normalize().multiplyScalar(d).add(c).toArray(), fov: Math.min(110, Math.max(minFov, 2 * Math.atan(Math.tan(V3(...p).sub(c).angleTo(V3(...q).sub(c)) / 2) / fill / asp) / DEG)) };
+}
+
+/* ---------- a surface that you paint yourself ---------- paint('void main(){ gl_FragColor=vec4(vec3(.2,.5,1.)*n3(vP*4.),1.); }', { uniforms }, { transparent: true, depthWrite: false })
+   No light falls on it unless you write it. Given: vU uv, vP place and vN normal in the world, uT time, cameraPosition, uPow[16], and the noises h31(vec3), h33(vec3), n3(vec3), fb(vec3). Colours are linear; more than 1 glows. */
+export const paint = (fragmentShader, uniforms = {}, more = {}) => new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uPow: U.uPow, ...uniforms }, vertexShader: `varying vec2 vU; varying vec3 vP,vN; void main(){ vU=uv; mat4 m=modelMatrix;
+#ifdef USE_INSTANCING
+m=m*instanceMatrix;
+#endif
+vec4 p=m*vec4(position,1.); vP=p.xyz; vN=normalize(mat3(m)*normal); gl_Position=projectionMatrix*viewMatrix*p; }`, fragmentShader: NOISE + `varying vec2 vU; varying vec3 vP,vN; uniform float uT; uniform float uPow[16];\n` + fragmentShader, ...more });
+
+/* ---------- turned metal, glass, china ---------- a lathe part whose faces stay flat and whose edges are narrow polished bevels: turned([[radius, height], ...], bevel, segments)
+   Points run from the bottom up along the outside, then inwards over the top (the other way round is seen from inside: use side: THREE.DoubleSide). lathe() rounds every corner off instead. */
+export const turned = (P, e = .01, s = 128) => { const out = []; P.forEach((p, i) => { const go = (q, d) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(d, l * .45) / l; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+  if (!i || i === P.length - 1) out.push(p); else out.push(go(P[i - 1], 3 * e), go(P[i - 1], e), go(P[i + 1], e), go(P[i + 1], 3 * e)); }); return lathe(out, s); };
+
+/* ---------- a texture drawn by hand ---------- drawn(512, 512, (g, w, h) => { canvas 2D commands }, repeatX, repeatY): for map (add { color: true }), bumpMap, roughnessMap: brushed metal, stripes, leather, screens, labels */
+export const drawn = (w, h, f, rx = 1, ry = 1, o = {}) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (o.color) t.colorSpace = THREE.SRGBColorSpace; return t; };

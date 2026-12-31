@@ -5,7 +5,7 @@
      burst([4, 1, 0], { t: 5.2, kind: 'confetti', n: 600 });                     // at 5.2 s
      fireworks([{ t: 8, at: [20, 14, -10], color: 0xffa040 }]);
    Every function returns { mesh, amount: { value: 1 } }; set amount.value in animate(t) to fade the effect. group: a power group that switches it. */
-import { THREE, V3, U, NOISE, mix, hash, smooth, world, power, mulberry, lamp, BEFORE, BEFORE_CAMERA } from './core.js';
+import { THREE, V3, U, NOISE, mix, hash, smooth, world, power, mulberry, lamp, BEFORE, BEFORE_CAMERA, look } from './core.js';
 
 const POINT = `attribute vec4 aS,aV,aK; uniform float uT,uAmount; uniform float uPow[16]; varying vec2 q; varying vec4 k;
   float h1(float n){ return fract(sin(n*127.1+11.7)*43758.5453); }`;
@@ -57,7 +57,7 @@ export function ribbon(path, o = {}) {
 }
 
 /* ---------- something bursts, once ---------- at: [x, y, z] or f(u 0..1) -> [x, y, z] when it runs along a line (a fuse, a string of crackers).
-   o: { t: start, dur: how long it goes on, kind: 'sparks' | 'confetti' | 'paper' | 'dust' | 'water', n, speed, up, size, colors, floor: height where paper comes to rest, light: false } */
+   o: { t: start, dur: how long it goes on, kind: 'sparks' | 'confetti' | 'paper' | 'dust' | 'water', n, speed, up, size, colors, floor: height where paper comes to rest, light: false, flat: true (pure colours; by itself when look.tone is 'flat') } */
 const BURST = { sparks: { n: 500, speed: 4, up: 1, size: .014, life: .55, colors: [0xffc060, 0xff7a20] }, confetti: { n: 700, speed: 4.5, up: 3, size: .035, colors: [0xe8281c, 0xffb727, 0x2a8fd0, 0x3cae5a, 0xf4f0e4] },
   paper: { n: 900, speed: 5, up: 2, size: .035, colors: [0xa01010, 0xc81a10, 0xd8961e] }, dust: { n: 60, speed: 1.1, up: .35, size: .22, life: 1.3, colors: [0xa8a29a] }, water: { n: 260, speed: 2.6, up: 2.4, size: .016, life: .9, colors: [0x9fc4e8] } };
 export function burst(at, o = {}) {
@@ -65,7 +65,7 @@ export function burst(at, o = {}) {
   for (let i = 0; i < f.n; i++) { const u = r(), p = typeof at === 'function' ? at(u) : at, a = r() * 6.2832, z = r() * 2 - 1, w = Math.sqrt(1 - z * z), s = f.speed * (.25 + .75 * r()), c = pick(f.colors, r()), j = () => (r() - .5) * .08; S.push(p[0] + j(), p[1] + j(), p[2] + j(), t0 + u * dur); V.push(Math.cos(a) * w * s, z * s * .8 + f.up, Math.sin(a) * w * s, r()); C.push(c.r, c.g, c.b, f.size * (.6 + .8 * r())); }
   const life = (paper ? 99 : f.life).toFixed(3), floor = (o.floor ?? 0).toFixed(3);
   const e = cloud(f.n, { aS: S, aV: V, aK: C }, `void main(){ float t=uT-aS.w,L=${life}*(.5+.5*aV.w),s=aK.a; q=position.xy; if(t<0.||t>L||uAmount<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; } float f=t/L,d=${paper ? '2.6' : kind === 'dust' ? '2.2' : kind === 'water' ? '.5' : '3.5'}; vec3 p=aS.xyz+aV.xyz*(1.-exp(-d*t))/d;
-    ${paper ? `float T=uT*(3.+5.*aV.w)+aV.w*90.; p.y-=(.9+.5*aV.w)*(t-(1.-exp(-d*t))/d); p.xz+=vec2(sin(t*3.+aV.w*30.),cos(t*2.6+aV.w*50.))*.14*min(1.,t); float g=${floor}+.012+.02*aV.w; bool down=p.y<g; if(down){ p.y=g; T=aV.w*9.; } vec3 up=down?normalize(vec3(sin(T)*.2,1.,cos(T)*.2)):normalize(vec3(sin(T),cos(T*.83),cos(T*1.1))),a=normalize(cross(up,vec3(.3,.1,1.))),b=cross(a,up); p+=(a*q.x+b*q.y*.7)*s*smoothstep(.7,1.6,distance(p,cameraPosition)); k=vec4(aK.rgb*(.3+.6*abs(up.y)),1.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);`
+    ${paper ? `float T=uT*(3.+5.*aV.w)+aV.w*90.; p.y-=(.9+.5*aV.w)*(t-(1.-exp(-d*t))/d); p.xz+=vec2(sin(t*3.+aV.w*30.),cos(t*2.6+aV.w*50.))*.14*min(1.,t); float g=${floor}+.012+.02*aV.w; bool down=p.y<g; if(down){ p.y=g; T=aV.w*9.; } vec3 up=down?normalize(vec3(sin(T)*.2,1.,cos(T)*.2)):normalize(vec3(sin(T),cos(T*.83),cos(T*1.1))),a=normalize(cross(up,vec3(.3,.1,1.))),b=cross(a,up); p+=(a*q.x+b*q.y*.7)*s*smoothstep(.7,1.6,distance(p,cameraPosition)); k=vec4(aK.rgb*${o.flat ?? look.tone === 'flat' ? '1.' : '(.3+.6*abs(up.y))'},1.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);`
       : kind === 'dust' ? `vec4 v=viewMatrix*vec4(p,1.); v.xy+=q*s*(.5+1.4*f); k=vec4(aK.rgb*.5,.2*(1.-f)*(1.-f)); gl_Position=projectionMatrix*v;`
       : `p.y-=${kind === 'water' ? '4.9' : '2.5'}*t*t; p.y=max(p.y,${floor}+s); vec4 v=viewMatrix*vec4(p,1.); vec2 w=(viewMatrix*vec4(aV.xyz*exp(-d*t)-vec3(0.,5.*t,0.),0.)).xy; float l=length(w); w=l>.01?w/l:vec2(1.,0.); v.xy+=w*q.x*(s+min(l*.022,.16))+vec2(-w.y,w.x)*q.y*s; k=${kind === 'water' ? 'vec4(aK.rgb,.5*(1.-f))' : 'vec4(aK.rgb*mix(9.,3.,f)*(1.-f)*(1.-f),0.)'}; gl_Position=projectionMatrix*v;`} }`,
     paper ? `void main(){ gl_FragColor=k; }` : kind === 'sparks' ? `void main(){ float d=max(0.,1.-dot(q,q)); gl_FragColor=vec4(k.rgb*d*d,0.); }` : DOT, { order: 7 });

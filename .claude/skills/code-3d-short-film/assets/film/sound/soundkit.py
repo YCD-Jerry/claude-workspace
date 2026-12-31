@@ -851,7 +851,7 @@ def clicks(x):
         far = np.maximum(np.roll(far, g), np.roll(far, -g))                                          # a bowed string or a voice has such spikes at every period
         i = np.where((d == pk) & (d > .012) & (d > 7 * bef) & (d > 7 * aft) & (d > 2.5 * far))[0]; out += (i / SR).tolist()
     out = sorted(out); return [t for i, t in enumerate(out) if i == 0 or t - out[i - 1] > .002]
-def check(path, cues=(), dur=None, window=.12):
+def check(path, cues=(), dur=None, window=.12, target=-14):
     """Print length, loudness, true peak, balance, clicks, silences and the level of every second beside the cue list [(seconds, 'what happens'), ...]; dur = length
     of the film.
     Reads any audio or video file. Returns the numbers as a dict. Rows of cues tell how far the nearest beginning of a sound is from the cue and how the level changes there.
@@ -863,7 +863,7 @@ def check(path, cues=(), dur=None, window=.12):
         + f' | loudness {I:.1f} LUFS | true peak {tp:.1f} dB | peak-to-loudness {tp - I:.1f}')
     if dur and abs(L - dur) > .02: warn.append('length differs from the film')
     if tp > -1: warn.append('true peak above -1 dB')
-    if not -16 <= I <= -12.5: warn.append('loudness is far from -14 LUFS')
+    if not target - 2 <= I <= target + 1.5: warn.append(f'loudness is far from {target} LUFS')
     m = x.mean(0); P = np.abs(np.fft.rfft(m)) ** 2; f = np.fft.rfftfreq(n, 1 / SR); ed = [20, 120, 350, 1000, 3000, 7000, 20000]
     sh = np.array([P[(f >= a) & (f < b)].sum() for a, b in zip(ed, ed[1:])]); sh = 10 * np.log10(sh / sh.sum() + 1e-9)
     print('balance, dB of the whole:  ' + '  '.join(f'{a}-{b} Hz {s:.0f}' for a, b, s in zip(ed, ed[1:], sh)))

@@ -9,6 +9,8 @@ export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const pulse = (t, a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t));          // 0 -> 1 over a..b, back to 0 over c..d
+export const pop = u => u <= 0 ? 0 : 1 - Math.exp(-9 * u) * Math.cos(17 * u);               // jumps to 1, overshoots, settles: pop(t - start), good for scale
+export const beat = (t, bpm) => Math.exp(-7 * (t * bpm / 60 - Math.floor(t * bpm / 60 + 1e-6)));          // 1 on every beat, then falls: pictures that move with the music
 export const hash = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };   // use this, never Math.random()
 /* Keyed curve: K([[t, v...], ...])(t) -> number or array. Passes through every key. mono: never overshoots (positions along a path, fov);
    mono = false: keeps its speed through the keys (camera moves). */
@@ -76,12 +78,14 @@ function aim(c, s) { c.fov = s.fov ?? 45; c.aspect = innerWidth / innerHeight; c
    exposure | contrast 1 | saturation 1 (0 black and white) | tint [r, g, b] | vignette .45 | grain .018 | tone 'film' soft highlights, 'flat' colours exactly as given (graphics, cartoons)
    ink 0..1 drawn outlines, inkColor [r, g, b], inkWidth in 1/1080 of the height */
 export const look = { fog: [.02, .022, .05, .012], ao: .9, aoRadius: .5, bloom: .4, shutter: .5, exposure: .95, contrast: 1, saturation: 1, tint: [1, 1, 1], vignette: .45, grain: .018, tone: 'film', ink: 0, inkColor: [.02, .02, .03], inkWidth: 2 };
-export const BEFORE_CAMERA = [];                  // f(t, camera, shot): parts that follow the camera, such as falling snow
+export const BEFORE_CAMERA = [];                  // f(t, camera, shot), called when the camera stands: things that follow it or face it
 export const BEFORE = [];                         // f(t) called before every frame: kit parts that move by themselves
 const shotAt = t => SHOTS.find(s => t >= s.a - 1e-6 && t < s.b - 1e-6) || SHOTS[SHOTS.length - 1];
+/* What stands in which shot: { a, b, f, show: [group, ...], bg: 0xffc62e }. An object that is in the show list of any shot is seen only in the shots that list it; bg: one plain colour in place of the sky. */
+function stage(S) { for (const o of new Set(SHOTS.flatMap(s => s.show ?? []))) o.visible = !!S.show?.includes(o); if (!SHOTS.some(s => s.bg !== undefined)) return; const sky = world.getObjectByName('sky'); if (sky) sky.visible = S.bg === undefined; world.background = S.bg === undefined ? null : new THREE.Color(S.bg); }
 /* One frame of the film: any t, in any order. */
 export function filmFrame(t) {
-  const S = shotAt(t); for (const f of BEFORE) f(t); animate(t); world.updateMatrixWorld(true); const s = S.f(t); aim(camera, s); for (const f of BEFORE_CAMERA) f(t, camera, s); lendLamps(V3(...(s.care ?? s.look)));
+  const S = shotAt(t); stage(S); for (const f of BEFORE) f(t); animate(t); world.updateMatrixWorld(true); const s = S.f(t); aim(camera, s); for (const f of BEFORE_CAMERA) f(t, camera, s); lendLamps(V3(...(s.care ?? s.look)));
   const th = Math.tan(camera.fov * Math.PI / 360); LENS.uN.value = camera.near; LENS.uZ.value = camera.far; LENS.uTan.value.set(th * camera.aspect, th);
   renderer.info.reset(); renderer.setClearColor(world.background?.isColor ? world.background : 0, 1); renderer.setRenderTarget(rtA); renderer.render(world, camera); const g = { ...look, ...s }; for (const k in s) if (s[k] === undefined) g[k] = look[k]; pAO.u.uRad.value = g.aoRadius; pass(pAO, rtO); Object.assign(pMix.u.uInk, { value: g.ink }); pMix.u.uInkW.value = g.inkWidth; pMix.u.uInkC.value.set(...g.inkColor); if (s.fog ?? look.fog) pMix.u.uFog.value.set(...(s.fog ?? look.fog)); pMix.u.uAO.value = s.ao ?? look.ao; pass(pMix, rtM);
   const f = s.focus ?? s.look; pDof.u.uF.value = Array.isArray(f) ? camera.position.distanceTo(V3(...f)) : f; pDof.u.uA.value = s.aperture ?? .45; pDof.u.uDead.value = s.dead ?? pDof.u.uF.value * .1; pass(pDof, rtB); pass(pSoft, rtN);
@@ -90,14 +94,14 @@ export function filmFrame(t) {
 }
 
 /* Start the film. Call it last.
-   o: { LEN, FPS, SHOTS: [{ a, b, f(t) -> { pos, look, fov 45, roll, up [0, 1, 0] (needed when looking straight down), focus (point or distance; default: look), aperture .45 (0 all sharp), dead (depth that stays sharp),
-        near .06, far 400, care (the point that lamps and shadows serve; default: look), and anything out of `look` } }],
-        animate(t), hero(t) -> [x, y, z] what the picture is about at t, for the probe (null: nothing in particular), fade(t) 0..1 } */
+   o: { LEN, FPS, SHOTS: [{ a, b, show: [groups seen only here], bg: plain colour instead of the sky, f(t) -> { pos, look, fov 45, roll, up [0, 1, 0] (needed when looking straight down), focus (point or distance; default: look), aperture .45 (0 all sharp), dead (depth that stays sharp),
+        near .06, far 400, care (the point that lamps and shadows serve; default: look), light 0..1, turn (see setSky), and anything out of `look` } }],
+        animate(t), hero(t) -> [x, y, z] what the picture is about at t, for the probe (null: nothing in particular), heroSize: its radius (.45), fade(t) 0..1 } */
 export function run(o) {
   ({ LEN, SHOTS } = o); FPS = o.FPS ?? 30; animate = o.animate ?? animate; fade = o.fade ?? fade;
-  window.film = { LEN, FPS, SHOTS, shotAt, animate: t => { for (const f of BEFORE) f(t); animate(t); }, hero: o.hero ?? (() => [0, 1, 0]), world, camera, THREE }; window.filmFrame = filmFrame;
+  window.film = { LEN, FPS, SHOTS, shotAt, stage, animate: t => { for (const f of BEFORE) f(t); animate(t); }, hero: o.hero ?? (() => null), heroSize: o.heroSize, world, camera, THREE }; window.filmFrame = filmFrame;
   /* any picture from anywhere, for looking at a set or a character: filmView({ t, pos, look, fov, ... }) */
-  window.filmView = v => { const old = SHOTS; SHOTS = [{ a: -1e9, b: 1e9, f: () => v }]; pMove.u.uShut.value = 0; const n = filmFrame(v.t ?? 0); SHOTS = old; return n; };
+  window.filmView = v => { const old = SHOTS, S = shotAt(v.t ?? 0); stage(S); SHOTS = [{ ...S, show: undefined, a: -1e9, b: 1e9, f: () => v }]; pMove.u.uShut.value = 0; const n = filmFrame(v.t ?? 0); SHOTS = old; return n; };
   if (!CAPTURE) { const t0 = +(new URLSearchParams(location.search).get('t') ?? 0); renderer.setAnimationLoop(n => filmFrame((t0 + n / 1000) % LEN)); }
   window.ready = 1;
 }

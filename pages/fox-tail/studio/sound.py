@@ -263,7 +263,7 @@ def wolves():  # 5
     near.add(at(c, 6), whoosh(0.45, 160, 1300, 300, 0.75, 0.9, 10), -20, 0.4, 0)
     near.add(at(c, 14), boom(0.6, 125, 42, 0.7), -13, 0)
     near.add(at(c, 15), yelp(900, 0.24, 5), -20, 0)
-    near.add(at(c, 20), pad((0, fump(0.8, 15)), (0.02, grains(0.6, 500, 1200, 7000, (0.001, 0.009), ((0, 1), (0.6, 0)), 16))), -18, -0.1)
+    near.add(at(c, 24), pad((0, fump(0.8, 15)), (0.02, grains(0.6, 500, 1200, 7000, (0.001, 0.009), ((0, 1), (0.6, 0)), 16))), -18, -0.1)
     c = "c510"
     blow(at(c), at("c601", 20), -31, 300, 0.6)
     near.add(at(c, 10), growl(1.8, 40, 14, 0.9), -25, 0.6)
@@ -272,7 +272,7 @@ def wolves():  # 5
     near.add(at(c, 52), crunch(0.4, 5), -24, 0)
     near.add(at(c, 74), crunch(0.5, 6), -23, 0)  # the leg gives way
     near.add(at(c, 100), crunch(0.4, 7), -24, 0)
-    near.add(at(c, 122), growl(0.7, 38, 15, 1.2), -22, 0.6)
+    near.add(at(c, 106), growl(1.4, 36, 15, 1.2), -20, 0.35)  # nose to nose
 
 
 def fleeces():  # 6, 7
@@ -280,11 +280,11 @@ def fleeces():  # 6, 7
     for c, f, d, big, dB, pan in (("c601", 17, 0.55, 1.1, -21, 0.0), ("c602", 2, 0.4, 0.8, -25, -0.6), ("c602", 24, 0.4, 0.6, -25, 0.6), ("c602", 53, 0.5, 1.8, -20, 0)):
         near.add(at(c, f), pad((0, slide(d, 40 + f)), (0.05, cloth(d, 8, 40 + f, big))), dB, pan)  # it slides off over a back
     near.add(at("c601", 28), fump(1.0, 21), -15, -0.3)  # the sound this film turns on
-    near.add(at("c601", 52), crunch(1.2, 8), -22, 0.4)
+    near.add(at("c601", 60), pad((0, fump(0.8, 27)), (0, crunch(1.2, 8))), -19, 0.4)  # a paw on what it was
     near.add(at("c602", 11), fump(0.75, 22), -18, -0.6)
     near.add(at("c602", 33), fump(0.6, 23), -18, 0.6)
     near.add(at("c602", 63), pad((0, fump(1.9, 24)), (0, boom(1.6, 70, 26, 0.2))), -13, 0)
-    near.add(at("c602", 88), pad((0, crunch(2.2, 9)), (0, boom(0.8, 70, 30, 0.2))), -17, 0.1)
+    near.add(at("c602", 90), pad((0, crunch(2.2, 9)), (0, boom(0.9, 66, 28, 0.25))), -15, 0.1)
     # something breathes, a long way up
     air.add(at("c603", 10), growl(2.6, 30, 16, 1.0), -21, -0.2)
     air.add(at("c603", 72), growl(1.8, 28, 17, 1.6, 1.3), -17, -0.1)
@@ -334,8 +334,10 @@ def tail():  # 9
     c = "c903"
     walk(near, c, 2, 38, 9, 0.28, -27, (-0.8, -0.4), True, 120)
     near.add(at(c, 8), snore(1.2, 40), -25, 0.3)
+    near.add(at(c, 44), pad((0, boom(0.22, 140, 74, 0.05)), (0, cloth(0.18, 12, 44, 0.6))), -21, -0.2)  # its forefeet on that large nose
     near.add(at(c, 50), pad((0, cloth(0.35, 7, 21, 1.1)), (0, slide(0.4, 9))), -19, 0)
     near.add(at(c, 71), pad((0, cloth(0.45, 7, 22, 1.2)), (0, slide(0.5, 10))), -18, 0.05)
+    near.add(at(c, 95), crunch(0.4, 45), -27, -0.2)  # down again
     near.add(at(c, 86), snore(1.2, 41), -26, 0.3)
     c = "c904"
     near.add(at(c, 30), pad((0, cloth(0.3, 8, 23, 0.8)), (0, slide(0.4, 11))), -20, -0.3)

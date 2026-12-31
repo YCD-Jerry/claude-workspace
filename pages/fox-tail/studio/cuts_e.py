@@ -19,7 +19,7 @@ class C701(Cold):
         freeze = ease((f - s.BREATH - 2) / 4)
         turn = ease((f - s.TURN) / 9)
         up = ease((f - s.TURN - 10) / 14)
-        p = stay("stand", 0.05, 0, 62, neck=(-14 * proud - 24 * up, 0, -52 * turn), head=(-6 * proud - 24 * up, 0, -8 - 60 * turn + 20 * up))
+        p = stay("stand", 0.05, 0, 62, neck=(-14 * proud - 8 * up, 0, -58 * turn), head=(-6 * proud - 20 * up, 0, -8 - 58 * turn + 16 * up))
         p = add(p, z=0.004 * math.sin(f * 2.4) * freeze)
         return dict(kid=dict(p, ribs=0.8, brow=0.7 * float(proud) - float(freeze), wide=float(freeze), look=(0.7 * float(freeze) * float(1 - turn), 0.4 * float(up)), ears=0.35 * float(freeze), up=20.0 - 50 * float(freeze), wag=18 * math.sin(f * 0.5) * float(proud), eyes=1.0))
 
@@ -58,21 +58,23 @@ class C702(Giants):
 
     PIC, LOOK, BLUR, SKYLINE = "lowsky", None, 0.0, 800
     AT, M, DOWN = (960, 985), 400, 2
-    WHO = (*Giants.WHO, *Giants.FLEECES)
-    ROWS = (("bear", ("bear",), 0.9), ("elder", ("elder",), 0.45), ("lynx", ("lynx",), 0.40), ("fleeces", ("h1", "h2", "h3", "h4"), 0.25, 60), ("badger", ("badger",), 0.10), ("kid", ("kid",), -0.45))
+    WHO = (*Giants.WHO, lamb, *Giants.FLEECES)
+    ROWS = (("bear", ("bear",), 0.9), ("lamb", ("lamb",), 0.62), ("elder", ("elder",), 0.45), ("lynx", ("lynx",), 0.40), ("fleeces", ("h1", "h2", "h3", "h4"), 0.25, 60), ("badger", ("badger",), 0.10), ("kid", ("kid",), -0.45))
     LENSMOVE = [(0, (960, 700, 1.42)), (18, (960, 700, 1.42)), (92, (960, 540, 1.0)), (155, (960, 540, 1.0))]
 
     def play(s, f):
         t = f / 24
         roar = path([(0, [0.75]), (60, [0.95]), (100, [0.8]), (155, [0.6])], f)[0]
-        b = dict(REAR, at=(0.05, 0.9, 0), turn=(0, 0, 18), jaw=float(roar))
+        # all of them look the same way, over its head: to where the wolves have run
+        b = dict(REAR, at=(-0.12, 0.9, 0), turn=(0, 0, 50), jaw=0.72 * float(roar), neck=(34, 0, 0), head=(8, 0, 0))
         b = add(b, z=0.01 * math.sin(t * 2.4), head=(2.5 * math.sin(t * 5), 0, 0))
-        e = stay("snarl", -1.35, 0.45, 46, jaw=0.75, brow=0.8)
-        l = stay("snarl", 1.45, 0.40, -44, jaw=0.7, brow=0.8)
-        g = stay("snarl", 0.92, 0.10, -30, jaw=0.6, brow=0.8)
-        k = stay("stand", -0.22, -0.45, 164, neck=(-22, 0, 0), head=(-20, 0, 6), up=-30, ears=0.3)
-        out = dict(bear=b, elder=add(e, z=0.004 * math.sin(f * 2.3)), lynx=add(l, z=0.004 * math.sin(f * 2.1 + 1)), badger=add(g, z=0.004 * math.sin(f * 2.6 + 2)), kid=add(k, z=0.003 * math.sin(f * 2.5)))
-        return dict(out, **s.shed((0.55, 0.30, 70, 1.0), (-0.92, 0.20, 110, 0.72), (1.98, 0.22, 60, 0.56), (1.36, 0.18, 100, 0.42)))
+        e = stay("stand", -1.56, 0.45, 80, neck=(2, 0, 0), head=(-12, 0, -6), jaw=0.66 * float(roar), brow=0.9, ears=0.7, up=16, z=-0.04)
+        l = stay("stand", 1.00, 0.40, 76, neck=(0, 0, 0), head=(-10, 0, -8), jaw=0.62 * float(roar), brow=0.9, ears=0.9, up=10, z=-0.03)
+        g = stay("stand", 1.70, 0.10, 78, neck=(-6, 0, 0), head=(-12, 0, -8), jaw=0.55 * float(roar), brow=0.9, ears=0.6)
+        k = stay("stand", 0.36, -0.45, -166, neck=(-14, 0, 0), head=(-20, 0, 4), up=-30, ears=0.3)
+        y = stay("stand", -0.72, 0.62, 24, head=(-6, 0, -10), ears=0.2)
+        out = dict(bear=b, elder=add(e, z=0.004 * math.sin(f * 2.3)), lynx=add(l, z=0.004 * math.sin(f * 2.1 + 1)), badger=add(g, z=0.004 * math.sin(f * 2.6 + 2)), kid=add(k, z=0.003 * math.sin(f * 2.5)), lamb=dict(y, eyes=blink(f, 120)))
+        return dict(out, **s.shed((0.62, 0.30, 70, 1.0), (-1.95, 0.20, 110, 0.72), (1.36, 0.20, 60, 0.56), (2.20, 0.14, 100, 0.42)))
 
 
 @cut("c703", 168)
@@ -81,8 +83,8 @@ class C703(Giants):
 
     AT, M, DOWN = (960, 950), 560, 6
     LOOK, BLUR = (1436, 580, 1.2), 1.0
-    WHO = (*Giants.WHO, *Giants.FLEECES)
-    ROWS = (("bear", ("bear",), 1.0), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("fleeces", ("h1", "h2", "h3", "h4"), 0.20, 84), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
+    WHO = (*Giants.WHO, lamb, *Giants.FLEECES)
+    ROWS = (("bear", ("bear",), 1.0), ("lamb", ("lamb",), 0.62), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("fleeces", ("h1", "h2", "h3", "h4"), 0.20, 84), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
     BEATS = dict(badger=20, lynx=52, elder=84, bear=116)
 
     def play(s, f):
@@ -91,21 +93,23 @@ class C703(Giants):
         shut = lambda b: 0.55 * (1 - ease((f - b) / 6))
         jump_ = lambda b: path([(0, [0]), (b + 7, [0]), (b + 10, [1]), (b + 17, [0]), (168, [0])], f)[0]
         big_ = lambda b: float(ease((f - b - 6) / 3))
-        g = stay("stand", 0.52, 0.0, -38, neck=(4, 0, 0), jaw=float(shut(Q["badger"])))
-        g = add(g, neck=(-16 * ease((f - Q["badger"]) / 8), 0, 30 * ease((f - Q["badger"]) / 8)), head=(-14 * ease((f - Q["badger"]) / 8), 0, 44 * ease((f - Q["badger"]) / 8)), z=0.05 * jump_(Q["badger"]))
-        l = stay("stand", 1.12, 0.40, -52, jaw=float(shut(Q["lynx"])))
+        u = ease((f - Q["badger"]) / 8)
+        g = stay("stand", 0.58, 0.0, 58, neck=(0, 0, 0), jaw=float(shut(Q["badger"])))
+        g = add(g, neck=(-4 * u, 0, -34 * u), head=(-10 * u, 0, -58 * u), z=0.05 * jump_(Q["badger"]))
+        l = stay("stand", 1.02, 0.40, 66, neck=(-2, 0, 0), jaw=float(shut(Q["lynx"])))
         u = ease((f - Q["lynx"]) / 8)
-        l = add(l, neck=(4 * u, 0, -24 * u), head=(4 * u, 0, -46 * u), z=0.05 * jump_(Q["lynx"]))
-        e = stay("stand", -0.98, 0.35, 46, jaw=float(shut(Q["elder"])))
+        l = add(l, neck=(2 * u, 0, -42 * u), head=(-4 * u, 0, -66 * u), z=0.05 * jump_(Q["lynx"]))
+        e = stay("stand", -1.36, 0.35, 62, neck=(0, 0, 0), jaw=float(shut(Q["elder"])))
         u = ease((f - Q["elder"]) / 8)
-        e = add(e, neck=(-14 * u, 0, -6 * u), head=(-16 * u, 0, -4 * u), z=0.05 * jump_(Q["elder"]))
+        e = add(e, neck=(0, 0, 8 * u), head=(-17 * u, 0, 6 * u), z=0.05 * jump_(Q["elder"]))
         u = ease((f - Q["bear"]) / 14)
-        b = stay("stand", 0.10, 1.0, -8, jaw=float(shut(Q["bear"])), neck=(10, 0, 0), head=(6, 0, 0))
+        b = stay("stand", 0.06, 1.0, 8, jaw=float(shut(Q["bear"])), neck=(10, 0, 0), head=(6, 0, 0))
         look = turns([(0, 0.0), (Q["bear"] + 2, 38.0), (Q["bear"] + 18, -36.0), (Q["bear"] + 34, 0.0)], f, 10)
         b = add(b, neck=(10 * u, 0, 0.4 * look), head=(8 * u, 0, 0.6 * look))
-        k = stay("stand", -0.30, -0.10, 168, neck=(-16, 0, 0), head=(-10, 0, turns([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f, 5)), up=-34, ears=0.2)
+        k = stay("stand", 0.02, -0.10, 172, neck=(-10, 0, 0), head=(-12, 0, turns([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f, 5)), up=-34, ears=0.2)
+        y = stay("stand", -0.60, 0.62, 12, head=(-10, 0, turns([(0, 30.0), (Q["lynx"], 44.0), (Q["elder"] + 4, -30.0), (Q["bear"] + 8, 34.0)], f, 6)), eyes=blink(f, 70, 140))
         W_ = lambda n: dict(wide=big_(Q[n]), brow=-big_(Q[n]), ears=0.5 * big_(Q[n]))
-        return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")), **s.shed((0.40, 0.30, 70, 0.90), (-1.18, 0.16, 110, 0.60), (1.62, 0.18, 60, 0.50), (0.86, 0.14, 100, 0.38)))
+        return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")), lamb=y, **s.shed((0.42, 0.30, 70, 0.90), (-1.70, 0.16, 110, 0.60), (1.66, 0.18, 60, 0.50), (1.12, 0.10, 100, 0.38)))
 
 
 # 8 ------------------------------------------------------------------------------------------------------
@@ -132,12 +136,12 @@ class C801(After):
         away = ease((f - 14) / 18)
         q = dict(bear=stay("sit", 0.42, 1.25, 34, neck=(20 * away, 0, 26 * away), head=(16 * away, 0, 22 * away), ears=0.5 * float(away), eyes=blink(f, 60)),
                  elder=stay("stand", -1.25, 0.75, -52, neck=(26 * away, 0, 0), head=(8 * away, 0, -14 * away), ears=0.7 * float(away)),
-                 lynx=stay("stand", 1.62, 0.60, 58, neck=(20 * away, 0, 0), head=(10 * away, 0, 18 * away), ears=0.6 * float(away)),
-                 badger=stay("stand", 0.98, 0.15, 74, neck=(16 * away, 0, 0), head=(10 * away, 0, 0), ears=0.5 * float(away)),
+                 lynx=stay("stand", 1.98, 0.60, 58, neck=(20 * away, 0, 0), head=(10 * away, 0, 18 * away), ears=0.6 * float(away)),
+                 badger=stay("stand", 1.34, 0.15, 74, neck=(16 * away, 0, 0), head=(10 * away, 0, 0), ears=0.5 * float(away)),
                  kid=stay("stand", -0.98, -0.10, -58, neck=(24 * away, 0, 0), head=(12 * away, 0, -10 * away), ears=0.7 * float(away), up=-40.0, ribs=0.8))  # fmt: skip
         look = turns([(0, 0.0), (36, -44.0), (58, 46.0), (82, 0.0)], f, 6)
         l = stay("stand", 0.0, 0.0, 4, neck=(-10, 0, 0.35 * look), head=(-10, 0, 0.65 * look), eyes=blink(f, 48, 92))
-        return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l, **Giants.shed((1.02, 0.60, 62, 0.95), (-1.92, 0.50, 110, 0.66), (2.10, 0.42, 60, 0.52), (-0.52, 0.52, 100, 0.40)))
+        return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l, **Giants.shed((-0.60, 0.80, 62, 0.95), (-1.98, 0.50, 110, 0.66), (2.10, 0.42, 60, 0.52), (-0.52, 0.52, 100, 0.40)))
 
 
 @cut("c802", 108)
@@ -146,8 +150,8 @@ class C802(After):
 
     AT, M, DOWN = (900, 915), 560, 6
     LOOK, BLUR = (1296, 590, 1.15), 0.8
-    WHO = (kid, lamb)
-    ROWS = (("lamb", ("lamb",), 0.30), ("kid", ("kid",), 0.0))
+    WHO = (kid, lamb, bear, elder, lynx, badger)
+    ROWS = (("far", ("bear", "elder", "lynx", "badger"), 4.6, 60), ("lamb", ("lamb",), 0.30), ("kid", ("kid",), 0.0))
     GO, STOP = 30, 84
 
     def play(s, f):
@@ -155,12 +159,13 @@ class C802(After):
         w = gait((f - s.GO - 10) / 24, "walk", 0.42, speed=0.36, heading=-90, stop=(s.STOP - s.GO - 10) / 24, to=(-1.05, 0, 0))
         a = stay("stand", -0.42, 0, 60, neck=(20, 0, 0), head=(8, 0, 0))
         p = change(a, add(w, neck=(34, 0, 0), head=(4, 0, 0)), turn)
-        p = dict(p, turn=(0, 0, 60 - 150 * turn), at=(p["at"][0] if f > s.GO + 10 else lerp(-0.42, w["at"][0], turn), 0, 0))
+        p = dict(p, turn=(0, 0, 60 - 150 * turn), at=(lerp(-0.42, w["at"][0], turn), 0, 0))
         back = path([(0, [0]), (s.STOP - 2, [0]), (s.STOP + 8, [1]), (108, [1])], f)[0]
         p = add(p, neck=(-10 * back, 0, 20 * back), head=(-6 * back, 0, 30 * back))
         l = stay("stand", 0.62, 0.30, -72, neck=(-4, 0, 0), eyes=blink(f, 44))
         step = gait((f - 66) / 24, "walk", 0.31, speed=0.30, heading=-80, at=(0.62, 0.30, 0))
-        return dict(kid=dict(p, ribs=0.8, ears=0.75, up=-46.0, brow=-0.7, eyes=0.72 * blink(f, 64)), lamb=l if f < 66 else step)
+        far = dict(bear=stay("sit", 3.15, 5.0, 20, neck=(18, 0, 0), head=(14, 0, 0)), elder=stay("stand", 2.02, 4.7, -40, neck=(16, 0, 0)), lynx=stay("sit", 4.25, 4.7, -30, neck=(12, 0, 0)), badger=stay("stand", 2.72, 4.5, -60))
+        return dict(kid=dict(p, ribs=0.8, ears=0.75, up=-46.0, brow=-0.7, eyes=0.72 * blink(f, 64)), lamb=l if f < 66 else step, **far)
 
     def under(s, a, f):
         P = [(*s.xy(x, -0.02), 1.0, s.GO + 12 + (-0.5 - x) * 74) for x in np.arange(-0.52, -1.0, -0.12)]
@@ -173,7 +178,9 @@ class C803(Two, After):
 
     PIC, SHADE, SNOWY, SKYLINE = "treedawn", DUSK, True, 600
     LOOK = (900, 760, 2.0)
-    LEAN, SOFT = 62, 112
+    WHO = (kid, lamb)  # and nobody else this time
+    ROWS = (("both", ("lamb", "kid"), -0.06),)
+    LEAN, EASE = 62, 112
 
     def play(s, f):
         L = s.LEAN
@@ -185,13 +192,13 @@ class C803(Two, After):
         nuz = math.sin((f - L) * 0.45) * (L < f < L + 28)
         l = add(l, head=(0, 5 * nuz, 5 * nuz))
         shut = ease((f - L - 6) / 10)
-        stiff = path([(0, [0]), (L - 6, [0]), (L, [1]), (s.SOFT, [1]), (s.SOFT + 34, [0]), (216, [0])], f)[0]
-        down = ease((f - s.SOFT) / 40)
+        stiff = path([(0, [0]), (L - 6, [0]), (L, [1]), (s.EASE, [1]), (s.EASE + 34, [0]), (216, [0])], f)[0]
+        down = ease((f - s.EASE) / 40)
         # head hanging, turned away; then stiff; then its chin comes down on the lamb
         k = stay("stand", s.X, -0.06, 80, neck=(20 * (1 - stiff) * (1 - down) - 4 * stiff + 6 * down, 0, 0), head=(16 - 10 * stiff + 12 * down, 8 * down, -8 - 14 * (1 - down)))
         k = add(k, z=-0.02 * down + 0.003 * math.sin(f * 2.2) * stiff)
-        eyes = path([(0, [0.6]), (L - 6, [0.6]), (L, [1]), (s.SOFT + 6, [1]), (s.SOFT + 36, [0]), (216, [0])], f)[0]
-        return dict(kid=dict(k, ribs=0.7, eyes=float(eyes), wide=0.6 * float(stiff), brow=-0.9, ears=0.6 - 0.2 * float(stiff), up=-30.0, tear=float(sm(s.SOFT + 30, s.SOFT + 70, f)), look=(0.1, -0.6 * float(stiff))), lamb=dict(l, eyes=float(1 - shut), ears=0.3 * float(shut)))
+        eyes = path([(0, [0.6]), (L - 6, [0.6]), (L, [1]), (s.EASE + 6, [1]), (s.EASE + 36, [0]), (216, [0])], f)[0]
+        return dict(kid=dict(k, ribs=0.7, eyes=float(eyes), wide=0.6 * float(stiff), brow=-0.9, ears=0.6 - 0.2 * float(stiff), up=-30.0, tear=float(sm(s.EASE + 30, s.EASE + 70, f)), look=(0.1, -0.6 * float(stiff))), lamb=dict(l, eyes=float(1 - shut), ears=0.3 * float(shut)))
 
     def over(s, a, f):
         a = flakes(a, f, n=150, wind=-16, op=0.7)

@@ -60,7 +60,7 @@ class C402(Two):
         k = s.fox(float(0.8 * o))
         k = add(k, neck=(30 * rest, 0, 0), head=(-14 * rest, 0, 0), z=-0.11 * rest)
         eyes = path([(0, [1]), (56, [1]), (68, [0]), (96, [0])], f)[0]
-        return dict(kid=worn(k, jaw=float(o), brow=0.6 * float(o) - 0.6 * float(rest), eyes=float(eyes)), lamb=s.lean(ease((f - 58) / 16), f))
+        return dict(kid=worn(k, jaw=float(o), brow=0.6 * float(o) - 0.6 * float(rest), eyes=float(eyes)), lamb=s.lean(ease((f - 58) / 16), f), **s.far())
 
     def over(s, a, f):
         return flakes(a, f, n=120, op=0.6)
@@ -71,8 +71,8 @@ class C403(Tail):
     """another morning. Not slipped out this time either. And there goes the lamb"""
 
     PIC, SUN, SNOWY, LOOK = "treedawn", DAWN, True, (1010, 700, 1.6)
-    WHO = (kid, lamb)
-    ROWS = (("lamb", ("lamb",), 1.05), ("kid", ("kid",), -0.07))
+    WHO = (kid, lamb, big, low)
+    ROWS = (("far", ("big", "low"), 2.2, 60), ("lamb", ("lamb",), 1.05), ("kid", ("kid",), -0.07))
 
     def play(s, f):
         up = ease((f - 8) / 9)
@@ -82,7 +82,7 @@ class C403(Tail):
         p = add(p, neck=(-4 * back, 0, -46 * back), head=(4 * back, 0, -74 * back))
         q = worn(p, eyes=float(path([(0, [0]), (8, [0]), (14, [0.7]), (42, [0.7]), (48, [0]), (72, [0])], f)[0]), jaw=float(path([(0, [0]), (46, [0]), (54, [0.7]), (62, [0.6]), (70, [0]), (72, [0])], f)[0]), look=(-0.4, 0))
         l = gait(f / 24, "walk", 0.31, speed=0.24, heading=-104, at=(-0.60, 1.05, 0), phase=0.2)
-        return dict(kid=q, lamb=add(l, neck=(-6, 0, 0)))
+        return dict(kid=q, lamb=add(l, neck=(-6, 0, 0)), **s.far())
 
 
 @cut("c404", 156)
@@ -196,7 +196,7 @@ class C405(Snowed):
 class C406(Snowed):
     """one morning there are other prints about the camp. Large ones. The others know nothing about it"""
 
-    AT, M, DOWN = (980, 850), 430, 9
+    AT, M, DOWN = (880, 860), 400, 9
     WHO = (kid, big, lank, trim, low)
     ROWS = (("lank", ("lank",), 1.9, 2), ("big", ("big",), 1.7, 2), ("trim", ("trim",), 1.5, 2), ("low", ("low",), 1.25, 2), ("kid", ("kid",), 0.0))
     SEES = 40
@@ -211,16 +211,16 @@ class C406(Snowed):
         p = add(p, neck=(-8 * up, 0, look * 0.45), head=(0, 0, look))
         q = dict(kid=worn(p, wide=float(up), brow=-float(up), flop=0.7 * float(up)))
         # four sheep look at the sky, at their feet, anywhere
-        for i, (n, x, y, a) in enumerate((("lank", 0.15, 1.9, 58), ("big", 1.25, 1.7, -28), ("trim", 2.05, 1.5, -62), ("low", 0.62, 1.25, 40))):
+        for i, (n, x, y, a) in enumerate((("lank", 0.62, 1.9, 58), ("big", 2.02, 1.7, -28), ("trim", 2.92, 1.5, -62), ("low", 1.12, 1.25, 40))):
             glance = path([(0, [0]), (s.SEES + 30 + 3 * i, [0]), (s.SEES + 37 + 3 * i, [1]), (132, [1])], f)[0]
             way = (34, -46, -30, 44)[i]
             q[n] = alive(stay("stand", x, y, a, head=(-12 * glance, 0, way * glance), neck=(-6 * glance, 0, way * 0.4 * glance)), f, i, 0.6)
         return q
 
-    PRINTS = [(-0.10, -0.16), (0.14, 0.02), (0.36, -0.20), (0.62, -0.02), (0.86, -0.24), (1.12, -0.06), (1.40, -0.30), (1.66, -0.10), (1.92, -0.34)]
+    PRINTS = [(-0.10, -0.16), (0.16, 0.04), (0.42, -0.14), (0.70, 0.08), (0.96, -0.06), (1.22, 0.20), (1.44, 0.14), (1.62, 0.46), (1.80, 0.50), (1.86, 0.86), (2.02, 0.98), (1.98, 1.32)]  # and where do they lead?
 
     def under(s, a, f):
-        P = [(*s.xy(x, y), 1.0, -1) for x, y in s.PRINTS]
+        P = [(*s.xy(x, y), s.big(y) / s.M, -1) for x, y in s.PRINTS]
         a = tracks(a, P, 40, dark=0.72, toes=True)
         k = s.SEES - 8
         P = [(*s.xy(x, y - 0.02), 1.0, (x + 2.75) / (2.1 / k) ) for x, y in row(16, -2.6, -0.72)]

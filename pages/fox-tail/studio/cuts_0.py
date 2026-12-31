@@ -87,6 +87,7 @@ class Scene:
     LENSMOVE = None  # [(frame, (cx, cy, z)), ..]
     AIR = (-0.9, 0.3, 0.0)
     BLADE, SINK, DARK, PRE = 26, 7, 0.42, 24
+    SOFT = {}  # {layer: how many pixels out of focus}
     STILL = 1.5  # pixels: what has moved less than this since its last drawing is held, not drawn again
 
     def wind(s, t):
@@ -136,6 +137,10 @@ class Scene:
     def ink(s, h, st, last, name, who, i):
         """drawing i of a layer: made anew if something in it has moved, else the last one once more"""
         if "mine" in vars(h) or os.environ.get("ONLY"):  # a still wants this very one
+            if h.mine(name, i):  # it may be a second name of another drawing, whose place in the picture must not change with it
+                for e in ("_g.png", ".crop", ".png"):
+                    q = cpath(s.name, name, i) + e
+                    os.path.exists(q) and os.remove(q)
             st.show(*[w + "." for w in who])
             h.draw(st, name, i, s.SUN)
             return st.show()
@@ -179,6 +184,9 @@ class Scene:
 
     def layer(s, name, f, k=1):
         C, A = cel(s.name, name, f // 2 // k * k)
+        if name in s.SOFT:
+            B = cv2.GaussianBlur(np.dstack([C * A[..., None], A]), (0, 0), s.SOFT[name])
+            C, A = B[..., :3] / np.maximum(B[..., 3:], 1e-3), B[..., 3]
         return (C * MOON if s.SUN["amb"] == NIGHT["amb"] else C), A
 
     # shooting ------------------------------------------------------------------------------------------
@@ -229,6 +237,11 @@ def stay(base, x=0.0, y=0.0, heading=90, **more):
 def worn(p, **more):
     """the same in the fleece, its tail hidden"""
     return dict(p, **{**dict(coat=1.0, hood=1.0, out=0.0), **more})
+
+
+def mix(a, b, u):
+    """from pose a to pose b with everything it has, the paws too, wherever they are"""
+    return dict(a, **{n: lerp(a[n], b[n], float(u)) for n in STAND if n != "legs"})
 
 
 def alive(p, f, seed=0, k=1.0):

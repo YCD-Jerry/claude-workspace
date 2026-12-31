@@ -174,7 +174,7 @@ class C207(Scene):
     PIC, LOOK, BLUR = "plain", (856, 690, 1.6), 2.6
     AT, M, DOWN = (900, 1000), 900, 5
     WHO = (kid, lamb, straw)
-    ROWS = (("lamb", ("lamb",), 0.42), ("kid", ("kid",), 0.0), ("straw", ("straw",), 0.0))
+    ROWS = (("lamb", ("lamb",), 0.30), ("kid", ("kid",), 0.0), ("straw", ("straw",), 0.0))
     SKYLINE, BLADE = 600, 44
     SPIT, SEES = 22, 66
 
@@ -195,10 +195,10 @@ class C207(Scene):
         def grass(st):
             if fly < 0:
                 return dict(W=in_mouth(st))
-            return dict(at=(-0.36 - 1.5 * fly, -0.15, 0.36 + 0.9 * fly - 4.0 * fly * fly), turn=(500 * fly, 300 * fly, 40), s=1.0)
+            return dict(at=(-0.40 - 2.3 * fly, -0.15, 0.27 + 0.9 * fly - 4.0 * fly * fly), turn=(500 * fly, 300 * fly, 40), s=1.0)
 
         tilt = ease((f - s.SEES - 14) / 8)
-        l = stay("stand", 0.40, 0.42, -66, head=(2, 20 * tilt, 0))
+        l = stay("stand", 0.68, 0.30, -58, head=(0, 20 * tilt, 0))
         return dict(kid=q, lamb=dict(alive(l, f, 2), eyes=blink(f, 38, 92)), straw=grass)
 
 
@@ -268,8 +268,8 @@ class C302(Dark):
 
     LOOK, BLUR = (980, 640, 1.35), 1.0
     AT, M, DOWN = (1010, 925), 600, 6
-    WHO = (kid, lamb)
-    ROWS = (("lamb", ("lamb",), 0.0), ("kid", ("kid",), 0.05))
+    WHO = (kid, lamb, big, trim)
+    ROWS = (("far", ("big", "trim"), 1.6, 60), ("lamb", ("lamb",), 0.0), ("kid", ("kid",), 0.05))
     BLADE = 26
     STIR = (44, 66)  # the lamb moves an ear, and the fox is a stone
 
@@ -281,7 +281,7 @@ class C302(Dark):
         hush = path([(0, [0]), (a, [0]), (a + 3, [1]), (b, [1]), (b + 8, [0]), (96, [0])], f)[0]
         ear = max(path([(0, [0]), (a - 5, [0]), (a - 2, [1]), (a + 1, [0]), (a + 4, [1]), (a + 8, [0]), (96, [0])], f)[0], 0)
         l = asleep(stay("sleep", 0.52, 0.0, -84), f, 1)
-        return dict(kid=worn(p, wide=0.5 * float(hush), brow=0.7 - 1.4 * float(hush), flop=0.4 * float(hush)), lamb=add(l, ears=-0.6 * float(ear)))
+        return dict(kid=worn(p, wide=0.5 * float(hush), brow=0.7 - 1.4 * float(hush), flop=0.4 * float(hush)), lamb=add(l, ears=-0.6 * float(ear)), big=stay("sleep", 1.66, 1.75, -100), trim=stay("tuck", 0.30, 3.2, 84))
 
 
 class Two(Dark):
@@ -289,10 +289,16 @@ class Two(Dark):
 
     LOOK, BLUR = (900, 760, 2.0), 5.0
     AT, M, DOWN = (1000, 1010), 1180, 4
-    WHO = (kid, lamb)
-    ROWS = (("both", ("lamb", "kid"), -0.06),)
+    WHO = (kid, lamb, big, low)
+    ROWS = (("far", ("big", "low"), 2.3, 60), ("both", ("lamb", "kid"), -0.06))
+    SOFT = dict(far=3.0)
     BLADE = 50
     X = -0.46
+
+    @staticmethod
+    def far():
+        """the others sleep not far off"""
+        return dict(big=stay("sleep", 1.42, 2.35, -100), low=stay("sleep", -1.62, 2.6, 80))
 
     def fox(s, bend=0.0, **k):
         return stay("stand", s.X, -0.05, 84, z=-0.12 - 0.06 * bend, neck=(6 + 20 * bend, 0, 0), head=(16 + 8 * bend, 0, -6), paws=((0, -0.05, 0, 0), (0, 0.05, 0, 0), (0.02, -0.10, 0, 0), (-0.02, 0.0, 0, 0)), **k)
@@ -322,15 +328,15 @@ class C303(Two):
         k = s.fox(float(bend), jaw=float(jaw))
         k = add(k, neck=(6 * gulp, 0, 0), z=0.006 * math.sin(f * 2.2) * (L + 8 < f < S_))
         lick = 0
-        return dict(kid=worn(k, wide=float(shock), look=(0.15 * eye, -0.7 * eye), brow=0.9 - 1.9 * float(shock) - 0.9 * ease((f - S_) / 16), flop=0.9 * float(shock) + lick), lamb=add(s.lean(u, f), head=(0, 0, 5 * math.sin((f - L) * 0.5) * (0 < f - L < 30))))
+        return dict(kid=worn(k, wide=float(shock), look=(0.15 * eye, -0.7 * eye), brow=0.9 - 1.9 * float(shock) - 0.9 * ease((f - S_) / 16), flop=0.9 * float(shock) + lick), lamb=add(s.lean(u, f), head=(0, 0, 5 * math.sin((f - L) * 0.5) * (0 < f - L < 30))), **s.far())
 
 
 @cut("c304", 108)
 class C304(Two):
     """tomorrow, then"""
 
-    LOOK, BLUR = (820, 720, 2.2), 6.0
-    AT, M = (1130, 1330), 1750
+    LOOK, BLUR = (860, 740, 2.1), 5.5
+    AT, M = (1050, 1030), 1360
 
     def play(s, f):
         up = path([(-24, [0]), (12, [0]), (26, [1]), (44, [1]), (64, [0]), (108, [0])], f)[0]
@@ -339,7 +345,7 @@ class C304(Two):
         k = add(k, neck=(-14 * up + 26 * rest, 0, 0), head=(-20 * up - 6 * rest, 0, 16 * up), z=-0.10 * rest)
         eyes = path([(0, [1]), (64, [1]), (74, [0]), (84, [0]), (88, [0.55]), (96, [0.55]), (100, [0]), (108, [0])], f)[0]
         sigh = path([(0, [0]), (40, [0]), (46, [0.16]), (54, [0]), (108, [0])], f)[0]
-        return dict(kid=worn(k, brow=-0.7 * (1 - float(rest)), eyes=float(eyes), jaw=float(sigh)), lamb=s.lean(1.0, f))
+        return dict(kid=worn(k, brow=-0.7 * (1 - float(rest)), eyes=float(eyes), jaw=float(sigh)), lamb=s.lean(1.0, f), **s.far())
 
 
 class Tail(Scene):
@@ -348,8 +354,14 @@ class Tail(Scene):
     LOOK, BLUR = (1010, 700, 1.6), 2.6
     AT, M, DOWN, SKYLINE = (1165, 905), 1010, 7, 600  # room on the left: something comes out there, somebody leaves there, somebody comes from there
     WHO, ROWS = (kid,), (("kid", ("kid",), -0.07),)
+    SOFT = dict(far=2.0)
     BLADE = 46
     LYING = dict(tail=(-4, 0, -30), wrap=0.0, up=-24, flat=0.35)
+
+    @staticmethod
+    def far():
+        """the others sleep not far off"""
+        return dict(big=stay("sleep", 1.34, 2.2, -96), low=stay("sleep", -1.78, 2.7, 80))
 
     def sleeper(s, **k):
         return dict(stay("sleep", 0, 0, 82), neck=(0, 0, -16), head=(0, 0, -30), **{**s.LYING, **k})
@@ -361,14 +373,14 @@ class C305(Tail):
 
     PIC, SUN, SHADE = "tree", NIGHT, DUSK
     AIR = (-0.2, 0.1, 0)
-    WHO = (kid, lamb)
-    ROWS = (("lamb", ("lamb",), 0.30, 4), ("kid", ("kid",), -0.07))
+    WHO = (kid, lamb, big, low)
+    ROWS = (("far", ("big", "low"), 2.2, 60), ("kid", ("kid",), -0.07), ("lamb", ("lamb",), -0.42, 4))
     LENSMOVE = [(0, (960, 540, 1.0)), (30, (960, 540, 1.0)), (107, (900, 575, 1.12))]
 
     def play(s, f):
         out = path([(-24, [0]), (22, [0]), (38, [0.5]), (50, [0.55]), (72, [1.35]), (108, [1.35])], f)[0]
         wag = 10 * math.sin(max(0, f - 76) * 0.24) * (f > 76) * math.exp(-max(0, f - 76) / 22)
-        return dict(kid=worn(asleep(s.sleeper(), f), out=float(out), wag=float(wag)), lamb=asleep(stay("sleep", 0.10, 0.30, 100), f, 2))
+        return dict(kid=worn(asleep(s.sleeper(), f), out=float(out), wag=float(wag)), lamb=asleep(stay("sleep", 0.02, -0.40, 78), f, 2), **s.far())
 
 
 @cut("c306", 132)
@@ -376,8 +388,8 @@ class C306(Tail):
     """morning. The tail! .. It has not slipped out at all. What luck"""
 
     PIC = "tree"
-    WHO = (kid, lamb)
-    ROWS = (("lamb", ("lamb",), 1.15), ("kid", ("kid",), -0.07))
+    WHO = (kid, lamb, big, low)
+    ROWS = (("far", ("big", "low"), 2.2, 60), ("lamb", ("lamb",), 1.15), ("kid", ("kid",), -0.07))
     START, BACK, CALM = 30, 48, 84
 
     def play(s, f):
@@ -393,4 +405,4 @@ class C306(Tail):
         q = worn(p, eyes=0.0 if f < s.START or glad else 1.0, wide=float(shock), brow=-float(shock), flop=0.8 * float(shock), jaw=float(sigh), look=(-0.4, -0.2), glad=1 if glad else 0)
         # and the lamb is just going somewhere else
         l = gait(f / 24, "walk", 0.31, speed=0.20, heading=-104, at=(-0.34, 1.15, 0), phase=0.2)
-        return dict(kid=q, lamb=add(l, neck=(-6, 0, 0)))
+        return dict(kid=q, lamb=add(l, neck=(-6, 0, 0)), **s.far())

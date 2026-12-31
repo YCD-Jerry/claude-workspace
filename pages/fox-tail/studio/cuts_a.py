@@ -115,7 +115,7 @@ class C103(Wall):
         # it looks at its belly, which speaks; then the ears are up before the head is
         down = path([(-24, [0]), (6, [0]), (20, [1]), (46, [1]), (56, [0]), (84, [0])], f)[0]
         out = ease((f - 50) / 9)
-        p = stay("stand", 0.0, 0.0, 62, neck=(8 + 20 * down - 14 * out, 0, -26 * down), head=(6 + 14 * down - 10 * out, 6 * down, -44 * down + 34 * out))
+        p = stay("stand", 0.0, 0.0, 62, neck=(8 + 20 * down - 14 * out, 0, -26 * down), head=(6 + 14 * down - 10 * out, 6 * down, -44 * down + 8 * out))
         p = add(p, z=0.005 * math.sin(f * 1.9) * (24 < f < 40))
         return dict(kid=dict(p, ribs=1.0, up=-30, ears=float(path([(0, [0.75]), (42, [0.75]), (47, [-0.05]), (84, [0])], f)[0]), eyes=blink(f, 12, 66), brow=-0.8 * (1 - out)))
 
@@ -153,7 +153,7 @@ class C104(Scene):
         X, Y = X_ + 2.0 * np.sin(Y_ / 61) + 1.2 * np.sin(Y_ / 17), Y_ + 1.5 * np.sin(X_ / 71)
         m = np.maximum(sm(238, 234, X), sm(1718, 1722, X + 0.02 * Y_))
         m = np.maximum(m, sm(74, 70, Y))
-        wood = picture("wall", (1310, 420, 1.0)) * np.float32([0.30, 0.24, 0.25])
+        wood = picture("wall", (1310, 540, 1.0)) * np.float32([0.30, 0.24, 0.25])
         lit = np.maximum(sm(26, 0, 236 - X) * (X < 240), sm(26, 0, X + 0.02 * Y_ - 1720) * (X > 1600))
         lit = np.maximum(lit, sm(18, 0, 72 - Y) * (Y < 76))[..., None]
         a = over(a, wood * (1 + 1.6 * lit) + np.float32([0.10, 0.06, 0.02]) * lit, m)
@@ -173,7 +173,7 @@ class C105(Wall):
         lick = path([(0, [0]), (14, [0]), (19, [0.42]), (26, [0.30]), (32, [0]), (96, [0])], f)[0]
         gulp = path([(0, [0]), (30, [0]), (35, [1]), (41, [0]), (96, [0])], f)[0]
         idea = path([(0, [0]), (58, [0]), (63, [1]), (96, [0.8])], f)[0]
-        p = stay("stand", 0.0, 0.0, 40, neck=(2 + 6 * gulp - 4 * idea, 0, -40 * turn), head=(-2 + 5 * gulp - 7 * turn, -4 * turn, 14 - 54 * turn), jaw=lick)
+        p = stay("stand", 0.0, 0.0, 40, neck=(2 + 6 * gulp - 4 * idea, 0, -40 * turn), head=(-2 + 5 * gulp - 5 * turn, -4 * turn, 14 - 50 * turn), jaw=lick)
         return dict(kid=dict(p, ears=0.15 - 0.2 * idea, eyes=blink(f, 46) * (1 + 0.12 * idea), brow=-0.5 * idea, wide=0.30 * idea, look=(0, 0.3)))
 
 
@@ -183,7 +183,7 @@ class C106(Wall):
 
     PIC = "wall"
     LOOK = (1632 * 1.0, 540, 1.0)
-    AT, WHO = (780, 968), (kid, hide)
+    AT, WHO = (1098, 968), (kid, hide)  # the last peg, as in the wide picture
     ROWS = (("hide", ("hide",), 0.42), ("kid", ("kid",), 0.0), ("over", ("hide",), -0.1))
     HOLD, DOWN_, OVER = 36, 44, 58  # its teeth are in it; its feet are on the ground; it is under it
 
@@ -192,7 +192,7 @@ class C106(Wall):
         return view(a, 1632, 540, 1.0)
 
     def seen(s, name, f):
-        return dict(hide=f < s.HOLD, over=f >= s.HOLD, kid=True)[name]
+        return dict(hide=f < s.HOLD + 4, over=f >= s.HOLD + 4, kid=True)[name]
 
     def play(s, f):
         t, x = f / 24, 0.5
@@ -219,7 +219,7 @@ class C106(Wall):
             k = float(ease((f - s.DOWN_ + 2) / (s.OVER - s.DOWN_ + 2)))
             wob = 0.05 * math.sin((f - s.OVER) * 0.62) * (f > s.OVER)
             at = np.add(lerp(np.array(m), np.array([x + 0.17 + 0.3 * wob, -0.06, 0.02]), k), [0, 0, 0.16 * math.sin(math.pi * k)])
-            return dict(at=tuple(at), turn=(-24 * math.sin(math.pi * k) + 30 * wob, 14 * math.sin((f - s.HOLD) * 0.5) * (1 - k) + 40 * wob, 90 * k), hang=max(0.0, 1 - 2.6 * k), full=float(sm(0.35, 1.0, k)) * (1 + 0.9 * wob), size=lerp(0.52, 0.66, k))
+            return dict(at=tuple(at), turn=(-24 * math.sin(math.pi * k) + 30 * wob, 14 * math.sin((f - s.HOLD) * 0.5) * (1 - k) + 40 * wob, 90 * k), hang=max(0.0, min(1 - 2.6 * k, (at[2] - 0.08) / 0.60)), full=float(sm(0.35, 1.0, k)) * (1 + 0.9 * wob), size=lerp(0.52, 0.66, k))
 
         return dict(kid=p, hide=held)
 
@@ -282,4 +282,4 @@ class C107(Wall):
             under = dict(p, **low, turn=(0, 0, 90))
             under.update(neck=(62, 0, 0), head=(-8, 0, 0), ears=1.0)
             return dict(hide=heap, kid=dict(under, ribs=1.0, up=26.0, wag=24 * math.sin(f * 0.5)))
-        return dict(hide=heap, kid=worn(p, out=float(out), wag=26 * math.sin(f * 0.42) * (f < s.BACK + 6), up=20.0, flop=float(flop), wide=0.8 * float(shock), brow=-float(shock), look=(-0.2, 0), eyes=blink(f, s.POP + 12, s.IN + 34), jaw=float(path([(0, [0]), (s.IN + 28, [0]), (s.IN + 33, [0.22]), (s.IN + 42, [0]), (143, [0])], f)[0])))
+        return dict(hide=heap, kid=worn(p, thick=1.12, out=float(out), wag=26 * math.sin(f * 0.42) * (f < s.BACK + 6), up=20.0, flop=float(flop), wide=0.8 * float(shock), brow=-float(shock), look=(-0.2, 0), eyes=blink(f, s.POP + 12, s.IN + 34), jaw=float(path([(0, [0]), (s.IN + 28, [0]), (s.IN + 33, [0.22]), (s.IN + 42, [0]), (143, [0])], f)[0])))

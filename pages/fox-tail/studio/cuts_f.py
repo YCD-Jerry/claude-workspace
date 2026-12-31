@@ -47,7 +47,7 @@ class C901(Morning):
         l = {k: (lerp(a[k], b[k], up) if k != "legs" else 4) for k in b if k in a}
         look = turns([(0, 0.0), (92, 40.0), (108, -12.0)], f, 6)
         l = add(l, neck=(0, 0, 0.4 * look), head=(0, 0, 0.6 * look))
-        return dict(bear=askew(0.35, 0.85, 82, f, 1, 0.16), elder=askew(-1.02, 0.42, 96, f, 2, -0.14), lynx=askew(1.62, 0.30, -96, f, 3, 0.12), badger=askew(0.92, -0.05, -78, f, 4, 0.10),
+        return dict(bear=askew(0.52, 0.85, -72, f, 1, 0.10), elder=askew(-1.02, 0.42, -84, f, 2, 0.06), lynx=askew(1.62, 0.30, -96, f, 3, 0.12), badger=askew(0.92, -0.05, -78, f, 4, 0.10),
                     kid=dict(askew(-0.62, -0.18, 82, f, 5, 0.0, hood=1.0), **Tail.LYING), lamb=dict(l, eyes=float(up > 0.5)))  # fmt: skip
 
 
@@ -80,13 +80,15 @@ class C903(Beside, Morning):
     def play(s, f):
         a, b = s.TUG
         on = path([(0, [0]), (a, [0]), (a + 10, [0.65]), (b, [0.65]), (b + 10, [1]), (132, [1])], f)[0]
-        q = askew(0.70, 0.40, -70, f, 1, 0.05, hood=float(on))
+        q = askew(0.64, 0.40, -70, f, 1, 0.05, hood=float(on))
         q = add(q, head=(3 * path([(0, [0]), (b + 6, [0]), (b + 12, [1]), (b + 20, [0]), (132, [0])], f)[0], 0, 0))
-        go = gait(f / 24, "walk", 0.31, heading=82, stop=(a - 14) / 24, to=(-0.52, 0.02, 0))
-        # it reaches up, takes hold, leans back
-        up = path([(0, [0]), (a - 14, [0]), (a - 4, [1]), (b + 12, [1]), (b + 22, [0]), (132, [0])], f)[0]
+        go = gait(f / 24, "walk", 0.31, heading=82, stop=(a - 18) / 24, to=(-0.21, -0.06, 0))
+        # it gets up on its hind legs, its forefeet on that large nose, takes hold, and leans back
         pull = max(path([(0, [0]), (k - 1, [0]), (k + 9, [1]), (k + 16, [0]), (132, [0])], f)[0] for k in s.TUG)
-        l = add(go, neck=(-20 * up + 12 * pull, 0, 0), head=(-16 * up + 16 * pull, 0, 0), at=(0.05 * up - 0.09 * pull, 0, 0), jaw=0.25 * float(up) * (1 - float(pull)))
+        up = float(ease((f - a + 16) / 12)) if f < b + 12 else 1 - float(ease((f - b - 12) / 12))
+        tall = dict(REAR, neck=(36 + 10 * pull, 0, 0), head=(0 + 14 * pull, 0, 0), mid=(-60 + 7 * pull, 0, 0), jaw=0.25 * (1 - float(pull)), paws=((0.05, -0.34, 1.02, 20), (-0.05, -0.26, 0.96, 20), (0.05, -0.26, 0, 0), (-0.05, -0.18, 0, 0)))
+        l = dict(change(go, tall, up), turn=go["turn"])
+        l = add(l, at=(-0.03 * pull * up, 0, 0))
         nod = path([(0, [0]), (b + 28, [0]), (b + 33, [1]), (b + 40, [0]), (132, [0])], f)[0]
         l = add(l, head=(14 * nod, 0, -26 * ease((f - b - 26) / 8)))
         return dict(bear=q, lamb=dict(l, eyes=blink(f, 100)))
@@ -96,25 +98,25 @@ class C903(Beside, Morning):
 class C904(Beside, Morning):
     """the old wolf's tail. The lynx's ears. It knows them all"""
 
-    AT, M, DOWN = (960, 940), 820, 5
-    LOOK, BLUR = (1010, 694, 1.4), 2.6
+    AT, M, DOWN = (960, 930), 620, 5
+    LOOK, BLUR = (1010, 644, 1.25), 1.6
     WHO = (elder, lynx, lamb)
     ROWS = (("elder", ("elder",), 0.30, 2), ("lynx", ("lynx",), 0.28, 2), ("lamb", ("lamb",), 0.0))
     TAIL, EAR = 30, 100
-    LENSMOVE = [(0, (828, 575, 1.16)), (52, (828, 575, 1.16)), (84, (1092, 575, 1.16)), (155, (1092, 575, 1.16))]
+    LENSMOVE = [(0, (900, 566, 1.07)), (52, (900, 566, 1.07)), (92, (1016, 566, 1.07)), (155, (1016, 566, 1.07))]
 
     def play(s, f):
         t0, e0 = s.TAIL, s.EAR
         out = path([(0, [1]), (t0, [1]), (t0 + 10, [0.35]), (t0 + 16, [0.35]), (t0 + 24, [0.0]), (156, [0.0])], f)[0]
-        e = askew(-1.02, 0.34, -84, f, 1, 0.0, hood=0.0, out=float(out), wrap=0.0, up=-24, tail=(-4, 0, 0))
+        e = askew(-0.72, 0.34, -84, f, 1, 0.0, hood=0.0, out=float(out), wrap=0.0, up=-24, tail=(-4, 0, 0))
         hood = ease((f - e0) / 14)
-        x = askew(1.02, 0.30, -76, f, 2, 0.0, hood=float(hood))
+        x = askew(1.28, 0.30, -76, f, 2, 0.0, hood=float(hood))
         # from the tail to the ears
-        a = stay("stand", -0.05, 0.0, -80)
-        w = gait((f - t0 - 32) / 24, "walk", 0.31, speed=0.50, heading=84, stop=30 / 24, to=(0.20, 0.0, 0))
+        a = stay("stand", 0.25, 0.0, -80)
+        w = gait((f - t0 - 32) / 24, "walk", 0.31, speed=0.50, heading=84, stop=30 / 24, to=(0.46, 0.0, 0))
         turn = ease((f - t0 - 24) / 10, "io")
         l = change(a, w, turn)
-        l["turn"], l["at"] = (0, 0, lerp(-80, 84, turn)), (lerp(-0.05, w["at"][0], turn), 0, 0)
+        l["turn"], l["at"] = (0, 0, lerp(-80, 84, turn)), (lerp(0.25, w["at"][0], turn), 0, 0)
         low = path([(0, [0.8]), (t0, [1]), (t0 + 24, [1]), (t0 + 32, [0]), (e0 - 14, [0]), (e0 - 4, [0.75]), (e0 + 16, [0.75]), (e0 + 26, [0]), (156, [0])], f)[0]
         n = max(path([(0, [0]), (k - 5, [0]), (k + 6, [1]), (k + 12, [0]), (156, [0])], f)[0] for k in (t0, t0 + 14, e0 + 2))
         l = add(l, neck=(40 * low, 0, 0), head=(-34 * low + 14 * n, 0, 0), graze=0.55 * low, at=((-0.09 if f < t0 + 28 else 0.09) * n, 0, 0))
@@ -146,11 +148,16 @@ class C906(Beside, Tail):
 
     PIC, SUN, SNOWY = "treedawn", DAWN, True
     AIR, DARK = (-0.2, 0.1, 0), 0.36
-    WHO = (kid, lamb)
-    ROWS = (("kid", ("kid",), -0.07), ("lamb", ("lamb",), -0.10))
+    WHO = (kid, lamb, big, lank)
+    ROWS = (("far", ("big", "lank"), 2.2, 60), ("kid", ("kid",), -0.07), ("lamb", ("lamb",), -0.10))
     PUSH = (66, 86, 106)
     PAT = (134, 146)
     LENSMOVE = [(0, (960, 540, 1.0)), (215, (930, 560, 1.08))]
+
+    @staticmethod
+    def far():
+        """who has been seen to already"""
+        return dict(big=stay("sleep", 1.34, 2.2, -96), lank=stay("sleep", -1.95, 2.5, -84))
 
     def play(s, f):
         a, b, c = s.PUSH
@@ -174,7 +181,7 @@ class C906(Beside, Tail):
             l["paws"] = (tuple(l["paws"][0]), (0.0, -0.36 * p, 0.42 * p, 30 * p), *map(tuple, l["paws"][2:]))
         done = ease((f - 172) / 10)
         l = add(l, head=(-4 * done, 12 * done, -14 * done))
-        return dict(kid=q, lamb=dict(l, eyes=blink(f, 60, 122, 190)))
+        return dict(kid=q, lamb=dict(l, eyes=blink(f, 60, 122, 190)), **s.far())
 
     def over(s, a, f):
         return flakes(a, f, n=30, wind=-14, op=0.6, tone=(1.0, 0.97, 0.94))
@@ -186,20 +193,21 @@ class C907(Morning):
 
     AT, M, DOWN = (1010, 985), 1300, 5
     LOOK, BLUR = (1010, 700, 1.9), 4.4
-    WHO = (kid, lamb)
-    ROWS = (("both", ("kid", "lamb"), -0.16),)
+    WHO = (kid, lamb, big)
+    ROWS = (("far", ("big",), 2.4, 60), ("both", ("kid", "lamb"), -0.16))
+    SOFT = dict(far=3.5)
     LIE = 40
     LENSMOVE = [(0, (960, 540, 1.0)), (167, (985, 560, 1.08))]
 
     def play(s, f):
         k = dict(asleep(stay("sleep", -0.02, 0.04, 82), f), neck=(0, 0, -16), head=(0, 0, -30))
         smile = ease((f - 84) / 14)
-        a = gait(f / 24, "walk", 0.31, heading=74, stop=(s.LIE - 6) / 24, to=(-0.40, -0.24, 0))
+        a = gait(f / 24, "walk", 0.31, heading=74, speed=0.20, stop=(s.LIE - 6) / 24, to=(-0.40, -0.24, 0))  # it stands by its tail and has only a step or two to go
         b = stay("sleep", -0.36, -0.24, 74, neck=(-14, 10, 4), head=(6, 14, 4))
         u = ease((f - s.LIE) / 20)
         l = change(a, b, u)
         shut = ease((f - s.LIE - 24) / 10)
-        return dict(kid=worn(k, glad=1 if f > 84 else 0, eyes=0.0, brow=-0.5 * float(1 - smile), tear=float(sm(96, 150, f))), lamb=dict(add(l, z=0.010 * breath(f / 24) * u), eyes=float(1 - shut)))
+        return dict(kid=worn(k, glad=1 if f > 84 else 0, eyes=0.0, brow=-0.5 * float(1 - smile), tear=float(sm(96, 150, f))), lamb=dict(add(l, z=0.010 * breath(f / 24) * u), eyes=float(1 - shut)), big=stay("sleep", 1.25, 2.4, -96))
 
 
 # 10 -----------------------------------------------------------------------------------------------------
@@ -208,12 +216,12 @@ class C1001(Scene):
     """from here, a flock of sheep"""
 
     PIC, SUN, SNOWY, SKYLINE = "sunrise", dict(DAWN, amb=(0.52, 0.48, 0.68), key=(1.06, 0.86, 0.74)), True, 660
-    AT, M, DOWN, LENS = (960, 868), 150, 6, 60
+    AT, M, DOWN, LENS = (960, 900), 232, 6, 60
     WHO = (big, lank, trim, low, kid, lamb)
     ROWS = (("lank", ("lank",), 0.55, 1), ("big", ("big",), 0.20, 1), ("trim", ("trim",), 0.10, 1), ("low", ("low",), 0.0, 1), ("kid", ("kid",), 0.0), ("lamb", ("lamb",), 0.0))
     SINK, DARK, AIR = 4, 0.30, (-0.4, 0.1, 0)
     SLIP, TUCK = 214, 268
-    LENSMOVE = [(0, (960, 560, 1.10)), (335, (960, 540, 1.0))]
+    LENSMOVE = [(0, (960, 540, 1.0)), (150, (960, 540, 1.0)), (252, (752, 640, 1.26)), (335, (752, 640, 1.26))]  # nearer to the two who walk last
 
     def play(s, f):
         t = f / 24
@@ -240,11 +248,9 @@ class C1001(Scene):
                 P.append((*s.xy(x, y + 0.03 * (i % 2)), k * 0.9, -1))
         return tracks(a, P, 4.0, dark=0.42, tint=np.float32([0.62, 0.62, 0.86]))
 
-    def over(s, a, f):
-        k = sm(84, 116, f) * (1 - sm(300, 330, f))
-        if k > 0:
-            a = over(a, np.float32([1.0, 0.985, 0.95]), title("狐狸尾巴", 118, "LXGW WenKai", 0.5, 0.27) * k)
-        return a
-
     def shoot(s, f):
-        return super().shoot(f) * (1 - float(sm(312, 335, f)))
+        a = super().shoot(f)
+        k = sm(84, 116, f) * (1 - sm(300, 330, f))
+        if k > 0:  # it stays where it is while the picture moves
+            a = over(a, np.float32([1.0, 0.985, 0.95]), title("狐狸尾巴", 118, "LXGW WenKai", 0.605, 0.235) * k)
+        return a * (1 - float(sm(312, 335, f)))

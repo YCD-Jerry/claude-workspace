@@ -31,6 +31,7 @@ WOOD = mat("peg", (138, 104, 78), ink=(66, 46, 40))
 STRAW = mat("straw", (214, 184, 96), ink=(110, 86, 44), smooth=True)
 STRIPE = mat("badger stripe", (50, 44, 52), ink=(30, 26, 34), smooth=True)
 BLAZE = mat("badger white", (246, 242, 236), ink=(70, 62, 70), smooth=True)
+CLAW = mat("claw", (222, 212, 196), ink=(60, 48, 46), smooth=True)
 TUFT = mat("lynx tuft", (52, 40, 44), ink=(30, 24, 28), smooth=True)
 
 NONE = M().add(np.zeros((3, 3)), np.array([[0, 1, 2]]), DARK)
@@ -86,7 +87,8 @@ def fleece(K, puff=0.128, over=1.0, n=64, reach=(1.0, 1.0), low=-0.80, fat=None)
                 p = (1 - w) * nape(0.85 * x, 0.30 + 0.5 * u) + w * at("head", x * r, y * r, u * r)
                 S.append(ball(p + [0, 0, 0.30 * r * z * math.sin(math.pi * w)], q * r * z, FLEECE, k=0.022 * z))
         elif h > 0.5:
-            S += [limb(at("chest", 0, -0.04, 0.03), at("head", 0, 0.62 * r, -0.10 * r), K["chest"] * 0.92 * z, r * 0.92 * z, FLEECE, k=0.08 * z)]
+            t = pose.get("thick", 1.0)
+            S += [limb(at("chest", 0, -0.04, 0.03), at("head", 0, 0.62 * r, -0.10 * r), K["chest"] * 0.92 * z * t, r * 0.92 * z * t, FLEECE, k=0.08 * z)]
             S += [ball(at("head", x * r, y * r, u * r), q * r * z, FLEECE, k=0.022 * z) for x, y, u, q in top]
         else:  # thrown back: a roll of wool behind the neck
             S += [ball(at("neck", x * r, 0.10 + 0.4 * r, u * r), 0.50 * r * z, FLEECE, k=0.03 * z) for x, u in ((0, 0.75), (0.6, 0.45), (-0.6, 0.45), (0.8, -0.1), (-0.8, -0.1))]
@@ -236,6 +238,38 @@ def act(p, brow=None, ribs=None, skin=None):
     return p
 
 
+def claws(p, big=1.0, long=1.0, fur="legs", tone=CLAW):
+    """real paws, over the plain ones that every animal of the kit has: a pad, four toes, a claw on each. big: against the size of the animal, long: the claws,
+    fur: whose colour they have. The paw itself is part of the skin; this finds its place in the same way as animals.beast() does"""
+    K = p.K
+    z, L, chest, rump = K["size"], K["long"], K["chest"], K["rump"]
+    FUR = NAMES[f"{p.name} {fur}"]
+
+    def live(W, pose):
+        m, R, g = M(), W["root"][:3, :3] / z, big * z
+        at = lambda j, *q: (W[j] @ np.append(q, 1))[:3]
+        for i, (x, dy, dz, lean) in enumerate((pose.get("paws") or ((0, 0, 0, 0),) * 4)[: int(pose.get("legs", 4) + 0.5)]):
+            s, fore = 1 - 2 * (i % 2), i < 2
+            w = chest * 0.58 if fore else rump * 0.60
+            o = at("chest" if fore else "hips", s * w, -0.02 + 0.22 * dy if fore else 0.01, -0.07)
+            q = at("root", s * w * (0.92 if fore else 1) + x, (-L / 2 + 0.01 if fore else L / 2 + 0.09) + dy, dz)
+            up = rot(lean)[:3, :3] @ unit(unit(R.T @ (o - q)) * 0.55 + [0, 0.0 if fore else 0.26, 0.45])
+            toe = R @ rot(np.clip(-lean * 0.6 - (up[1] - (0 if fore else 0.4)) * 30 * (dz > 0.02), -80, 80))[:3, :3]
+            c = q + R @ [0, 0, 0.044 * g]
+            here = lambda *v: c + toe @ (np.array(v) * g)
+            S = [ball(here(0, -0.022, -0.002), np.array([0.066, 0.072, 0.044]) * g, FUR, toe, k=0.03 * g)]
+            for j in (-1.5, -0.5, 0.5, 1.5):
+                y = -0.088 - 0.012 * (abs(j) < 1)
+                S.append(ball(here(j * 0.033, y, -0.010), np.array([0.0205, 0.038, 0.031]) * g, FUR, toe, k=0.010 * g))
+                P = [here(j * 0.034, y - 0.024, 0.004), here(j * 0.035, y - 0.030 - 0.026 * long, 0.004), here(j * 0.036, y - 0.030 - 0.050 * long, -0.024 * long)]
+                m.join(tube(np.array(P), np.array([0.0125, 0.0100, 0.001]) * g, tone, 50 + 8 * i + int(j + 1.5), 8))
+            m.join(soft(S, k=0.03 * g, h=0.0125 * g, lean=0.1))
+        return m
+
+    p.live["claws"] = live
+    return p
+
+
 # the little fox -------------------------------------------------------------------------------
 THIN = dict(FOX, size=0.42, long=0.90, chest=0.195, belly=0.135, rump=0.165, skull=0.25, snout=(0.150, 0.066), neck=(0.27, 48), eye=(0.046, 0.062), slim=0.86,
             ears=("point", 0.120, 0.30, 24), tail=("bush", 0.92, 0.135))  # fmt: skip
@@ -296,13 +330,13 @@ def low():
 
 # what they are -------------------------------------------------------------------------------------
 def bear():
-    p = act(dress(beast("bear", **dict(BEAR, size=1.0, ears=("round", 0.090, 0.130, 38), eye=(0.026, 0.030), skull=0.255)), puff=0.10, low=-0.1), brow=(66, 42, 36))
+    p = act(dress(claws(beast("bear", **dict(BEAR, size=1.0, ears=("round", 0.090, 0.130, 38), eye=(0.026, 0.030), skull=0.255)), 1.55, 1.5), puff=0.10, low=-0.1, n=112), brow=(66, 42, 36))
     p.poses = [dict(REAR), dict(POSES["sleep"]), dict(POSES["sleep"], coat=1, hood=0, slip=(0.2, 0.0)), dict(POSES["snarl"]), dict(REAR, jaw=0.7, brow=1), dict(POSES["sit"]), dict(POSES["curl"]), dict(wide=1, brow=-1)]
     return p
 
 
 def elder():
-    p = act(dress(beast("elder", **dict(WOLF, size=0.80, coat=(172, 170, 172), under=(240, 236, 226), tip=(136, 134, 142), white=0.75, belly=0.165, ink=(70, 66, 76), tail=("bush", 0.78, 0.11))), low=-0.1), brow=(94, 90, 100))
+    p = act(dress(claws(beast("elder", **dict(WOLF, size=0.80, coat=(172, 170, 172), under=(240, 236, 226), tip=(136, 134, 142), white=0.75, belly=0.165, ink=(70, 66, 76), tail=("bush", 0.78, 0.11))), 1.15, 1.0), low=-0.1, n=112), brow=(94, 90, 100))
     p.poses = [dict(POSES["sleep"]), dict(POSES["sleep"], coat=1, hood=0, slip=(0.2, 0.0)), dict(POSES["snarl"], brow=1), dict(POSES["sit"]), dict(POSES["lie"]), dict(wide=1, brow=-1), dict(POSES["curl"]), dict(POSES["howl"])]
     return p
 
@@ -313,7 +347,7 @@ LYNX = dict(CAT, size=0.60, long=0.80, chest=0.205, belly=0.170, rump=0.205, nec
 
 
 def lynx():
-    p = dress(beast("lynx", **LYNX), low=-0.1)
+    p = dress(claws(beast("lynx", **LYNX), 1.35, 1.2), low=-0.1, n=112)
     for s in "LR":  # black brushes on the tips of its ears
         a = np.array([(0, 0.10 * 0.21, 0.19), (0, 0.03, 0.26), (0, 0.045, 0.335)])
         p.parts.append(("brush" + s, "ear" + s, tube(a, (0.020, 0.013, 0.001), TUFT, 0, 8)))
@@ -339,7 +373,7 @@ def badger():
         cls[f] = np.where(band, STRIPE, BLAZE)
         return cls
 
-    p = act(dress(beast("badger", **BADGER), low=-0.1), brow=(20, 16, 22), skin=face)
+    p = act(dress(claws(beast("badger", **BADGER), 1.25, 2.0, "socks"), low=-0.1, n=112), brow=(20, 16, 22), skin=face)
     p.poses = [dict(POSES["sleep"]), dict(POSES["sleep"], coat=1, hood=0, slip=(0.2, 0.0)), dict(POSES["snarl"], brow=1), dict(POSES["sit"]), dict(POSES["lie"]), dict(wide=1, brow=-1), dict(gait(0.2, "walk", 0.36), at=(0, 0, 0)), dict(POSES["cower"])]
     return p
 

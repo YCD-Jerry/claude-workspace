@@ -45,12 +45,15 @@ class C501(Cold):
     def play(s, f):
         q = {}
         for n, (x, b) in s.COME.items():
-            p = gait(f / 24, "walk", 0.84, heading=-78, stop=b / 24, to=(x, dict(wolf1=0, wolf2=0.2, wolf3=0.4)[n], 0))
+            p = gait(f / 24, "walk", 0.84, heading=-62, stop=b / 24, to=(x, dict(wolf1=0, wolf2=0.2, wolf3=0.4)[n], 0))
             u = ease((f - b) / 12)
+            climb = min(max((b - 2 - f) / 50, 0.0), 1.0)  # how much of the way up is still before it
             # up from behind the hill
             top = (s.AT[1] - np.interp(s.AT[0] + s.M * p["at"][0], *s.CREST)) / s.M
-            p = dict(p, at=tuple(np.add(p["at"], [0, 0, top - 1.25 * (1 - ease((f - b + 34) / 32))])))
-            q[n] = add(p, neck=(20 - 6 * u, 0, 0), head=(-14 + 2 * u, 0, 34 * u))
+            bob = 0.035 * abs(math.sin(f * 0.42 + x)) * min(1.0, 4 * climb)
+            p = dict(p, at=tuple(np.add(p["at"], [0.42 * climb, 0, top - 1.30 * climb - 0.25 * climb * (1 - climb) - bob])))
+            p = dict(p, turn=(-13 * min(1.0, 3 * climb), 0, -62))
+            q[n] = add(p, neck=(20 - 6 * u, 0, 0), head=(-14 + 2 * u, 0, 22 * u))
         return q
 
     def cels(s, h):
@@ -115,7 +118,7 @@ class C503(Cold):
 
     def play(s, f):
         q = {}
-        for i, (n, x, y, v) in enumerate((("wolf1", 0.42, 0.0, 0.40), ("wolf2", 1.05, 0.7, 0.36), ("wolf3", -0.62, 1.1, 0.36))):
+        for i, (n, x, y, v) in enumerate((("wolf1", 0.72, 0.0, 0.40), ("wolf2", 1.95, 0.75, 0.36), ("wolf3", -0.62, 1.05, 0.36))):
             p = gait(f / 24 + i * 0.4, "walk", 0.84, speed=v, heading=-62 - 8 * i, phase=0.3 * i)
             p = dict(p, at=(x + 0.45 - v * f / 24 * 0.8, y - v * f / 24 * 0.25, 0))
             q[n] = add(p, neck=(36, 0, 0), head=(-26, 0, 16), z=-0.05)
@@ -139,7 +142,7 @@ class C504(Cold):
         shut = path([(0, [1]), (80, [1]), (85, [0]), (98, [0]), (103, [1]), (144, [1])], f)[0]
         fear = path([(0, [1]), (60, [0.8]), (84, [0.4]), (104, [0]), (144, [0])], f)[0]
         sigh = path([(0, [0]), (86, [0]), (92, [1]), (102, [0]), (144, [0])], f)[0]
-        p = stay("stand", 0.0, 0.0, 52, neck=(-4 + 0.5 * dn + 5 * sigh, 0, 0.4 * yaw), head=(4 + 0.5 * dn, 0, 0.6 * yaw + 8))
+        p = stay("stand", 0.0, 0.0, 52, neck=(-4 + 0.5 * dn + 5 * sigh, 0, 0.4 * yaw), head=(4 + 0.5 * dn, 0, 0.6 * yaw + 8), thick=1.16)
         p = add(p, z=0.004 * math.sin(f * 2.4) * float(fear))
         return dict(kid=worn(p, wide=float(0.85 * fear), brow=float(-1.0 * fear + 0.9 * (1 - fear) * (f > 100)), eyes=float(shut), flop=0.8 * float(fear), look=(0.3 if f < 26 else 0, 0)))
 
@@ -170,7 +173,7 @@ class C505(Cold):
         fall = u * u
         h = dict(at=(x0 - 0.14, 0.0, 0.34 * (1 - fall) + 0.01), turn=(-30 * (1 - u), 0, 100), flat=0.25 + 0.60 * float(ease((f - i - 5) / 9)), size=0.46)
         w = {}
-        for k, (n, wx, wy, a) in enumerate((("wolf1", 1.15, 0.35, -86), ("wolf2", 1.90, -0.25, -82), ("wolf3", 2.02, 0.95, -84))):
+        for k, (n, wx, wy, a) in enumerate((("wolf1", 1.06, 0.35, -86), ("wolf2", 2.18, -0.25, -82), ("wolf3", 2.62, 1.00, -84))):
             stopped = ease((f - 64 - 5 * k) / 14)
             z = gait(t, "walk", 0.84, speed=0.42, heading=a, stop=(70 + 6 * k) / 24, to=(wx, wy, 0), phase=0.3 * k)
             tilt = path([(0, [0]), (108 + 5 * k, [0]), (116 + 5 * k, [1]), (144, [1])], f)[0]
@@ -202,6 +205,29 @@ class C506(Cold):
         return dict(kid=dict(p, jaw=float(bark), ribs=1.0, brow=0.9 * float(go), up=30.0, ears=0.8 * float(go)))
 
 
+def hurl(base, x, z, turn, y=0.0, size=0.42, up=0.70, **more):
+    """an animal in the air or on its side: where the middle of its body is, and how it is turned round that. turn: (nose down, over on its side, heading)"""
+    c = rot(*turn)[:3, :3] @ [0, 0, up * size]
+    return dict(base, at=(x - c[0], y - c[1], z - c[2]), turn=turn, **more)
+
+
+def steps(f, x, at, size, *paws):
+    """four paws that stay where they are while the body goes from place to place, for an animal that looks left. x: where the body is now, at: where it was when
+    the paws were set down; for each paw [(from frame, to frame, where the body stands over it), ..]"""
+    P = []
+    for S in paws:
+        w, h = at, 0.0
+        for a, b, to in S:
+            u = min(max((f - a) / (b - a), 0.0), 1.0)
+            w, h = lerp(w, to, u * u * (3 - 2 * u)), max(h, 0.20 * math.sin(math.pi * u))
+        P.append((0.0, (w - x) / size, h, 60 * h))
+    return tuple(P)
+
+
+LIMP = dict(STAND, neck=(26, 0, 0), head=(20, 0, 0), ears=0.9, eyes=0.0, up=-40.0, flat=0.6, paws=((0, -0.16, 0.14, 26), (0, -0.30, 0.06, 26), (0, 0.10, 0.12, 30), (0, 0.24, 0.05, 30)))  # legs that nobody holds
+FAR = [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)]  # flying snow at night
+
+
 @cut("c507", 60)
 class C507(Cold):
     """one swing of a head is enough"""
@@ -209,34 +235,41 @@ class C507(Cold):
     AT, M, DOWN = (1090, 905), 520, 6
     LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, wolf1)
-    ROWS = (("wolf", ("wolf1",), 0.06), ("kid", ("kid",), 0.0))
+    ROWS = (("kid", ("kid",), 0.06), ("wolf", ("wolf1",), 0.0))
     HIT, LAND = 18, 32
 
     def play(s, f):
-        u = f - s.HIT
-        lunge = path([(0, [0]), (s.HIT - 9, [-0.25]), (s.HIT, [1]), (s.HIT + 10, [0.8]), (60, [0.25])], f)[0]
-        w = stay("stand", 0.66 - 0.36 * lunge, 0.06, -88, neck=(30 + 6 * lunge, 0, 26 * lunge), head=(-10 * lunge, 24 * lunge, 34 * lunge), jaw=0.45 * float(max(0, lunge)))
-        w = add(w, mid=(6 * lunge, 0, 0))
-        if u < 0:
-            k = dict(stay("snarl", -0.30, 0, 88), jaw=0.8)
+        h = s.HIT
+        x = path([(0, [1.14]), (4, [1.14]), (h - 6, [1.25]), (h - 2, [1.06]), (h, [0.82]), (h + 6, [0.62]), (60, [0.65])], f)[0]
+        nk = path([(0, [20]), (4, [20]), (h - 6, [58]), (h, [48]), (h + 2, [24]), (h + 4, [-6]), (h + 7, [-20]), (h + 13, [-12]), (h + 27, [26]), (60, [30])], f)[0]
+        hd = path([(0, [-10]), (h - 6, [-14]), (h, [-30]), (h + 5, [-34]), (h + 13, [-8]), (h + 27, [2]), (60, [4])], f)[0]
+        low = path([(0, [0]), (4, [0]), (h - 6, [1]), (h + 1, [0]), (60, [0])], f)[0]
+        w = stay("stand", x, 0.0, -88, neck=(nk, 0, 0), head=(hd, 0, 0), z=-0.10 * low, mid=(5 * low, 0, 0), jaw=0.35 * float(sm(h - 8, h - 2, f) * (1 - sm(h + 4, h + 14, f))), ears=0.7)
+        w["paws"] = steps(f, x, 1.14, 0.86, [(h - 5, h + 1, 0.64)], [(h - 2, h + 5, 0.68)], [(h + 3, h + 11, 0.66)], [(h + 9, h + 17, 0.60)])
+        if f < h:
+            k = add(stay("snarl", -0.40, 0.06, 88), z=0.006 * math.sin(f * 2.7), at=(0.03 * ease((f - 4) / 10), 0, 0))
+            k["jaw"] = float(path([(0, [0.75]), (6, [0.4]), (12, [0.8]), (h, [0.8])], f)[0])
         else:
-            v = min(1.0, u / (s.LAND - s.HIT))
-            j = min(1.0, max(0.0, (f - s.LAND) / 12))
-            k = stay("cower", -0.30 - 0.95 * ease(v, "out") - 0.28 * ease(j, "out"), 0, 88, neck=(10, 0, 0), head=(10, 0, 30))
-            k["turn"] = (0.0, -74.0 * ease(v, "io"), 88.0)
-            k["z"] = k.get("z", 0) + 0.34 * math.sin(math.pi * v) + 0.10 * ease(v)
-            k["eyes"] = 0.0
+            v = min(1.0, (f - h) / (s.LAND - h))
+            j = float(ease((f - s.LAND) / 14, "out"))
+            hop = max(0.0, math.sin(math.pi * min(1.0, (f - s.LAND) / 6))) if f > s.LAND else 0.0
+            k = hurl(mix(dict(stay("snarl"), neck=(40, 0, 0), head=(26, 0, 0), eyes=0.0), LIMP, ease(v * 2.2)), -0.37 - 0.88 * v - 0.20 * j, 0.30 + 1.62 * v - 1.80 * v * v - 0.03 * j + 0.05 * hop, (-46 * math.sin(math.pi * min(1, v * 0.9)), 88 * float(ease(v)), 88 + 10 * j), 0.06)
         return dict(kid=dict(k, ribs=1.0, brow=0.6), wolf1=w)
 
+    def under(s, a, f):
+        P = [(*s.xy(-1.22 - 0.018 * i, 0.02), 1.5 - 0.04 * i, s.LAND + i) for i in range(14)]  # the furrow it leaves
+        return tracks(a, P, 15, f, dark=0.55)
+
     def over(s, a, f):
-        x, y = s.xy(-1.28, 0)
-        b = [(s.LAND - 1 + i, x - 26 * i, y - 6, 1.0 - 0.10 * i, -1) for i in range(5)]
-        q = puff(f, b, [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)], seed=5)
+        x, y = s.xy(-1.26, 0)
+        q = puff(f, [(s.LAND + i, x - 22 * i, y - 6, 1.35 - 0.12 * i, 0 if i < 2 else -1) for i in range(6)], FAR, seed=5)
         a = over(a, *q) if q else a
-        a = over(a, np.float32([0.68, 0.74, 0.92]), crumbs(f, [(s.LAND, x, y - 8, 26, (-260, -420), 260, 8.0)]))
-        if s.HIT <= f < s.HIT + 3:
+        a = over(a, np.float32([0.68, 0.74, 0.92]), crumbs(f, [(s.LAND, x, y - 8, 34, (-160, -470), 300, 9.0)]))
+        if s.HIT <= f < s.HIT + 2:
             a = np.clip(a * 1.25 + 0.06, 0, 1)
-        return super().over(a, f)
+        k = f - s.LAND
+        a = super().over(a, f)
+        return view(a, 960, 540 + 8 * math.exp(-k / 4) * math.sin(k * 2.4), 1.02) if 0 <= k < 14 else view(a, 960, 540, 1.02)
 
 
 class Rising(Cold):
@@ -247,9 +280,17 @@ class Rising(Cold):
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
     X = -0.10
 
+    ROLL = (14, 30)
+
     def down(s, f=0):
-        """on its side in the snow"""
-        p = stay("sleep", s.X, 0, 74, neck=(16, 0, 0), head=(10, 0, -16))
+        """on its side in the snow, then on its belly"""
+        p = dict(stay("sleep", s.X, 0, 74, neck=(16, 0, 0), head=(10, 0, -16)))
+        u = 1 - float(ease((f - s.ROLL[0]) / (s.ROLL[1] - s.ROLL[0])))
+        if u > 0:
+            c = 0.70 * 0.42 * u
+            p = dict(mix(p, LIMP, 0.8 * u), turn=(0, 80 * u, 74), at=(s.X, 0.0, 0.0))
+            r = rot(0, 80 * u, 74)[:3, :3] @ [0, 0, c]
+            p["at"] = (s.X - r[0], -r[1], c - r[2] - 0.72 * c)
         return add(p, z=0.006 * math.sin(f * 0.5))
 
     def rise(s, f, a, b, shake=1.0):
@@ -276,28 +317,47 @@ class C508(Rising):
 
 @cut("c509", 48)
 class C509(Cold):
-    """and again it is down. This time we only see the shadow of it"""
+    """and again it is down: it goes for the face, and the face is quicker"""
 
     AT, M, DOWN = (1000, 905), 520, 6
     LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, wolf1, wolf2)
-    ROWS = (("w1", ("wolf1",), 0.35), ("kid", ("kid",), 0.0), ("w2", ("wolf2",), -0.30))
-    HIT = 14
+    ROWS = (("w2", ("wolf2",), 0.75), ("w1", ("wolf1",), 0.10), ("kid", ("kid",), 0.0))
+    HIT, LAND = 14, 24
 
     def play(s, f):
-        u = path([(0, [-0.2]), (s.HIT - 6, [-0.3]), (s.HIT, [1]), (s.HIT + 10, [0.8]), (48, [0.4])], f)[0]
-        w = stay("stand", 0.95 - 0.30 * u, -0.30, -88, neck=(30, 0, -20 * u), head=(-6, -18 * u, -26 * u), jaw=0.4 * float(max(0, u)))
-        v = np.clip((f - s.HIT) / 9, 0, 1)
-        k = change(stay("snarl", -0.05, 0, 88), stay("sleep", -0.62, 0, 88, neck=(16, 0, 0), head=(12, 0, 20)), ease(v, "out"))
-        k["at"] = (lerp(-0.05, -0.62, ease(v, "out")), 0, 0)
-        k = add(k, z=0.16 * math.sin(math.pi * v))
-        return dict(kid=dict(k, ribs=1.0, eyes=1.0 if f < s.HIT else 0.0, ears=0.8), wolf1=stay("stand", 1.05, 0.35, -86, neck=(24, 0, 0), head=(-12, 0, 0)), wolf2=w)
+        h = s.HIT
+        x = path([(0, [0.98]), (h - 5, [1.06]), (h, [0.84]), (h + 5, [0.78]), (48, [0.80])], f)[0]
+        nk = path([(0, [4]), (h - 5, [-26]), (h, [16]), (h + 4, [46]), (h + 12, [40]), (48, [22])], f)[0]
+        hd = path([(0, [-6]), (h - 5, [-20]), (h, [4]), (h + 4, [10]), (h + 14, [-4]), (48, [-8])], f)[0]
+        w = stay("stand", x, 0.10, -88, neck=(nk, 0, 0), head=(hd, 0, 0), ears=0.8, jaw=0.5 * float(sm(h - 8, h - 2, f) * (1 - sm(h + 2, h + 10, f))))
+        w["paws"] = steps(f, x, 0.98, 0.86, [(h - 4, h + 2, 0.78)], [(h + 1, h + 8, 0.82)], [], [(h + 5, h + 13, 0.84)])
+        near = ease((f - h) / 26)
+        w2 = gait(f / 24, "walk", 0.80, speed=0.30, heading=-84, stop=40 / 24, to=(2.10, 0.80, 0))
+        w2 = add(w2, neck=(22, 0, 0), head=(-14, 0, 8 * near))
+        if f < h:
+            u = (f + 2) / (h + 2)
+            k = dict(POSES["leap"], jaw=0.9, neck=(-4, 0, 0), head=(-8, 0, 0), eyes=1.0)
+            k = hurl(k, lerp(-1.05, -0.14, u), 0.30 + 0.72 * u - 0.36 * u * u, (lerp(-34, -6, u), 0, 88))
+        else:
+            v = min(1.0, (f - h) / (s.LAND - h))
+            j = float(ease((f - s.LAND) / 12, "out"))
+            hop = max(0.0, math.sin(math.pi * min(1.0, (f - s.LAND) / 6))) if f > s.LAND else 0.0
+            k = dict(LIMP, neck=(lerp(-20, 26, v), 0, 0), head=(lerp(-26, 20, v), 0, 0))
+            k = hurl(k, -0.14 - 0.84 * float(ease(v, "out")) - 0.22 * j, 0.66 + 0.10 * v - 0.64 * v * v - 0.03 * j + 0.04 * hop, (30 * math.sin(math.pi * v), 88 * float(ease(v)), 88 + 8 * j))
+        return dict(kid=dict(k, ribs=1.0), wolf1=w, wolf2=w2)
+
+    def under(s, a, f):
+        P = [(*s.xy(-0.94 - 0.020 * i, -0.03), 1.4 - 0.04 * i, s.LAND + i) for i in range(13)]
+        return tracks(a, P, 15, f, dark=0.55)
 
     def over(s, a, f):
-        x, y = s.xy(-0.62, 0)
-        q = puff(f, [(s.HIT + 6 + i, x - 20 * i, y - 6, 1.1 - 0.12 * i, 0) for i in range(4)], [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)], seed=7)
+        x, y = s.xy(-0.98, 0)
+        q = puff(f, [(s.LAND + i, x - 22 * i, y - 6, 1.25 - 0.12 * i, 0 if i < 2 else -1) for i in range(5)], FAR, seed=7)
         a = over(a, *q) if q else a
-        a = over(a, np.float32([0.68, 0.74, 0.92]), crumbs(f, [(s.HIT + 6, x, y - 8, 24, (-160, -400), 280, 8.0)], seed=6))
+        a = over(a, np.float32([0.68, 0.74, 0.92]), crumbs(f, [(s.LAND, x, y - 8, 28, (-150, -430), 290, 8.5)], seed=6))
+        if s.HIT <= f < s.HIT + 2:
+            a = np.clip(a * 1.22 + 0.05, 0, 1)
         return super().over(a, f)
 
 
@@ -306,145 +366,155 @@ class C510(Rising):
     """nobody would blame it for staying down"""
 
     WHO = (kid, wolf1)
-    ROWS = (("kid", ("kid",), 0.0), ("wolf", ("wolf1",), -0.55, 2))
-    AT = (860, 940)
+    ROWS = (("wolf", ("wolf1",), -0.20, 2), ("kid", ("kid",), 0.0))
+    AT, M = (860, 940), 820
 
     def play(s, f):
         p = s.rise(f, 46, 112, 1.6)
         slip_ = path([(0, [0]), (70, [0]), (76, [1]), (86, [0]), (144, [0])], f)[0]  # one leg gives way
         p = add(p, z=-0.05 * slip_, neck=(12 * slip_, 0, 0))
         eyes = path([(0, [0]), (28, [0]), (44, [0.5]), (72, [0.5]), (76, [0]), (86, [0.6]), (144, [0.85])], f)[0]
-        w = stay("stand", 0.98, -0.55, -90, neck=(20, 0, 0))
-        w = add(w, at=(-0.10 * ease((f - 100) / 30), 0, 0))
+        low = path([(0, [0]), (92, [0]), (116, [1]), (144, [1])], f)[0]
+        w = stay("stand", 1.30, -0.20, -90, neck=(14 + 38 * low, 0, 0), head=(-4 - 14 * low, 0, 0), z=-0.03 * low, ears=0.7 * float(low), brow=0.7, jaw=0.16 * float(sm(112, 124, f)))
+        w = add(w, z=0.005 * math.sin(f * 0.35))
         return dict(kid=dict(p, ribs=1.0, eyes=float(eyes), brow=-0.3 + 0.9 * float(ease((f - 96) / 20)), ears=0.7, up=-30.0), wolf1=w)
 
 
 # 6 ------------------------------------------------------------------------------------------------------
 @cut("c601", 84)
 class C601(Cold):
-    """fump. Another fleece has come down behind it, and the paws beside that are not hooves"""
+    """fump. A fleece has come down beside somebody's feet. They are not hooves"""
 
-    AT, M, DOWN = (960, 930), 900, 4
-    LOOK, BLUR = (1536, 620, 1.5), 3.0
-    WHO = (hide, elder, lank)
-    ROWS = (("wool", ("lank",), 0.18, 60), ("legs", ("elder",), 0.18, 2), ("hide", ("hide",), 0.0))
-    LAND = 30
+    AT, M, DOWN = (900, 975), 1700, 4
+    LOOK, BLUR = (1536, 640, 1.9), 6.0
+    SUN = dict(NIGHT, sun=(0.40, 0.55, -0.73))
+    WHO = (hide, lynx)
+    ROWS = (("hide", ("hide",), 0.16), ("legs", ("lynx",), 0.0))
+    SINK, LAND, LIFT, DOWN_ = 62, 30, 44, 60
 
     def seen(s, name, f):
-        return dict(wool=f < s.LAND, legs=f >= s.LAND - 12, hide=f >= s.LAND - 12)[name]
-
-    def slide(s, f):
-        """the fleece goes back along it and off over its tail -> how far, where, how high"""
-        v = float(np.clip((f - s.LAND + 12) / 12, 0, 1))
-        return v, 0.95 - 1.37 * float(ease(v)), 0.60 * (1 - max(0.0, 2 * v - 1) ** 2) + 0.01
-
-    def plant(s, a, C, A, y, f, name=""):
-        if name != "hide":  # a sheep where it still lies, and before it what was under it
-            v, x, _ = s.slide(f // 2 * 2)
-            line = 960 + (x + 0.25 - 1.2 * v * v) * s.M
-            m = sm(line + 14, line - 14, X_ + 0.25 * (Y_ - 540)).astype(np.float32)
-            A = A * (m if name == "wool" else 1 - m)
-        return super().plant(a, C, A, y, f, name)
+        return name != "hide" or f >= s.LAND - 12
 
     def play(s, f):
-        v, x, z = s.slide(f)
-        h = dict(at=(x, 0.0, z), turn=(-30 * math.sin(math.pi * v), 26 * (1 - v), 70), flat=0.15 + 0.7 * float(ease((f - s.LAND + 2) / 9)), size=0.80)
-        step = ease((f - s.LAND - 18) / 14)
-        e = stay("stand", 0.30, 0.18, 90, paws=((0, -0.14 * step, 0.10 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
-        return dict(hide=h, elder=e, lank=stay("stand", 0.30, 0.18, 90))
+        u = float(np.clip((f - s.LAND + 12) / 12, 0, 1))
+        h = dict(at=(0.40, 0.16, 0.78 * (1 - u * u) + 0.01), turn=(-34 * (1 - u), 20 * (1 - u), 78), flat=0.15 + 0.70 * float(ease((f - s.LAND + 2) / 9)), size=0.60, fine=0.7)
+        go = float(np.clip((f - s.LIFT) / (s.DOWN_ - s.LIFT), 0, 1))
+        far = float(ease(go))
+        up = 0.40 * math.sin(math.pi * min(1.0, go * 1.02)) ** 0.8 + 0.17 * float(sm(0.45, 1.0, go))
+        press = path([(0, [0]), (s.DOWN_ - 1, [0]), (s.DOWN_ + 4, [1]), (s.DOWN_ + 12, [0.5]), (84, [0.5])], f)[0]
+        l = stay("stand", -0.20 + 0.07 * float(ease((f - s.LIFT - 4) / 16)), 0.0, 90, neck=(-10, 0, 0), z=-0.03 * press, coat=1.0 if f < s.LAND - 10 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.LAND + 24) / 14)), 0.0), fine=0.7,
+                 paws=((0, 0, 0, 0), (0, -0.52 * far, up, 34 * math.sin(math.pi * go) - 6 * go), (0, 0, 0, 0), (0, 0.10, 0, 0)))  # fmt: skip
+        return dict(hide=h, lynx=add(l, z=0.004 * math.sin(f * 0.4)))
 
     def over(s, a, f):
-        x, y = s.xy(-0.42, 0)
-        q = puff(f, [(s.LAND, x - 60, y, 1.1, -1), (s.LAND, x + 60, y, 1.1, 1), (s.LAND + 1, x, y, 0.9, 0)], [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)], seed=4)
-        return super().over(over(a, *q) if q else a, f)
+        x, y = s.xy(0.40, 0.10)
+        q = puff(f, [(s.LAND, x - 200, y, 1.9, -1), (s.LAND, x + 200, y, 1.9, 1), (s.LAND + 1, x, y, 1.4, 0), (s.DOWN_, x - 60, y - 40, 0.8, 0)], FAR, seed=4)
+        a = over(a, *q) if q else a
+        x, y = s.xy(0.04, 0)
+        a = over(a, np.float32([0.68, 0.74, 0.92]), crumbs(f, [(s.LIFT + 2, x, y - 70, 14, (120, -260), 150, 9.0)], seed=8))
+        return super().over(a, f)
 
 
 @cut("c602", 108)
 class C602(Cold):
     """one, two. And then one as large as a tent, and a paw like a tree stump"""
 
-    AT, M, DOWN = (960, 948), 1010, 5  # legs, no heads: who they are is not said yet
+    AT, M, DOWN = (960, 985), 1180, 5  # legs, no heads: who they are is not said yet
     LOOK, BLUR = (1536, 640, 1.7), 4.5
     SUN = dict(NIGHT, sun=(0.40, 0.55, -0.73))  # no odd shadow on that large belly
-    WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger, big, trim, low)
-    ROWS = (("trim", ("trim",), 0.50, 60), ("lynx", ("lynx",), 0.50, 2), ("low", ("low",), 0.40, 60), ("badger", ("badger",), 0.40, 2), ("big", ("big",), 0.35, 60), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
-    A, B, C = 12, 34, 64
+    WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, elder, badger)
+    ROWS = (("badger", ("badger",), 1.05, 2), ("hide", ("hide",), 0.95), ("elder", ("elder",), 0.55, 2), ("hide2", ("hide2",), 0.45), ("hide3", ("hide3",), 0.10), ("bear", ("bear",), -0.12))
+    A, B, C, LIFT, DOWN_ = 12, 34, 64, 74, 90
+    SINK = 40
 
     def seen(s, name, f):
         T = dict(hide=s.A, hide2=s.B, hide3=s.C)
-        if name in T:
-            return f >= T[name] - 9
-        b, wool = s.UNDER[name]
-        return f < b if wool else f >= b - 8
-
-    # a sheep below the edge of the falling fleece, and above it what was under it
-    UNDER = dict(trim=(A, 1), lynx=(A, 0), low=(B, 1), badger=(B, 0), big=(C, 1), bear=(C, 0))
-
-    def plant(s, a, C, A, y, f, name=""):
-        if name in s.UNDER:
-            b, wool = s.UNDER[name]
-            u = float(np.clip((f // 2 * 2 - b + 9) / 9, 0, 1))
-            line = s.AT[1] - (1.2 * (1 - u * u) + 0.22) * s.M + 30 * np.sin(X_ / 70) if u < 1 else H + 99.0
-            m = sm(-14, 14, Y_ - line).astype(np.float32)
-            A = A * (m if wool else 1 - m)
-        return super().plant(a, C, A, y, f, name)
+        return name not in T or f >= T[name] - 9
 
     def play(s, f):
         q = {}
-        for n, b, x, y, z, a in (("hide", s.A, -0.62, 0.0, 0.50, 60), ("hide2", s.B, 0.66, 0.10, 0.40, 120), ("hide3", s.C, 0.02, -0.08, 1.12, 84)):
+        for n, b, x, y, z, a in (("hide", s.A, 0.70, 0.95, 0.40, 60), ("hide2", s.B, 0.30, 0.45, 0.74, 110), ("hide3", s.C, 0.30, 0.10, 1.10, 82)):
             u = np.clip((f - b + 9) / 9, 0, 1)
-            q[n] = dict(at=(x, y, 1.2 * (1 - u * u) + 0.01), turn=(-30 * (1 - u), 24 * (1 - u), a), flat=0.15 + 0.7 * float(ease((f - b + 1) / 10)), size=z)
-        step = path([(0, [0]), (s.C + 10, [0]), (s.C + 24, [1]), (108, [1])], f)[0]
-        q["bear"] = stay("stand", 0.40 - 0.10 * step, 0.35, 88, paws=((0, -0.22 * step, 0.18 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
-        q["lynx"] = stay("stand", -0.80, 0.50, 90)
-        q["badger"] = stay("stand", 0.98, 0.36, 90)
-        for n, m in (("trim", "lynx"), ("low", "badger")):
-            q[n] = dict(q[m])
-        q["big"] = stay("stand", 0.40, 0.35, 88)
+            q[n] = dict(at=(x, y, 1.3 * (1 - u * u) + 0.01), turn=(-30 * (1 - u), 24 * (1 - u), a), flat=0.15 + 0.7 * float(ease((f - b + 1) / 10)), size=z)
+        go = float(np.clip((f - s.LIFT) / (s.DOWN_ - s.LIFT), 0, 1))
+        press = path([(0, [0]), (s.DOWN_ - 1, [0]), (s.DOWN_ + 4, [1]), (s.DOWN_ + 12, [0.4]), (108, [0.4])], f)[0]
+        up = 0.22 * math.sin(math.pi * go) ** 0.8 + 0.13 * float(sm(0.45, 1.0, go))
+        q["bear"] = stay("stand", -0.72 + 0.10 * float(ease((f - s.LIFT - 2) / 18)), -0.12, 90, neck=(-16, 0, 0), z=-0.03 * press, coat=1.0 if f < s.C - 9 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.C + 22) / 13)), 0.0),
+                         paws=((0, 0, 0, 0), (0, -0.40 * float(ease(go)), up, 30 * math.sin(math.pi * go) - 6 * go), (0, 0, 0, 0), (0, 0, 0, 0)))  # fmt: skip
+        q["elder"] = stay("stand", 0.24, 0.55, 90, neck=(-20, 0, 0), coat=1.0 if f < s.B - 9 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.B + 20) / 11)), 0.0))
+        q["badger"] = stay("stand", 0.98, 1.05, 82, neck=(-4, 0, 0), coat=1.0 if f < s.A - 9 else 0.0, hood=0.0, slip=(-0.5, 0.0))
         return q
 
     def over(s, a, f):
-        N = [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)]
         B = []
-        for b, x, k in ((s.A, -0.62, 0.9), (s.B, 0.66, 0.8), (s.C, 0.0, 2.2)):
-            px, py = s.xy(x, 0)
-            B += [(b, px - 60 * k, py, k, -1), (b, px + 60 * k, py, k, 1)]
-        q = puff(f, B, N, seed=8)
+        for b, x, y, k in ((s.A, 0.70, 0.95, 0.7), (s.B, 0.30, 0.45, 1.1), (s.C, 0.30, 0.10, 2.6), (s.DOWN_, 0.05, 0.0, 1.0)):
+            px, py = s.xy(x, y)
+            B += [(b, px - 90 * k, py, k, -1), (b, px + 90 * k, py, k, 1)]
+        q = puff(f, B, FAR, seed=8)
         a = over(a, *q) if q else a
         a = super().over(a, f)
-        k = f - s.C
-        return view(a, 960, 540 + 9 * math.exp(-k / 4) * math.sin(k * 2.2), 1.02) if 0 <= k < 16 else view(a, 960, 540, 1.02)
+        dy = sum(h * math.exp(-(f - b) / 4) * math.sin((f - b) * 2.2) for b, h in ((s.C, 9), (s.DOWN_, 12)) if 0 <= f - b < 16)
+        return view(a, 960, 540 + dy, 1.025)
 
 
 @cut("c603", 120)
 class C603(Cold):
-    """what do the wolves see, over the head of a very small fox?"""
+    """what is that on the snow in front of them? It has round ears, and it is growing"""
 
-    AT, M, DOWN = (960, 960), 640, 5
-    LOOK, BLUR = (1736, 590, 1.3), 1.4
+    AT, M, DOWN = (1290, 600), 360, 50
+    LOOK, BLUR, SKYLINE = (1296, 862, 2.7), 1.2, -900
     WHO = (wolf1, wolf2, wolf3)
-    ROWS = (("w3", ("wolf3",), 0.80), ("w2", ("wolf2",), 0.55), ("w1", ("wolf1",), 0.0))
+    ROWS = (("w2", ("wolf2",), 0.70), ("w1", ("wolf1",), -0.24), ("w3", ("wolf3",), -1.30))
+    SINK = 5
+
+    def ground(s, dy=0.0):
+        """which place of the snow is seen at each pixel"""
+        a, d = math.radians(s.DOWN), W * s.LENS / 36 / s.M
+        q = s.AT[1] - (Y_ + dy)
+        y = q * d / (s.M * d * math.sin(a) - q * math.cos(a))
+        return (X_ - s.AT[0]) * (d + y * math.cos(a)) / (s.M * d), np.broadcast_to(y, (H, W))
+
+    def giants(s, f, dy=0.0):
+        """the shadow of somebody who stands up on his hind legs, between two others -> 0..1"""
+        x, y = s.ground(dy)
+        c = -5.4 + 5.0 * float(ease((f - 8) / 82, "io"))
+        r = lambda cx, cy, a, b: (np.hypot((x - cx) / a, (y - cy) / b) - 1) * min(a, b)
+
+        def seg(x0, y0, x1, y1, w0, w1):
+            t = np.clip(((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
+            return np.hypot(x - x0 - t * (x1 - x0), y - y0 - t * (y1 - y0)) - (w0 + (w1 - w0) * t)
+
+        q = [r(c, 0, 0.60, 0.62), r(c + 0.42, 0.46, 0.22, 0.23), r(c + 0.42, -0.46, 0.22, 0.23), seg(c - 0.5, 0, c - 1.7, 0, 0.50, 0.95), seg(c - 1.7, 0, c - 10, 0, 0.95, 1.25)]
+        for i in (1, -1):  # its arms are up, and there is something at the end of them
+            q += [seg(c - 1.6, i * 0.75, c - 0.9, i * 1.45, 0.36, 0.28), seg(c - 0.9, i * 1.45, c + 0.05, i * 1.42, 0.27, 0.25)]
+            q += [seg(c + 0.12, i * (1.42 + d), c + 0.50, i * (1.42 + 1.25 * d), 0.062, 0.008) for d in (-0.19, -0.065, 0.065, 0.19)]
+        for e, j, k in ((c - 1.9, 3.0, 1.0), (c - 2.3, -2.75, 0.85)):  # one with pointed ears on each side
+            q += [r(e, j, 0.46 * k, 0.42 * k), seg(e + 0.20 * k, j + 0.25 * k, e + 0.80 * k, j + 0.36 * k, 0.17 * k, 0.01), seg(e + 0.20 * k, j - 0.25 * k, e + 0.80 * k, j - 0.36 * k, 0.17 * k, 0.01), seg(e, j, e - 6, j, 0.30 * k, 0.62 * k)]
+        q = np.min(q, 0) + 0.02 * np.sin(y * 11 + 1) + 0.02 * np.sin(x * 9)
+        return sm(0.05, -0.05, q).astype(np.float32)
 
     def play(s, f):
         q = {}
-        for i, (n, x, y, a) in enumerate((("wolf1", -0.05, 0.0, -48), ("wolf2", -1.0, 0.55, -36), ("wolf3", 0.95, 0.80, -56))):
-            b = 18 + 7 * i
-            up = path([(-24, [0]), (b, [0]), (b + 34, [0.75]), (b + 56, [1]), (120, [1])], f)[0]
-            shrink = path([(0, [0]), (b + 40, [0]), (b + 60, [1]), (120, [1])], f)[0]
-            p = stay("stand", x, y, a, neck=(24 - 44 * up, 0, 0), head=(-14 - 22 * up, 0, 22))
-            q[n] = add(p, z=-0.09 * shrink, mid=(0, 0, 0), at=(0.10 * shrink, 0.05 * shrink, 0))
-            q[n]["ears"] = 0.95 * float(shrink)
-            q[n]["wide"] = float(shrink)
+        for i, (n, x, y, a) in enumerate((("wolf1", 0.10, 0.0, -84), ("wolf2", 1.05, 0.95, -74), ("wolf3", 0.92, -1.05, -96))):
+            b = 34 + 6 * i
+            sniff = path([(0, [0]), (b, [0]), (b + 10, [1]), (b + 20, [1]), (b + 34, [0]), (120, [0])], f)[0]
+            up = float(ease((f - b - 22) / 22))
+            shrink = float(ease((f - b - 42) / 12))
+            p = gait(f / 24, "walk", 0.84, speed=0.34, heading=a, stop=(b - 6) / 24, to=(x, y, 0), phase=0.3 * i)
+            p = add(p, neck=(24 + 14 * sniff - 26 * up, 0, 0), head=(-16 + 4 * sniff - 20 * up, 0, 16 * up), z=-0.10 * shrink + 0.004 * math.sin(f * 2.4 + i) * shrink)
+            back = 0.16 * shrink
+            m = rot(0, 0, a)[:3, :3] @ [0, back, 0]
+            p["paws"] = tuple((w, d - back / 0.84, h, k) for w, d, h, k in p["paws"])
+            p["at"] = tuple(np.add(p["at"], m))
+            q[n] = dict(p, ears=0.95 * up, wide=0.9 * up, brow=0.7 - 1.7 * up, up=-10 - 55 * shrink, jaw=0.22 * up, look=(0.2 * up, 0.5 * up))
         return q
 
-    def over(s, a, f):
-        # something gets up between them and the moon. It has a very large head, and round ears
-        k = ease((f - 24) / 56)
-        g = lambda y, w: np.exp(-(((Y_ - y) / w) ** 2))
-        edge = -760 + 2900 * k + 330 * g(560, 250) + 110 * g(330, 62) + 110 * g(800, 62) + 10 * np.sin(Y_ / 23)
-        m = sm(46, -46, X_ - edge)
-        a = a * (1 - 0.50 * m[..., None] * np.float32([1.0, 0.95, 0.80]))
-        return super().over(a, f)
+    def under(s, a, f):
+        return a * (1 - s.giants(f)[..., None] * np.float32([0.60, 0.55, 0.42]))
+
+    def plant(s, a, C, A, y, f, name=""):
+        k = float((s.giants(f, 70.0) * A).sum() / max(1.0, A.sum()))  # how much of it stands in that shadow
+        return super().plant(a, C * (1 - 0.42 * float(sm(0.1, 0.6, k))), A, y, f, name)
 
 
 @cut("c604", 60)
@@ -453,18 +523,18 @@ class C604(Cold):
 
     AT, M, DOWN = (960, 860), 400, 7
     WHO = (wolf1, wolf2, wolf3)
-    ROWS = (("w3", ("wolf3",), 0.9), ("w2", ("wolf2",), 0.45), ("w1", ("wolf1",), 0.0))
+    ROWS = (("w3", ("wolf3",), 1.0), ("w2", ("wolf2",), 0.55), ("w1", ("wolf1",), 0.0))
 
     def play(s, f):
         q = {}
-        for i, (n, x, y) in enumerate((("wolf1", -0.55, 0.0), ("wolf2", 0.35, 0.45), ("wolf3", -1.25, 0.9))):
+        for i, (n, x, y) in enumerate((("wolf1", -0.45, 0.0), ("wolf2", 0.80, 0.55), ("wolf3", -1.60, 1.0))):
             p = gait(max(0, f - 2 * i) / 24, "run", 0.84, speed=3.4, heading=90, at=(x, y, 0), phase=0.3 * i)
             q[n] = dict(add(p, neck=(10, 0, 0)), ears=1.0, up=-70.0, wag=0)
         return q
 
     def over(s, a, f):
         B, r = [], np.random.default_rng(4)
-        for x, y, i in ((-0.55, 0.0, 0), (0.35, 0.45, 1), (-1.25, 0.9, 2)):
+        for x, y, i in ((-0.45, 0.0, 0), (0.80, 0.55, 1), (-1.60, 1.0, 2)):
             b = 2 * i
             while b < 46:  # a heavy push of the hind feet, a light touch of the forefeet
                 for d, k in ((0, 0.85), (5, 0.40)):

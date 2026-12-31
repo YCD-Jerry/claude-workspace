@@ -22,7 +22,7 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 | 0 | `bash <本 skill>/scripts/setup.sh 项目目录`。装工具约 2 分钟，模型 20 GB 在后台下 | 末尾出现 `ready` |
 | 1 | 写 `briefs.py`，`./py briefs.py`，后台开 `./py painter.py`。读 `references/painter.md` | 画在排队，人去做第 2 关 |
 | 2 | 写 `cast.py`，反复看 `./py film.py sheet 名字`。读 `references/engine.md` | 剪影认得出，四面都对 |
-| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`film.py cel` 加 `ONLY=层:张`，再 `film.py look 镜 帧` | 几张并排，故事看得懂，光同向，脚踩地 |
+| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`ONLY=snail:15 ./py film.py cel c01` 只画第 15 张，再 `./py film.py look c01 30`（一拍二，帧 = 张 × 2） | 几张并排，故事看得懂，光同向，脚踩地 |
 | 4 | 后台 `./py run.py` 画全片，`check.py strip` 逐张看动作 | 重量、停顿、风向一致 |
 | 5 | 加特效：抄 `recipes.py`。读 `references/effects.md` | 同一处不超过三轮 |
 | 6 | `check.py count / pops / swing`，再 `check.py stills` 随机抽几张**原尺寸**看 | 全过，抽不出毛病 |
@@ -58,7 +58,7 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 
 ## 机器
 
-4 核 16 GB 内存、25 GB 磁盘、无显卡就够；有 CUDA 显卡会自动用来画背景。画家常驻约 11 GB 内存。1 秒成片的绘制和拍摄约 20 秒，背景每张 4–15 分钟，都放后台，别干等。
+4 核 16 GB 内存、25 GB 磁盘、无显卡就够；有 CUDA 显卡会自动用来画背景。`play_test.js` 需要 Playwright。画家常驻约 11 GB 内存。1 秒成片的绘制和拍摄约 20 秒，背景每张 4–15 分钟，都放后台，别干等。
 
 ## 交付
 

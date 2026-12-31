@@ -1,33 +1,39 @@
 """Camera stand: multiplane moves, mist, beams, glow, grade, grain. Float RGB 0..1."""
+
 import numpy as np, cv2, math, os
 from numba import njit, prange
 from geo import _vn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-R = os.path.abspath(os.environ.get("STUDIO", f"{HERE}/work"))        # cels, frames, sound: gigabytes, never committed
-PAINT = os.path.abspath(os.environ.get("PAINT", f"{HERE}/paint"))    # the paintings: commit them, they are the one thing that cannot be made again bit for bit
+R = os.path.abspath(os.environ.get("STUDIO", f"{HERE}/work"))  # cels, frames, sound: gigabytes, never committed
+# the paintings: commit them, they are the one thing that cannot be made again bit for bit
+PAINT = os.path.abspath(os.environ.get("PAINT", f"{HERE}/paint"))
 W, H, FPS = 1920, 1080, 24
 
 
 def img(p, size=None):
     a = cv2.imread(p, cv2.IMREAD_UNCHANGED)
-    if a is None: raise FileNotFoundError(p)
+    if a is None:
+        raise FileNotFoundError(p)
     a = a.astype(np.float32) / 255
     a = a[..., [2, 1, 0, 3]] if a.shape[2] == 4 else a[..., ::-1]
-    if size: a = cv2.resize(a, size, interpolation=cv2.INTER_CUBIC if size[0] > a.shape[1] else cv2.INTER_AREA).clip(0, 1)
+    if size:
+        a = cv2.resize(a, size, interpolation=cv2.INTER_CUBIC if size[0] > a.shape[1] else cv2.INTER_AREA).clip(0, 1)
     return np.ascontiguousarray(a)
 
 
-def save(p, a): cv2.imwrite(p, (np.clip(a[..., ::-1], 0, 1) * 255 + .5).astype(np.uint8))
+def save(p, a):
+    cv2.imwrite(p, (np.clip(a[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8))
 
 
 def view(a, cx, cy, z, rot=0.0, w=W, h=H, border=cv2.BORDER_REPLICATE):
     """look at layer a: centre (cx, cy) in layer pixels, z = output px per layer px"""
     M = cv2.getRotationMatrix2D((float(cx), float(cy)), rot, z)
-    M[0, 2] += w / 2 - cx; M[1, 2] += h / 2 - cy
-    f = cv2.INTER_CUBIC if z > .8 else cv2.INTER_AREA
-    if z < .7:                      # prefilter for strong reduction
-        a = cv2.GaussianBlur(a, (0, 0), .5 / z)
+    M[0, 2] += w / 2 - cx
+    M[1, 2] += h / 2 - cy
+    f = cv2.INTER_CUBIC if z > 0.8 else cv2.INTER_AREA
+    if z < 0.7:  # prefilter for strong reduction
+        a = cv2.GaussianBlur(a, (0, 0), 0.5 / z)
     return cv2.warpAffine(a, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=border)
 
 
@@ -36,26 +42,42 @@ def over(bg, rgb, a, op=1.0):
     return bg * (1 - a) + rgb * a
 
 
-def shadow(A, y0, lean=.7, squash=.12, soft=4.0):
+def shadow(A, y0, lean=0.7, squash=0.12, soft=4.0):
     """the shadow a cel throws on painted ground: its own outline laid down flat behind the foot line y0. lean > 0: sun from the left.
     a = a * (1 - .4 * shadow(A, 960)[..., None]), before the cel goes on. Without it everything floats"""
-    M = np.float32([[1, -lean, lean * y0], [0, squash, y0 * (1 - squash)]]); return cv2.GaussianBlur(cv2.warpAffine(A, M, A.shape[::-1], flags=cv2.INTER_LINEAR), (0, 0), soft)
+    M = np.float32([[1, -lean, lean * y0], [0, squash, y0 * (1 - squash)]])
+    return cv2.GaussianBlur(cv2.warpAffine(A, M, A.shape[::-1], flags=cv2.INTER_LINEAR), (0, 0), soft)
 
 
-def screen(bg, l): return 1 - (1 - bg) * (1 - np.clip(l, 0, 1))
+def screen(bg, l):
+    return 1 - (1 - bg) * (1 - np.clip(l, 0, 1))
 
 
-def title(txt, size=96, font=None, x=.5, y=.5, gap=.06, seed=2, w=W, h=H):
+def title(txt, size=96, font=None, x=0.5, y=0.5, gap=0.06, seed=2, w=W, h=H):
     """lettering as an alpha mask, its edge a little eaten by the paper:  a = over(a, np.float32([.97, .95, .9]), title("The Washing") * ease(..))
     font: a file or a name fc-match knows. A sign the font lacks is an error, not an empty box. For Chinese: apt-get install fonts-lxgw-wenkai, font="LXGW WenKai" """
     from PIL import Image, ImageDraw, ImageFont
     import subprocess
-    p = font if font and os.path.exists(font) else subprocess.run(["fc-match", "-f", "%{file}", font or "serif"], capture_output=True, text=True).stdout; F = ImageFont.truetype(p, size * 2); none = bytes(F.getmask("\uffff"))
+
+    p = (
+        font
+        if font and os.path.exists(font)
+        else subprocess.run(["fc-match", "-f", "%{file}", font or "serif"], capture_output=True, text=True).stdout
+    )
+    F = ImageFont.truetype(p, size * 2)
+    none = bytes(F.getmask("\uffff"))
     lack = [c for c in txt if not c.isspace() and bytes(F.getmask(c)) == none]
-    if lack: raise ValueError(f"{p} has no {''.join(lack)}")
-    n = [F.getlength(c) + gap * size * 2 for c in txt]; im = Image.new("L", (w * 2, h * 2)); d = ImageDraw.Draw(im); at = w * 2 * x - (sum(n) - gap * size * 2) / 2
-    for c, k in zip(txt, n): d.text((at, h * 2 * y), c, 255, F, anchor="lm"); at += k
-    a = cv2.resize(np.float32(im) / 255, (w, h), interpolation=cv2.INTER_AREA); return sm(.30, .74, cv2.GaussianBlur(a, (0, 0), .8) + .30 * (_fld(h, w, 7.0, 7.0, 0.0, 0.0, 0.0, 3, seed, 1)[:h, :w] - .5)) * .97
+    if lack:
+        raise ValueError(f"{p} has no {''.join(lack)}")
+    n = [F.getlength(c) + gap * size * 2 for c in txt]
+    im = Image.new("L", (w * 2, h * 2))
+    d = ImageDraw.Draw(im)
+    at = w * 2 * x - (sum(n) - gap * size * 2) / 2
+    for c, k in zip(txt, n):
+        d.text((at, h * 2 * y), c, 255, F, anchor="lm")
+        at += k
+    a = cv2.resize(np.float32(im) / 255, (w, h), interpolation=cv2.INTER_AREA)
+    return sm(0.30, 0.74, cv2.GaussianBlur(a, (0, 0), 0.8) + 0.30 * (_fld(h, w, 7.0, 7.0, 0.0, 0.0, 0.0, 3, seed, 1)[:h, :w] - 0.5)) * 0.97
 
 
 def sm(e0, e1, x):
@@ -69,9 +91,12 @@ def _fld(h, w, sx, sy, ox, oy, t, octv, seed, st):
     for j in prange(o.shape[0]):
         for i in range(o.shape[1]):
             x, y = (i * st + ox) / sx, (j * st + oy) / sy
-            v, a, f, m = 0.0, .5, 1.0, 0.0
+            v, a, f, m = 0.0, 0.5, 1.0, 0.0
             for k in range(octv):
-                v += a * _vn(x * f + 3.1 * k, y * f - 1.7 * k, t * (1 + .5 * k) + k * 5.0, seed + k); m += a; a *= .5; f *= 2.07
+                v += a * _vn(x * f + 3.1 * k, y * f - 1.7 * k, t * (1 + 0.5 * k) + k * 5.0, seed + k)
+                m += a
+                a *= 0.5
+                f *= 2.07
             o[j, i] = v / m
     return o
 
@@ -84,70 +109,102 @@ def field(sx, sy, ox=0, oy=0, t=0.0, octv=4, seed=0, w=W, h=H, st=4):
 
 def streaks(ang, v, su, sv, t, thr, gain, seed=0, phase=0.0, D=2320, w=W, h=H):
     """torn cloud rushing past the lens at v px/s along ang (degrees): alpha, and a second mask for its shaded underside"""
-    f = field(su, sv, 4000 + phase - v * t, 500, t * .25, 5, seed, D, D, 4); f = f + .10 * (field(su * .22, sv * .16, 900 + phase - v * t, 70, t * .3, 3, seed + 9, D, D, 4) - .5); g = np.roll(f, -int(sv * .16), 0)
-    M = cv2.getRotationMatrix2D((D / 2, D / 2), -ang, 1.0); M[:, 2] += np.array([w / 2 - D / 2, h / 2 - D / 2]); q = [cv2.warpAffine(x, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT) for x in (f, g)]
-    return np.clip((q[0] - thr) * gain, 0, 1), np.clip((q[1] - thr - .035) * gain * 1.4, 0, 1)
+    f = field(su, sv, 4000 + phase - v * t, 500, t * 0.25, 5, seed, D, D, 4)
+    f = f + 0.10 * (field(su * 0.22, sv * 0.16, 900 + phase - v * t, 70, t * 0.3, 3, seed + 9, D, D, 4) - 0.5)
+    g = np.roll(f, -int(sv * 0.16), 0)
+    M = cv2.getRotationMatrix2D((D / 2, D / 2), -ang, 1.0)
+    M[:, 2] += np.array([w / 2 - D / 2, h / 2 - D / 2])
+    q = [cv2.warpAffine(x, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT) for x in (f, g)]
+    return np.clip((q[0] - thr) * gain, 0, 1), np.clip((q[1] - thr - 0.035) * gain * 1.4, 0, 1)
 
 
 def beams(src, ang, spread, t=0.0, seed=1, n=34, reach=2200, w=W, h=H, soft=9):
     """sunbeams from src. ang: main direction in degrees (0 right, 90 down)"""
-    st = 2; Y, X = np.mgrid[0:h:st, 0:w:st].astype(np.float32)
-    dx, dy = X - src[0], Y - src[1]; r = np.hypot(dx, dy) + 1; a = np.degrees(np.arctan2(dy, dx))
+    st = 2
+    Y, X = np.mgrid[0:h:st, 0:w:st].astype(np.float32)
+    dx, dy = X - src[0], Y - src[1]
+    r = np.hypot(dx, dy) + 1
+    a = np.degrees(np.arctan2(dy, dx))
     d = (a - ang + 180) % 360 - 180
-    P = np.linspace(-90, 90, 1440); q = np.zeros(1440)
-    for k, (f, am) in enumerate(((.16, .55), (.38, .30), (.9, .15))):
-        q += am * np.array([_vn(p * f + 50 * k, t * (.5 + .3 * k), k * 3.3, seed) for p in P])
-    q = sm(.47, .72, q)
-    b = np.interp(d, P, q).astype(np.float32) * np.exp(-(d / spread) ** 2) * np.clip(1 - r / reach, 0, 1) ** .8
+    P = np.linspace(-90, 90, 1440)
+    q = np.zeros(1440)
+    for k, (f, am) in enumerate(((0.16, 0.55), (0.38, 0.30), (0.9, 0.15))):
+        q += am * np.array([_vn(p * f + 50 * k, t * (0.5 + 0.3 * k), k * 3.3, seed) for p in P])
+    q = sm(0.47, 0.72, q)
+    b = np.interp(d, P, q).astype(np.float32) * np.exp(-((d / spread) ** 2)) * np.clip(1 - r / reach, 0, 1) ** 0.8
     b = cv2.GaussianBlur(b, (0, 0), soft / st)
     return cv2.resize(b, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
-def bloom(a, thr=.78, amt=.35, s=(6, 22, 60)):
-    l = a.max(-1, keepdims=True); hi = a * sm(thr, 1.0, l)
+def bloom(a, thr=0.78, amt=0.35, s=(6, 22, 60)):
+    l = a.max(-1, keepdims=True)
+    hi = a * sm(thr, 1.0, l)
     sm_ = cv2.resize(hi, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
-    g = sum(cv2.GaussianBlur(sm_, (0, 0), q / 4) * w for q, w in zip(s, (.5, .3, .2)))
+    g = sum(cv2.GaussianBlur(sm_, (0, 0), q / 4) * w for q, w in zip(s, (0.5, 0.3, 0.2)))
     return screen(a, cv2.resize(g, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR) * amt)
 
 
 _G = None
 
 
-def grain(a, f, amt=.010):
+def grain(a, f, amt=0.010):
     """fine film grain, a new pattern on every frame"""
     global _G
     if _G is None:
-        r = np.random.default_rng(1); g = r.normal(size=(H + 256, W + 256)).astype(np.float32)
-        _G = cv2.GaussianBlur(g, (0, 0), .75); _G /= _G.std()
-    r = np.random.default_rng(1000 + f); y, x = r.integers(0, 256, 2); s = r.choice([-1, 1])
+        r = np.random.default_rng(1)
+        g = r.normal(size=(H + 256, W + 256)).astype(np.float32)
+        _G = cv2.GaussianBlur(g, (0, 0), 0.75)
+        _G /= _G.std()
+    r = np.random.default_rng(1000 + f)
+    y, x = r.integers(0, 256, 2)
+    s = r.choice([-1, 1])
     l = a.mean(-1, keepdims=True)
-    return a + (_G[y:y + H, x:x + W, None] * s) * amt * (.35 + 1.3 * l * (1 - l) * 2)
+    return a + (_G[y : y + H, x : x + W, None] * s) * amt * (0.35 + 1.3 * l * (1 - l) * 2)
 
 
-def grade(a, lift=(0, 0, 0), gain=(1, 1, 1), sat=1.0, con=1.0, piv=.45):
+def grade(a, lift=(0, 0, 0), gain=(1, 1, 1), sat=1.0, con=1.0, piv=0.45):
     a = a * np.float32(gain) + np.float32(lift) * (1 - a)
-    if con != 1: a = (a - piv) * con + piv
+    if con != 1:
+        a = (a - piv) * con + piv
     if sat != 1:
-        l = (a @ np.float32([.3, .59, .11]))[..., None]; a = l + (a - l) * sat
+        l = (a @ np.float32([0.3, 0.59, 0.11]))[..., None]
+        a = l + (a - l) * sat
     return a
 
 
 def below(g, xs, ys, margin=24):
     """painted ground whose edge runs along xs, ys, with the sky above the edge filled by the ground mirrored upwards. Lay this through grassline() to put
     grass back in front of a foot: blades that take their colour from the painting itself come out sky blue"""
-    X, Y = np.meshgrid(np.arange(g.shape[1], dtype=np.float32), np.arange(g.shape[0], dtype=np.float32)); e = np.interp(X[0], xs, ys).astype(np.float32) + margin
-    m = cv2.remap(g, X + 53, 2 * (e + 16) - Y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT); k = sm(-14, 10, e - Y)[..., None]; return (g * (1 - k) + m * k).astype(np.float32)          # 53 px aside, or the mirror shows
+    X, Y = np.meshgrid(np.arange(g.shape[1], dtype=np.float32), np.arange(g.shape[0], dtype=np.float32))
+    e = np.interp(X[0], xs, ys).astype(np.float32) + margin
+    m = cv2.remap(g, X + 53, 2 * (e + 16) - Y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    k = sm(-14, 10, e - Y)[..., None]
+    return (g * (1 - k) + m * k).astype(np.float32)  # 53 px aside, or the mirror shows
 
 
-def grassline(xs, ys, seed=1, blade=46, dens=1.0, w=W, h=H, lean=.25, thick=5.0):
+def grassline(xs, ys, seed=1, blade=46, dens=1.0, w=W, h=H, lean=0.25, thick=5.0):
     """mask below a ground line whose upper edge is cut into grass blades"""
-    s = 2; m = np.zeros((h * s, w * s), np.uint8); rng = np.random.default_rng(seed)
-    X = np.arange(0, w); Y = np.interp(X, xs, ys)
-    cv2.fillPoly(m, [np.concatenate([np.stack([X, Y + blade * .35], 1), [[w, h + 9], [0, h + 9]]]).astype(np.float32).__mul__(s).astype(np.int32)], 255)
-    n = int(w * .55 * dens)
+    s = 2
+    m = np.zeros((h * s, w * s), np.uint8)
+    rng = np.random.default_rng(seed)
+    X = np.arange(0, w)
+    Y = np.interp(X, xs, ys)
+    cv2.fillPoly(
+        m,
+        [np.concatenate([np.stack([X, Y + blade * 0.35], 1), [[w, h + 9], [0, h + 9]]]).astype(np.float32).__mul__(s).astype(np.int32)],
+        255,
+    )
+    n = int(w * 0.55 * dens)
     for x in rng.uniform(-10, w + 10, n):
-        y = np.interp(x, X, Y) + blade * .5; L = blade * rng.gamma(4, .25) * 1.1; d = rng.normal(0, lean) * L; c = rng.normal(0, .25) * L; t = thick * rng.uniform(.5, 1.2)
-        u = np.linspace(0, 1, 7); px = x + d * u ** 1.6 + c * u * (1 - u); py = y - L * u; ww = t * (1 - u) ** .8
+        y = np.interp(x, X, Y) + blade * 0.5
+        L = blade * rng.gamma(4, 0.25) * 1.1
+        d = rng.normal(0, lean) * L
+        c = rng.normal(0, 0.25) * L
+        t = thick * rng.uniform(0.5, 1.2)
+        u = np.linspace(0, 1, 7)
+        px = x + d * u**1.6 + c * u * (1 - u)
+        py = y - L * u
+        ww = t * (1 - u) ** 0.8
         poly = np.concatenate([np.stack([px - ww, py], 1), np.stack([px + ww, py], 1)[::-1]])
         cv2.fillPoly(m, [(poly * s * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
     return cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255

@@ -1,0 +1,161 @@
+"""Runner: draws cels and shoots frames, cut by cut. The cuts live in cuts*.py, in the order they are written there.
+
+  python film.py list                        the cuts and how far they are
+  python film.py cel c03 [worker workers]    draw the cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py or cast*.py has changed; FORCE=1 draws all again; ONLY=girl:4,girl:20 just these)
+  python film.py look c03 40 80              composite single frames into work/look/, with the nearest cel where one is missing
+  python film.py shoot c03 [from to step]    composite frames
+  python film.py sheet snail                 a turnaround of a character in cast*.py, to judge the design before animating it
+  python film.py grid hill 0,960 400,890     a painting under a pixel grid with these points joined: measure ground lines here, the eye is 20 px off
+"""
+import sys, os
+if __name__ == "__main__":
+    for k in ("OMP_NUM_THREADS", "NUMBA_NUM_THREADS", "THREADS"): os.environ.setdefault(k, "2" if len(sys.argv) > 4 else str(os.cpu_count() or 4))
+import functools, glob, hashlib, importlib, inspect, json, re, time, types
+import cv2, numpy as np
+from comp import R, PAINT, HERE, W, H, FPS, view
+
+CUTS = {}                                                   # name -> class with n (frames), cels(hand), shoot(f)
+FORCE, LOOK = bool(os.environ.get("FORCE")), False
+
+
+def cut(name, n):
+    """@cut("c01", 96) in front of a class: a cut of 96 frames"""
+    def deco(c): c.name, c.n = name, n; CUTS[name] = c; return c
+    return deco
+
+
+def cpath(c, layer, i): return f"{R}/cels/{c}/{layer}_{i:04d}"
+
+
+def recipe(c):
+    """a fingerprint of all that the drawings of a cut are made from: cels(), and every function and value of cuts*.py and cast*.py it leads to. shoot() is not part of it"""
+    k, seen, out = CUTS[c], set(), []; own = lambda m: os.path.basename(getattr(sys.modules.get(m), "__file__", None) or "").startswith(("cuts", "cast")); names = lambda q: {*q.co_names, *(n for x in q.co_consts if isinstance(x, types.CodeType) for n in names(x))}
+
+    def walk(f, holder=None):
+        if f in seen: return
+        seen.add(f); out.append(inspect.getsource(f))
+        for n in sorted(names(f.__code__)):
+            for v in ([vars(holder)[n]] if holder and n in vars(holder) else []) + ([f.__globals__[n]] if n in f.__globals__ else []):
+                if isinstance(v, types.FunctionType): own(v.__module__) and walk(v, holder)
+                elif isinstance(v, type): own(v.__module__) and v not in seen and (seen.add(v), out.append(inspect.getsource(v)))
+                elif not isinstance(v, types.ModuleType): out.append(n + re.sub(r" at 0x[0-9a-f]+", "", repr(v)))
+    walk(k.cels, k); return hashlib.sha1("\n".join(out).encode()).hexdigest()
+
+
+class Hand:
+    """which drawings this worker inks"""
+    def __init__(s, c, k=0, n=1):
+        s.c, s.k, s.n, s.t = c, k, n, time.time(); p, new = f"{R}/cels/{c}/recipe", recipe(c); old = open(p).read() if os.path.exists(p) else ""; os.makedirs(os.path.dirname(p), exist_ok=True)
+        if old != new: open(f"{p}.{k}", "w").write(new); os.replace(f"{p}.{k}", p); old and print(f"{c}: cels() or its cast has changed, its drawings are made again", flush=True)
+        s.born = os.path.getmtime(p)                                     # drawings older than the recipe are out of date
+
+    def mine(s, layer, i):
+        o = os.environ.get("ONLY")
+        if o: return f"{layer}:{i}" in o.split(",")
+        p = cpath(s.c, layer, i) + ".png"; return i % s.n == s.k and (FORCE or not os.path.exists(p) or os.path.getmtime(p) < s.born)
+
+    def draw(s, st, layer, i, scene, boil=0, **k):
+        """boil: another number gives another hand's lines; keep 0 on a part that holds still"""
+        if s.mine(layer, i): st.draw(cpath(s.c, layer, i), scene, boil, **k); print(f"{s.c} {layer} {i} {time.time() - s.t:.0f}s", flush=True)
+
+    def keep(s, name, value):
+        """notes from the set that shoot() needs: where a hand, a foot or a mouth is in the picture. kept(cut, name) reads them"""
+        p = f"{R}/cels/{s.c}/{name}.json"; os.makedirs(os.path.dirname(p), exist_ok=True); json.dump(value, open(f"{p}.{s.k}", "w"), default=lambda v: v.tolist()); os.replace(f"{p}.{s.k}", p)
+
+
+def kept(c, name): v = json.load(open(f"{R}/cels/{c}/{name}.json")); return np.asarray(v) if isinstance(v, list) else v
+
+
+def near(c, layer, i):
+    if not LOOK or os.path.exists(cpath(c, layer, i) + ".png"): return i
+    h = [int(p[-8:-4]) for p in glob.glob(f"{R}/cels/{c}/{layer}_[0-9][0-9][0-9][0-9].png")]; return min(h, key=lambda q: abs(q - i)) if h else i
+
+
+@functools.lru_cache(24)
+def _read(p):
+    a = cv2.imread(p + ".png", cv2.IMREAD_UNCHANGED) if os.path.exists(p + ".png") else None; q = p[:-2] if p.endswith("_g") else p
+    return a, (tuple(map(int, open(q + ".crop").read().split())) if os.path.exists(q + ".crop") else None)
+
+
+def _lay(a, crop, w, h):
+    a = a.astype(np.float32) / 255
+    if crop is None or (crop[0] == crop[1] == 0 and (crop[2], crop[3]) == (w, h)): return a
+    x, y, cw, ch = crop; o = np.zeros((h, w) + a.shape[2:], np.float32); x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + cw, w), min(y + ch, h)
+    if y1 > y0 and x1 > x0: o[y0:y1, x0:x1] = a[y0 - y:y1 - y, x0 - x:x1 - x]
+    return o
+
+
+def cel(c, layer, i, w=W, h=H):
+    """a drawing back at its place in the picture: colour (not multiplied) and alpha, floats"""
+    a, crop = _read(cpath(c, layer, near(c, layer, i)))
+    if a is None: raise FileNotFoundError(cpath(c, layer, i))
+    a = _lay(a, crop, w, h); return np.ascontiguousarray(a[..., 2::-1]), a[..., 3]
+
+
+def glow(c, layer, i, w=W, h=H):
+    """what glows on that drawing, 0..1: blur it and add it for the halo"""
+    a, crop = _read(cpath(c, layer, near(c, layer, i)) + "_g"); return np.zeros((h, w), np.float32) if a is None else _lay(a, crop, w, h)
+
+
+def crisp(a, s):
+    """an enlarged painting gets the edges of its brush marks back, never past their neighbours, so there are no halos"""
+    k = np.ones((3, 3), np.uint8); return a if s <= 1.15 else np.clip(a + 1.3 * (a - cv2.GaussianBlur(a, (0, 0), 1.7)), cv2.erode(a, k) - .01, cv2.dilate(a, k) + .01).clip(0, 1)
+
+
+@functools.lru_cache(12)
+def bg(name, w=W, h=H):
+    """a painting, filled to w x h, floats"""
+    p = next((p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name}.{e}")), None)
+    if not p: raise FileNotFoundError(f"{PAINT}/{name}.png")
+    a = cv2.imread(p); s = max(w / a.shape[1], h / a.shape[0]); a = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA); y, x = (a.shape[0] - h) // 2, (a.shape[1] - w) // 2; return crisp(np.ascontiguousarray(a[y:y + h, x:x + w, ::-1]).astype(np.float32) / 255, s)
+
+
+def modules(kind): return [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
+
+
+def sheet(name):
+    """a turnaround: front, one side, back, the other side, and close-ups of what the character calls close = (joint, point, width). Judge the design here, where it costs nothing"""
+    import passes, stage
+    from cel import LIGHT
+    f = next(getattr(m, name) for m in modules("cast") if hasattr(m, name)); out = []; g = np.float32([.80, .78, .70]); box = None
+    for ang, close in [(a, 0) for a in (0, -90, 180, 90)] + [(a, 1) for a in (0, -40, -90, 40)] * bool(getattr(f(), "close", None)):
+        w, h = (480, 480); pup = f(); st = stage.Stage(pup, res=(w, h), pct=200); a = np.radians(ang); d = np.array([np.sin(a), -np.cos(a), 0]); st.pose(pup.rest); st.settle(30)
+        for q in st.hangs: passes.swap(q.o, q.mesh())
+        for o, p, k in st.live: passes.swap(o, k(p.W, p.now))
+        if box is None: P = np.concatenate([o.V @ o.W[:3, :3].T + o.W[:3, 3] for o in passes.objects()]); lo, hi = P.min(0), P.max(0); box = (lo + hi) / 2, max(np.hypot(*(hi - lo)[:2]), hi[2] - lo[2]) * 1.06
+        c, wide = box if not close else (st.at(*pup.close[:2]), pup.close[2]); D = 5 * box[1]
+        st.camera(c + d * D + [0, 0, D * .06], c, 36 * D / wide); st.draw(f"{R}/look/_{name}", dict(LIGHT["noon"], **getattr(pup, "scene", {}), sun=(d[1] * -.52 - d[0] * .48, d[0] * .52 - d[1] * .48, -.70)))
+        a = _lay(*_read.__wrapped__(f"{R}/look/_{name}"), w, h)[..., [2, 1, 0, 3]]; out.append(a[..., :3] * a[..., 3:] + g * (1 - a[..., 3:]))
+    s = np.vstack([np.hstack(out[i:i + 4]) for i in range(0, len(out), 4)]); p = f"{R}/look/sheet_{name}.png"; cv2.imwrite(p, (s[..., ::-1] * 255).clip(0, 255).astype(np.uint8)); print(p)
+
+
+def grid(name, *pts):
+    """a painting (or work/frames/.. without its ending) as shoot() sees it, 1920 x 1080, with a line every 100 px"""
+    a = (bg(name)[..., ::-1] * 255).astype(np.uint8).copy() if not name.startswith(("/", "work")) else cv2.imread(name); q = a.copy()
+    for x in range(0, W, 100): cv2.line(q, (x, 0), (x, H), (255, 255, 255), 2 if x % 500 == 0 else 1); cv2.putText(q, str(x), (x + 3, 16), 0, .5, (0, 0, 0), 3); cv2.putText(q, str(x), (x + 3, 16), 0, .5, (255, 255, 255), 1)
+    for y in range(0, H, 100): cv2.line(q, (0, y), (W, y), (255, 255, 255), 2 if y % 500 == 0 else 1); cv2.putText(q, str(y), (3, y - 4), 0, .5, (0, 0, 0), 3); cv2.putText(q, str(y), (3, y - 4), 0, .5, (255, 255, 255), 1)
+    a = cv2.addWeighted(a, .55, q, .45, 0); P = np.array([[float(v) for v in p.split(",")] for p in pts], np.int32)
+    if len(P): cv2.polylines(a, [P], False, (40, 40, 255), 2, cv2.LINE_AA); [cv2.circle(a, tuple(map(int, p)), 5, (40, 40, 255), -1, cv2.LINE_AA) for p in P]
+    os.makedirs(f"{R}/look", exist_ok=True); p = f"{R}/look/grid_{os.path.basename(name)}.png"; cv2.imwrite(p, a); print(p)
+
+
+def main(cmd, *a):
+    global LOOK
+    if cmd in ("sheet", "grid"): return dict(sheet=sheet, grid=grid)[cmd](*a)
+    modules("cuts")
+    if cmd == "list":
+        for c, k in CUTS.items(): print(f"{c:6s} {k.n:5d} frames {k.n / FPS:6.2f} s   cels {len(glob.glob(f'{R}/cels/{c}/*_[0-9][0-9][0-9][0-9].png')):4d}   shot {len(glob.glob(f'{R}/frames/{c}/*.jpg')):5d}   {(k.__doc__ or '').strip().splitlines()[0] if k.__doc__ else ''}")
+        n = sum(k.n for k in CUTS.values()); print(f"{'':6s} {n:5d} frames {n / FPS:6.2f} s"); return
+    c, *a = a; o = CUTS[c]()
+    if cmd == "cel": k, w = (int(a[0]), int(a[1])) if a else (0, 1); o.cels(Hand(c, k, w)); print(c, "cels done", flush=True)
+    elif cmd == "shoot":
+        f0, f1, st = int(a[0]) if a else 0, int(a[1]) if len(a) > 1 else o.n, int(a[2]) if len(a) > 2 else 1; os.makedirs(f"{R}/frames/{c}", exist_ok=True); t = time.time(); q = [cv2.IMWRITE_JPEG_QUALITY, 97, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]
+        for f in range(f0, min(f1, o.n), st): p = f"{R}/frames/{c}/{f:04d}.jpg"; ok, b = cv2.imencode(".jpg", (np.clip(o.shoot(f), 0, 1)[..., ::-1] * 255 + .5).astype(np.uint8), q); open(p + ".tmp", "wb").write(b.tobytes()); os.replace(p + ".tmp", p)
+        print(f"{c} {f0}-{min(f1, o.n)} shot in {time.time() - t:.0f} s", flush=True)
+    elif cmd == "look":
+        LOOK = True; os.makedirs(f"{R}/look", exist_ok=True); p = f"{R}/cels/{c}/recipe"
+        if os.path.exists(p) and open(p).read() != recipe(c): print(f"{c}: these drawings are older than cels() or the cast. For new ones: film.py cel {c}")
+        for f in a: p = f"{R}/look/{c}_{int(f):04d}.png"; cv2.imwrite(p, (np.clip(o.shoot(int(f)), 0, 1)[..., ::-1] * 255 + .5).astype(np.uint8)); print(p, flush=True)
+
+
+if __name__ == "__main__": import film; film.main(*sys.argv[1:])            # the module, not __main__: cuts register themselves there

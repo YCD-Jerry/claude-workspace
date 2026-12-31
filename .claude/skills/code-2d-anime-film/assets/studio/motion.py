@@ -1,0 +1,88 @@
+"""Timing. Times are seconds, frames run at 24 a second. People and animals are drawn on twos (a new drawing every second frame),
+slow or far things on threes, fast flight on ones. Between two poses nothing moves evenly: pick an ease, hold the poses."""
+import numpy as np, math
+
+
+def sm(a, b, x): t = np.clip((x - a) / (b - a + 1e-9), 0, 1); return t * t * (3 - 2 * t)
+
+
+def ease(u, k="io"):
+    """io in and out, io5 the same with more weight, in / out one-sided, over goes past the pose and settles, heave stuck then loose, slip old joints that catch, hold"""
+    u = min(max(u, 0.0), 1.0)
+    if k == "io": return u * u * (3 - 2 * u)
+    if k == "io5": return u ** 3 * (u * (u * 6 - 15) + 10)
+    if k == "in": return u ** 2.4
+    if k == "out": return 1 - (1 - u) ** 2.4
+    if k == "over": return 1 - math.cos(u * math.pi * 1.5) * (1 - u) ** 1.6
+    if k == "heave": return .06 * u / .3 if u < .3 else .06 + .94 * (1 - (1 - (u - .3) / .7) ** 2.2)
+    if k == "slip": v = u * u * (3 - 2 * u); return .55 * v + .45 * (math.floor(v * 3) + ease(v * 3 - math.floor(v * 3), "io5")) / 3
+    if k == "hold": return 0.0 if u < 1 else 1.0
+    return u
+
+
+def lerp(a, b, u):
+    if isinstance(a, (tuple, list, np.ndarray)): return tuple(lerp(x, y, u) for x, y in zip(a, b))
+    return a + (b - a) * u
+
+
+def spec(base, **k): return {**base, **k}
+
+
+def at(keys, t, lag=None):
+    """the pose at time t. keys: [(time, pose, ease into it)], poses are dicts and may leave channels out.
+    lag: {"hand_R": .06} lets a channel arrive later; head, hands, hair and cloth that trail the body are half of what looks alive"""
+    lag = lag or {}; out = {}
+    for c in {c: 0 for _, s, _ in keys for c in s}:
+        q = t - lag.get(c, 0); ks = [(k, s[c], e) for k, s, e in keys if c in s]
+        if q <= ks[0][0]: out[c] = ks[0][1]; continue
+        for (t0, a, _), (t1, b, e) in zip(ks[:-1], ks[1:]):
+            if q <= t1: out[c] = b if isinstance(b, str) else lerp(a, b, ease((q - t0) / max(t1 - t0, 1e-6), e)); break
+        else: out[c] = ks[-1][1]
+    return out
+
+
+def snap(keys, f):
+    """held values, last key at or before f: birds, blinks, glances jump from pose to pose"""
+    v = keys[0][1]
+    for k, x in keys:
+        if f >= k: v = x
+    return v
+
+
+def path(keys, f):
+    """smooth way through [(frame, point), ..]"""
+    t = [k[0] for k in keys]; P = np.array([k[1] for k in keys], float); f = min(max(f, t[0]), t[-1]); i = min(max(np.searchsorted(t, f) - 1, 0), len(t) - 2); m = np.gradient(P, np.array(t, float), axis=0) if len(t) > 1 else P * 0; h = t[i + 1] - t[i]; u = (f - t[i]) / h
+    return (2 * u ** 3 - 3 * u ** 2 + 1) * P[i] + (u ** 3 - 2 * u ** 2 + u) * h * m[i] + (-2 * u ** 3 + 3 * u ** 2) * P[i + 1] + (u ** 3 - u ** 2) * h * m[i + 1]
+
+
+def blink(f, *starts):
+    """eyelids 1 open .. 0 shut for blinks starting at these frames: shut in two frames, open again in four"""
+    for a in starts:
+        if a <= f < a + 6: return (.35, .35, 0, 0, .55, .55)[int(f - a)]
+    return 1.0
+
+
+def shake(p, t, amp, seed=0, turn=("pel_r", "torso", "head"), shift=("pel",), unit=1.0):
+    """a tremor on the drawings themselves. Angles shake in degrees, places in units: never mix them, an arm on two bones turns a shift of 2 cm into a swing of 20 degrees"""
+    r = np.random.default_rng(int(round(t * 24)) * 7 + seed); q = dict(p)
+    for k in turn + shift:
+        if k in q: q[k] = tuple(np.array(q[k], float) + r.normal(size=3) * amp * (.5 if k in turn else .006 * unit))
+    return q
+
+
+def wind(t, T=3.0, a=(1.3, .5, 0)):
+    """force that swells and falls and is back where it began after T seconds: a loop of T * 12 drawings then lasts for any length of shot"""
+    w = 2 * math.pi / T; return np.array(a, float) * (math.sin(w * t) + .5 * math.sin(2 * w * t + 1))
+
+
+def walk(t, speed=1.0, stride=.62, width=.09, lift=.10, at=(0, 0, 0), toe=.0, bob=.022):
+    """a walk along -Y whose feet stay where they land. Returns pel height and offset, feet and turns, to be merged into a pose.
+    t: seconds, speed: units a second, stride: units per step, width: half the gap between the feet"""
+    d = speed * t; n = d / stride; o = {}; y0 = at[1] - d
+    for s, x, ph in (("L", 1, 0.0), ("R", -1, 1.0)):
+        q = (n + ph) / 2; k = math.floor(q); u = q - k                          # one foot's cycle: down for 60 %, in the air for 40 %
+        a = at[1] - (2 * k - ph) * stride - stride * .5; b = a - 2 * stride
+        if u < .6: y, z, r = a, 0.0, -38 * max(0.0, (u - .42) / .18) ** 1.6 + 14 * max(0.0, 1 - u / .08)
+        else: v = (u - .6) / .4; e = v * v * (3 - 2 * v); y = a + (b - a) * e; z = lift * math.sin(math.pi * v) ** .8 * (1.15 - .4 * v); r = -38 * (1 - v) ** 1.5 + 18 * max(0.0, v - .55) / .45
+        o[f"foot_{s}"] = (at[0] + x * width, y, at[2] + z + toe * max(0.0, -r) / 38); o[f"foot_{s}r"] = (-r, 0, 0)
+    c = math.cos(2 * math.pi * n); o["pel"] = (at[0] + .018 * math.cos(math.pi * (n + .1)), y0, at[2] - bob * c); o["pel_r"] = (3, 0, 7 * math.sin(math.pi * (n + .5))); o["torso"] = (2, 0, -11 * math.sin(math.pi * (n + .5))); o["phase"] = n; return o

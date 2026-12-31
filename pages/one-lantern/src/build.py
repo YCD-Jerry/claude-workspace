@@ -1,0 +1,22 @@
+import json,re,os,sys
+D=os.path.dirname(os.path.abspath(__file__))+'/'; R=lambda p:open(D+p,encoding='utf-8').read()
+out=sys.argv[1] if len(sys.argv)>1 else D+'../film.html'
+h=R('01.html').replace('<title>Year of the Sheep 2027</title>','<title>一盏灯 One Lantern</title>').replace('<div id="hint">Shake me</div>','<div id="hint"></div>')
+h=re.sub(r'(<meta name="claude:search" content=")[^"]*',r'\1Animated short film for Chinese New Year 2027, rendered live in three.js',h)
+a=R('02.js'); b=R('03.js'); c=R('04head.js')
+def sub(s,o,n,k=1):
+    assert s.count(o)==k,(o[:80],s.count(o)); return s.replace(o,n)
+a=re.sub(r'const GLYPHS = \{.*?\};?\n',lambda m:'const GLYPHS = '+json.dumps(json.loads(R('glyphs.json')),ensure_ascii=False,separators=(',',':'))+';\n',a,count=1)
+a=sub(a,'ATLAS_N = 5','ATLAS_N = 8'); a=sub(a,'px = 256;','px = 320;')
+a=sub(a,"DEMO = flag('demo'), CAPTURE = DEMO && flag('capture')","DEMO = true, CAPTURE = flag('capture')")
+a=sub(a,'LAMPS.push({ x: v.x, z: v.z,','LAMPS.push({ x: v.x, y: v.y, z: v.z,')
+b=sub(b,'uFlash: { value: 0 } };','uFlash: { value: 0 }, uLane: { value: 0 } };')
+b=sub(b,'uniform sampler2D uPool,uMask; uniform float uFlash;','uniform sampler2D uPool,uMask; uniform float uFlash,uLane;')
+b=sub(b,'vec3 pools(vec3 p,vec3 n,out float ao){','vec3 pools(vec3 p,vec3 n,out float ao){ if(uLane>.5){ ao=1.; return vec3(0.); }')
+b=sub(b,"vT.y-texture2D(uMask,vT.xz/${(2 * MAP).toFixed(1)}+.5).b)","vT.y-(uLane>.5?0.:texture2D(uMask,vT.xz/${(2 * MAP).toFixed(1)}+.5).b))")
+b=sub(b,"float pm=texture2D(uMask,vT.xz/${(2 * MAP).toFixed(1)}+.5).r;","float pm=uLane>.5?vL.y:texture2D(uMask,vT.xz/${(2 * MAP).toFixed(1)}+.5).r;")
+b=sub(b,'function patch(mat, o) {','function patch(mat, o) { mat.userData.o = o;')
+b=sub(b,'{ // light bulbs along every eave\n','let BULB_MAT; { // light bulbs along every eave\n'); b=sub(b,"BULBS.forEach((b, i) => { m.setMatrixAt","BULB_MAT = m.material; BULBS.forEach((b, i) => { m.setMatrixAt")
+c=sub(c,'if (DEMO) { const u = t - 19;','if (false) { const u = t - 19;')
+js=''.join(R(f)+'\n' for f in sorted(os.listdir(D)) if re.match(r'F\d.*\.js$',f))
+open(out,'w',encoding='utf-8').write(h+a+b+c+js+'</script>\n</body>\n</html>\n'); print(out,os.path.getsize(out))

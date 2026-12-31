@@ -140,9 +140,12 @@ def plumage(d):
 
 def dove(up=0.0, tipup=0.0, spread=.6):
     """forest dove for flocks: slim body, arm and hand with separate flight feathers. up: shoulder angle, tipup: angle of the hand"""
-    m = M(); P = [(-.56, .004, .03), (-.50, .030, .035), (-.455, .066, .045), (-.40, .082, .05), (-.34, .074, .035), (-.27, .098, .01), (-.14, .142, -.01), (.02, .150, -.01), (.18, .112, .0), (.32, .062, .01), (.42, .02, .02)]
+    m = M(); P = [(-.500, .008, .052), (-.490, .040, .054), (-.462, .070, .058), (-.420, .090, .062), (-.372, .092, .058), (-.325, .082, .042), (-.27, .096, .016), (-.15, .142, -.012), (.02, .152, -.014), (.18, .112, .0), (.32, .062, .01), (.42, .02, .02)]
     a = np.linspace(0, 2 * math.pi, 18, endpoint=False); V = np.array([[r * math.cos(t), y, z + r * .92 * math.sin(t)] for y, r, z in P for t in a]); k = len(a); F = np.array([[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(len(P) - 1) for j in range(k)])
-    c = np.array([[0, y, z] for y, r, z in P for t in a]); m.add(V, F, BW, 0, unit(V - c)); smooth = lambda u: (lambda q: q * q * (3 - 2 * q))(np.clip(u, 0, 1))
+    c = np.array([[0, y, z] for y, r, z in P for t in a]); m.add(V, F, BW, 0, unit(V - c))
+    for x in (1, -1): m.join(sphere(1.0, BD, 3, 8, 12), T(x * .079, -.435, .076, sx=.012, sy=.023, sz=.023))      # eye and beak
+    b = np.array([[.026 * (1 - v ** 1.4) * math.cos(t), -.482 - .092 * v, .046 - .020 * v + .021 * (1 - v ** 1.4) * math.sin(t)] for v in np.linspace(0, 1, 5) for t in a]); m.add(b, np.array([[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(4) for j in range(k)]), BK, 4)
+    smooth = lambda u: (lambda q: q * q * (3 - 2 * q))(np.clip(u, 0, 1))
     T_, W_ = np.linspace(0, 1, 8), np.array([.42, .72, .92, 1.0, 1.0, .90, .62, .10])
 
     def feather(p, d, e, n, L, w, cls, pid):

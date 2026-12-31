@@ -153,6 +153,7 @@ def after(res=(W, H), pct=150, fine=.9, **k):
 class C07:
     cam, NP = ((0, 0, 0), (0, 10, 0), 42), 6
     sc = dict(GOLD, sun=(-.75, .35, -.35), key=(1.12, 1.03, .88), weight=.42, rim=None, soft=1.0, wander=.05, moss=0, wear=0)
+    crowd = 1.6
     SPOT = [(330, 640, 15, 34), (1500, 590, 19, 34), (900, 610, 26, 28), (640, 470, 44, 36), (1240, 500, 40, 28), (1560, 900, 10, 12)]      # treetop px, distance, birds
 
     def flock(s):
@@ -164,7 +165,21 @@ class C07:
                 # they leave the crown like a fan opening, so the paths do not cross
                 zz = z * g.uniform(.86, 1.25); k = 12 / zz; f0 = 34 + [0, 5, 9, 12, 15, 3][q] + g.gamma(2.0, 3.6); an = math.radians([-98, -112, -104, -100, -110, -120][q] + 19 * u[0] + g.normal() * 6); v = g.uniform(330, 640) * k * 1.15
                 B.append(dict(p=np.array([x + u[0] * 150 * k, y + u[1] * 44 * k]), v=np.array([math.cos(an), math.sin(an)]) * v, z=zz, f0=f0, ph=g.integers(0, 6), turn=-.55 + .16 * u[1] + g.normal() * .05, sp=g.uniform(.85, 1.2), al=g.random() * 9, s=g.uniform(.9, 1.15), c=k))
-        return B
+        # two birds that would melt into one shape: the one that hides more stays home
+        Q = np.full((37, len(B), 2), np.nan); r = np.array([2240 / b["z"] * .46 * b["s"] * .62 for b in B])
+        for f in range(0, 74, 2):
+            for i, b in enumerate(B):
+                q = s.at(b, 34 + f)
+                if q and -80 < q[0][0] < W + 80 and -80 < q[0][1] < H + 80: Q[f // 2, i] = q[0]
+        with np.errstate(invalid="ignore"): d = np.linalg.norm(Q[:, :, None] - Q[:, None], axis=-1)
+        lo, hi = np.minimum(r[:, None], r[None]), np.maximum(r[:, None], r[None]); o = np.nan_to_num(np.clip((lo + hi) * .80 - d, 0, None) / lo) * np.clip((lo / hi - .40) * 3, 0, 1) * np.clip((hi - 16) / 26, 0, 1)
+        for i in range(len(B)): o[:, i, i] = 0
+        o[:6] *= .3; keep = np.ones(len(B), bool)                                  # while they burst out of the crown they may crowd
+        while True:
+            v = (o * keep[:, None] * keep[None]).max(2).sum(0)
+            if v.max() < s.crowd or keep.sum() < 90: break
+            keep[int(v.argmax())] = False
+        return [b for b, k in zip(B, keep) if k]
 
     def at(s, b, f):
         """position and heading of one bird, px; None before it leaves"""

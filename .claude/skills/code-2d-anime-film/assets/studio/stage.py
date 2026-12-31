@@ -225,6 +225,13 @@ class Stage:
         s.crop = crop
         passes.camera(*s.cam, crop)
 
+    def aim(s, at, scale, lens=50, down=4, **k):
+        """the camera set by the painting: the world's origin lies on its pixel `at`, and one unit there is `scale` pixels long, so what stands on
+        pixel x stands at (x - at[0]) / scale. down: degrees the ground is looked down upon"""
+        (W, H), d = s.res, s.res[0] * lens / 36 / scale
+        a = math.radians(down)
+        s.camera((0, -d * math.cos(a), d * math.sin(a)), (0, 0, 0), lens, shift=(0.5 - at[0] / W, (at[1] - H / 2) / W), **k)
+
     # motion ------------------------------------------------------------------------
     def pose(s, pup, pose=None):
         """st.pose(snail, {...}), or st.pose({...}) if there is only one"""

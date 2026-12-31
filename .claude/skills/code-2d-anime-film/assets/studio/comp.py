@@ -308,12 +308,12 @@ def stand(g, C, A, xs, ys, foot=None, blade=26, sink=7, dark=0.42, lean=0.6, squ
     foot: how far below that edge it stands, one height or one for each of xs; left out, it walks on the edge itself, a crest.
     t: the second, and the grass in front of it bends in the wind, to the right (to=1) or the left (-1)"""
     xs, ys = np.asarray(xs, float), np.asarray(ys, float)
-    y = ys + sink if foot is None else np.broadcast_to(np.asarray(foot, float), ys.shape)
+    y = ys + sink if foot is None else np.maximum(np.asarray(foot, float), ys)
     land = _blades(xs.tobytes(), (ys - 4).tobytes(), seed + 2, 20, 0.2)
     s = np.maximum(shadow(A, y, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7)) * land
     g = (g * (1 - dark * s[..., None])).astype(np.float32)
     turf = g
-    if foot is None:  # its edge is the sky's edge
+    if (y - ys).min() < 3 * blade:  # so near the edge the blades would take their colour from the sky
         a, b = max(int(ys.min()) - 3 * blade - 40, 0), min(int(ys.max()) + 60, len(g))
         turf = g.copy()
         turf[a:b] = below(g, xs, ys, top=a, end=b)

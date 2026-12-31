@@ -3,7 +3,7 @@
 建角色和写 `cuts.py` 之前读。函数的参数写在各文件的注释里，这里只讲怎么选、怎么不出错。
 
 - **你来写**：`briefs.py` 画稿，`cast.py` 角色，`cuts.py` 镜头，`score.py` 音乐，`sound.py` 音效。现有内容是蜗牛样片，读懂再换掉。
-- **另外两个样例**，要跑就把里面的文件盖到 `studio/` 上：`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手。
+- **另外两个样例**，要跑就把里面的文件盖到 `studio/` 上：`assets/fox-robin/` 一镜 6 秒，动物，没有配声音；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手。
 - **引擎，一般不动**：geo 造型，rig 关节，animals / birds 动物，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx 特效，plants 植物，motion 节奏，film / run 画和拍（fingerprint 记着什么变了），check 检查，midi / foley 声音，build 打包。
 
 ## 最小的一镜
@@ -90,10 +90,10 @@ class A1:
 
 ## 动物（`animals.py`、`birds.py`，样子见 `animals.jpg`）
 
-fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackbird，现成可用；`./py film.py sheet deer gold -40` 画出它的每个姿势，最后的数是从哪个角度看。在 `cast.py` 里写一句 `def fox(): return beast("fox", **FOX)`（鸟用 `bird`）就能上镜头。要别的，拿最像的一种改数字：`beast("badger", **dict(BEAR, size=.4, coat=(120, 116, 112)))`，两三轮就像了。
+fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackbird，现成可用；`./py film.py sheet deer gold -40` 画出它的每个姿势，最后的数是从哪个角度看。在 `cast.py` 里 `from animals import *`、`from birds import *`，再写 `def fox(): return beast("fox", **FOX)`、`def robin(): return bird("robin", **ROBIN)`，就能上镜头。要别的，拿最像的一种改数字，这就是耳廓狐：`beast("fennec", **dict(FOX, size=.3, coat=(236, 208, 164), socks=None, ears=("point", .15, .42, 30)))`。
 
 ```python
-a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
+a, b = fox(), robin(); st = Stage(a, b); st.aim((900, 905), 620)        # 写在 cels() 里：站在画的这个像素上，那里 1 米 = 620 像素；下面 t 是秒，f 是帧
 p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，前脚踩实，正好停在 to。.42 是体型
 if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl tuck graze stalk leap，howl 嚎 snarl 凶 cower 怕 bow 邀玩：脚一只一只迈过去，不会滑
 p = add(p, head=(0, 0, -40 * ease((t - 4) / .3)), ears=.3)              # 在姿势上另外加戏
@@ -123,7 +123,7 @@ st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着
 背景 `view(bg(..))` → 远处的烟 → `stand(画, *cel(..), xs, ys)` 把角色种进草地 → 近景虚化的草 → 光晕 `screen` → `bloom`。
 
 - `stand` 一次做三件事：影子沿着坡压暗地面，放角色，再把画里的草（连同影子）盖回脚前。`xs, ys` 是画里地面的上沿，用 `film.py grid` 量；站在草地中间就给 `foot=`；加 `t=f / 24`，脚前的草就随风弯。不是草地就自己来：先乘 `1 - .4 * shadow(..)`，再 `over` 角色。
-- 让相机迁就画：调相机高度，使世界原点落在脚该踩的那条线上。
+- 让相机迁就画：`st.aim((900, 905), 620)`，世界原点就落在画的第 900 列、905 行，那里 1 米长 620 像素；想站到第 x 列，位置就是 `(x - 900) / 620`。`stand` 的 `foot=` 填同一个 905。
 - 近景特写：背景放大裁一块，`GaussianBlur` 3 左右。
 - 横摇、跟拍：画要宽（见 painter.md），取用时 `bg(名, 2592, H)`，默认尺寸会把两边裁掉。跟拍：在天上靠 `recipes.flight` 的碎雾掠过镜头，在地上跑用 `recipes.alongside`；别用虚焦的树枝。角色横穿一张宽画用 `lay(画, *cel(..), dx, dy)`。
 - 推拉摇放在 `shoot` 里做，角色和背景用同一个 `view`；想要纵深就让背景走得慢一点。镜头在动时，画角色用更大的画布 `Stage(res=(2400, 1350))`。

@@ -28,6 +28,8 @@ g = np.random.default_rng(12)
 
 
 def at(c, f=0):
+    if c not in S0:
+        raise SystemExit(f"there is no cut {c} in cuts*.py, only {' '.join(S0)}. This music or sound was written for another film")
     return (S0[c] + f) / FPS
 
 

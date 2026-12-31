@@ -310,14 +310,17 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
             wave = 0.08 * np.sin(b[:, 1] * 15 / long) + 0.04 * np.sin(b[:, 1] * 37 / long + 1)
             under = np.interp(y, (-1, 0, 1), (chest, belly, rump)) * (white - 1.10 + wave * white) - 0.05
             under -= 0.55 * belly * max(pose.get("arch", 0.0), 0.0)  # gathered in the run: no white may look out between shoulder and thigh
-            pale = (b[:, 2] < under) & (np.abs(b[:, 1]) < long * 0.56)
+            within = lambda *e: -np.log(sum(np.exp(np.clip(-5 * x, -40, 40)) for x in e)) / 5  # all of these borders, and round where two of them meet
+            pale = within((under - b[:, 2]) / chest, (long * 0.56 - np.abs(b[:, 1])) / chest)
             if white > 0:  # the bib
                 u = q @ along / z
-                pale |= (
-                    (q @ throat / z > chest * (0.52 - 0.35 * white + 0.10 * np.sin(u * 19) + 0.05 * np.sin(u * 47)))
-                    & (c[:, 1] < 0.45 * chest)
-                    & ((np.abs(c[:, 0]) < 0.64 * chest) | (c[:, 1] < -0.6 * chest))  # not over the shoulders when the neck is lowered
+                bibbed = within(
+                    q @ throat / z / chest - (0.52 - 0.35 * white + 0.10 * np.sin(u * 19) + 0.05 * np.sin(u * 47)),
+                    0.45 - c[:, 1] / chest,
+                    0.64 + np.maximum(-c[:, 1] / chest - 0.25, 0) - np.abs(c[:, 0]) / chest,  # not over the shoulders when the neck is lowered
                 )
+                pale = -within(-pale, -bibbed)  # either of the two, with the notch between them filled
+            pale = pale > 0
             cls[i[pale]] = UNDER
             j = np.flatnonzero(cls == FACE)
             h = loc("head", P[j])

@@ -341,7 +341,7 @@ def wings(f, on=9, off=7):
 
 def perk(f, seed=1, calm=1.0):
     """a bird that sits: the head holds, then is somewhere else two frames later; now and then the tail flicks, it blinks. calm: 2 half as often"""
-    r = np.random.default_rng(seed)
+    r, f = np.random.default_rng(seed), max(f, 0)  # it holds still through the frames before the cut
     t, a, b = 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
     while t <= f:
         a, b, s = b, (r.uniform(-14, 8), r.uniform(-18, 18), r.uniform(-62, 62)), t

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (15 GB) in the background.
-# Safe to run again: it only does what is missing, and says how far the models are. Linux or macOS; needs pypi.org, download.pytorch.org,
-# huggingface.co and 20 GB of disk. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
+# Safe to run again: it only does what is missing, and says how far the models are. Linux or macOS; needs 20 GB of disk and
+# huggingface.co *.hf.co *.pytorch.org pypi.org files.pythonhosted.org. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
 set -euo pipefail
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; P="${1:?usage: bash setup.sh PROJECT}"; C="$HOME/.cache/anime-painter"; V="${ANIME_VENV:-$C/venv}"; PY="$V/bin/python"
 say() { printf '%s  %s\n' "$(date +%T)" "$*"; }

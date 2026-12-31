@@ -1,0 +1,193 @@
+"""7 反转: it looks up too. 8 它想走: a chain of tails, all of them out."""
+
+from cuts_0 import *
+from cuts_b import Two
+from cuts_d import Cold
+
+
+@cut("c701", 96)
+class C701(Cold):
+    """it did it! .. There is a warm breath on its neck"""
+
+    AT, M, DOWN = (900, 1010), 1040, 4
+    LOOK, BLUR = (760, 620, 1.5), 3.4
+    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+    BREATH, TURN = 40, 56
+
+    def play(s, f):
+        proud = 1 - ease((f - s.BREATH - 4) / 4)
+        freeze = ease((f - s.BREATH - 2) / 4)
+        turn = ease((f - s.TURN) / 9)
+        up = ease((f - s.TURN - 10) / 14)
+        p = stay("stand", 0.05, 0, 62, neck=(-14 * proud - 24 * up, 0, -52 * turn), head=(-6 * proud - 24 * up, 0, -8 - 60 * turn + 20 * up))
+        p = add(p, z=0.004 * math.sin(f * 2.4) * freeze)
+        return dict(kid=dict(p, ribs=0.8, brow=0.7 * float(proud) - float(freeze), wide=float(freeze), look=(0.7 * float(freeze) * float(1 - turn), 0.4 * float(up)), ears=0.35 * float(freeze), up=20.0 - 50 * float(freeze), wag=18 * math.sin(f * 0.5) * float(proud), eyes=1.0))
+
+    def over(s, a, f):
+        # warm air out of a very large nose, from above and behind
+        q = []
+        p = fx.Plume(3)
+        for i in range(f + 1):
+            for b in (s.BREATH - 6, s.BREATH + 34):
+                if b <= i < b + 14:
+                    p.emit(1, 470, 360, 420, 210, (26, 60), (0.8, 1.5), 16, 16, 2.6, 2.2, 26, 0, i / 24, 0.35)
+            p.step(1 / 24, -30)
+        q = p.draw(f // 2 / 12)
+        if q:
+            C, A = fx.smoke(q, [(0.72, 0.78, 0.94), (0.60, 0.67, 0.86), (0.50, 0.57, 0.78), (0.42, 0.49, 0.71)], soft=9.0, calm=0.7)
+            a = over(a, C, A, 0.55)
+        return super().over(a, f)
+
+
+class Giants(Cold):
+    """where the flock was"""
+
+    WHO = (kid, bear, elder, lynx, badger)
+    REARED = dict(REAR)
+
+
+@cut("c702", 156)
+class C702(Giants):
+    """a bear, a wolf, a lynx, a badger, and four fleeces in the snow"""
+
+    PIC, LOOK, BLUR, SKYLINE = "lowsky", None, 0.0, 800
+    AT, M, DOWN = (960, 985), 400, 2
+    WHO = (kid, bear, elder, lynx, badger, functools.partial(hide, "h1"), functools.partial(hide, "h2"), functools.partial(hide, "h3"))
+    ROWS = (("bear", ("bear",), 0.9), ("elder", ("elder",), 0.45), ("lynx", ("lynx",), 0.40), ("fleeces", ("h1", "h2", "h3"), 0.25, 60), ("badger", ("badger",), 0.10), ("kid", ("kid",), -0.45))
+    LENSMOVE = [(0, (960, 700, 1.42)), (18, (960, 700, 1.42)), (92, (960, 540, 1.0)), (155, (960, 540, 1.0))]
+
+    def play(s, f):
+        t = f / 24
+        roar = path([(0, [0.75]), (60, [0.95]), (100, [0.8]), (155, [0.6])], f)[0]
+        b = dict(REAR, at=(0.05, 0.9, 0), turn=(0, 0, 18), jaw=float(roar))
+        b = add(b, z=0.01 * math.sin(t * 2.4), head=(2.5 * math.sin(t * 5), 0, 0))
+        e = stay("snarl", -1.35, 0.45, 46, jaw=0.75, brow=0.8)
+        l = stay("snarl", 1.45, 0.40, -44, jaw=0.7, brow=0.8)
+        g = stay("snarl", 0.92, 0.10, -30, jaw=0.6, brow=0.8)
+        k = stay("stand", -0.22, -0.45, 164, neck=(-22, 0, 0), head=(-20, 0, 6), up=-30, ears=0.3)
+        out = dict(bear=b, elder=add(e, z=0.004 * math.sin(f * 2.3)), lynx=add(l, z=0.004 * math.sin(f * 2.1 + 1)), badger=add(g, z=0.004 * math.sin(f * 2.6 + 2)), kid=add(k, z=0.003 * math.sin(f * 2.5)))
+        for n, x, y, a, z in (("h1", 0.70, 0.30, 70, 1.0), ("h2", -0.92, 0.20, 110, 0.72), ("h3", 1.92, 0.22, 60, 0.56)):
+            out[n] = dict(at=(x, y, 0.0), turn=(0, 0, a), flat=0.85, size=z)
+        return out
+
+
+@cut("c703", 168)
+class C703(Giants):
+    """the wolves are gone. One after the other notices what it is standing next to"""
+
+    AT, M, DOWN = (960, 950), 560, 6
+    LOOK, BLUR = (1100, 580, 1.2), 1.0
+    ROWS = (("bear", ("bear",), 1.0), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
+    BEATS = dict(badger=20, lynx=52, elder=84, bear=116)
+
+    def play(s, f):
+        # who looks at whom, from the smallest to the largest
+        Q = s.BEATS
+        shut = lambda b: 0.55 * (1 - ease((f - b) / 6))
+        jump_ = lambda b: path([(0, [0]), (b + 7, [0]), (b + 10, [1]), (b + 17, [0]), (168, [0])], f)[0]
+        big_ = lambda b: float(ease((f - b - 6) / 3))
+        g = stay("stand", 0.52, 0.0, -38, neck=(4, 0, 0), jaw=float(shut(Q["badger"])))
+        g = add(g, neck=(-16 * ease((f - Q["badger"]) / 8), 0, 30 * ease((f - Q["badger"]) / 8)), head=(-14 * ease((f - Q["badger"]) / 8), 0, 44 * ease((f - Q["badger"]) / 8)), z=0.05 * jump_(Q["badger"]))
+        l = stay("stand", 1.12, 0.40, -52, jaw=float(shut(Q["lynx"])))
+        u = ease((f - Q["lynx"]) / 8)
+        l = add(l, neck=(4 * u, 0, -24 * u), head=(4 * u, 0, -46 * u), z=0.05 * jump_(Q["lynx"]))
+        e = stay("stand", -0.98, 0.35, 46, jaw=float(shut(Q["elder"])))
+        u = ease((f - Q["elder"]) / 8)
+        e = add(e, neck=(-14 * u, 0, -6 * u), head=(-16 * u, 0, -4 * u), z=0.05 * jump_(Q["elder"]))
+        u = ease((f - Q["bear"]) / 14)
+        b = stay("stand", 0.10, 1.0, -8, jaw=float(shut(Q["bear"])), neck=(10, 0, 0), head=(6, 0, 0))
+        look = snap([(0, 0.0), (Q["bear"] + 2, 38.0), (Q["bear"] + 18, -36.0), (Q["bear"] + 34, 0.0)], f)
+        b = add(b, neck=(10 * u, 0, 0.4 * look), head=(8 * u, 0, 0.6 * look))
+        k = stay("stand", -0.30, -0.10, 168, neck=(-16, 0, 0), head=(-10, 0, snap([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f)), up=-34, ears=0.2)
+        W_ = lambda n: dict(wide=big_(Q[n]), brow=-big_(Q[n]), ears=0.5 * big_(Q[n]))
+        return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")))
+
+
+# 8 ------------------------------------------------------------------------------------------------------
+class After(Cold):
+    """the wind has gone down"""
+
+    AIR = (-0.4, 0.2, 0)
+
+    def over(s, a, f):
+        a = flakes(a, f, n=170, wind=-20, op=0.7)
+        return flakes(a, f, True, n=16, wind=-22, op=0.6)
+
+
+@cut("c801", 108)
+class C801(After):
+    """so there is one sheep. It stands in the middle, and nobody dares to look at it"""
+
+    AT, M, DOWN = (960, 905), 430, 8
+    WHO = (kid, bear, elder, lynx, badger, lamb)
+    ROWS = (("bear", ("bear",), 1.25, 2), ("elder", ("elder",), 0.75, 2), ("lynx", ("lynx",), 0.60, 2), ("badger", ("badger",), 0.15, 2), ("lamb", ("lamb",), 0.0), ("kid", ("kid",), -0.10))
+    LENSMOVE = [(0, (960, 540, 1.0)), (107, (960, 575, 1.10))]
+
+    def play(s, f):
+        away = ease((f - 14) / 18)
+        q = dict(bear=stay("sit", 0.42, 1.25, 34, neck=(20 * away, 0, 26 * away), head=(16 * away, 0, 22 * away), ears=0.5 * float(away), eyes=blink(f, 60)),
+                 elder=stay("stand", -1.25, 0.75, -52, neck=(26 * away, 0, 0), head=(8 * away, 0, -14 * away), ears=0.7 * float(away)),
+                 lynx=stay("stand", 1.62, 0.60, 58, neck=(20 * away, 0, 0), head=(10 * away, 0, 18 * away), ears=0.6 * float(away)),
+                 badger=stay("stand", 0.98, 0.15, 74, neck=(16 * away, 0, 0), head=(10 * away, 0, 0), ears=0.5 * float(away)),
+                 kid=stay("stand", -0.98, -0.10, -58, neck=(24 * away, 0, 0), head=(12 * away, 0, -10 * away), ears=0.7 * float(away), up=-40.0, ribs=0.8))  # fmt: skip
+        look = snap([(0, 0.0), (36, -44.0), (58, 46.0), (82, 0.0)], f)
+        l = stay("stand", 0.0, 0.0, 4, neck=(-10, 0, 0.35 * look), head=(-10, 0, 0.65 * look), eyes=blink(f, 48, 92))
+        return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l)
+
+
+@cut("c802", 108)
+class C802(After):
+    """better to go. Not looking back"""
+
+    AT, M, DOWN = (900, 915), 560, 6
+    LOOK, BLUR = (960, 590, 1.15), 0.8
+    WHO = (kid, lamb)
+    ROWS = (("lamb", ("lamb",), 0.30), ("kid", ("kid",), 0.0))
+    GO, STOP = 30, 84
+
+    def play(s, f):
+        turn = ease((f - s.GO) / 14, "io")
+        w = gait((f - s.GO - 10) / 24, "walk", 0.42, speed=0.36, heading=-90, stop=(s.STOP - s.GO - 10) / 24, to=(-1.05, 0, 0))
+        a = stay("stand", -0.42, 0, 60, neck=(20, 0, 0), head=(8, 0, 0))
+        p = change(a, add(w, neck=(34, 0, 0), head=(4, 0, 0)), turn)
+        p = dict(p, turn=(0, 0, 60 - 150 * turn), at=(p["at"][0] if f > s.GO + 10 else lerp(-0.42, w["at"][0], turn), 0, 0))
+        back = path([(0, [0]), (s.STOP - 2, [0]), (s.STOP + 8, [1]), (108, [1])], f)[0]
+        p = add(p, neck=(-10 * back, 0, 20 * back), head=(-6 * back, 0, 30 * back))
+        l = stay("stand", 0.62, 0.30, -72, neck=(-4, 0, 0), eyes=blink(f, 44))
+        step = gait((f - 66) / 24, "walk", 0.31, speed=0.30, heading=-80, at=(0.62, 0.30, 0))
+        return dict(kid=dict(p, ribs=0.8, ears=0.75, up=-46.0, brow=-0.7, eyes=0.72 * blink(f, 64)), lamb=l if f < 66 else step)
+
+    def under(s, a, f):
+        P = [(*s.xy(x, -0.02), 1.0, s.GO + 12 + (-0.5 - x) * 74) for x in np.arange(-0.52, -1.0, -0.12)]
+        return tracks(a, P, 13, f, dark=0.55)
+
+
+@cut("c803", 216)
+class C803(Two, After):
+    """the same frame as on the first night. It has nothing on now, and the lamb leans on it all the same"""
+
+    PIC, SHADE, SNOWY, SKYLINE = "treedawn", DUSK, True, 600
+    LOOK = (900, 760, 2.0)
+    LEAN, SOFT = 62, 112
+
+    def play(s, f):
+        L = s.LEAN
+        come = gait(f / 24, "walk", 0.31, heading=-84, stop=(L - 8) / 24, to=(0.30, 0.06, 0))
+        u = ease((f - L + 8) / 12)
+        rest = stay("stand", 0.09, 0.06, -86, neck=(14, 14, 0), head=(6, 24, 0))
+        l = change(come, rest, u)
+        l["at"] = (lerp(come["at"][0], 0.09, u), 0.06, 0)
+        nuz = math.sin((f - L) * 0.45) * (L < f < L + 28)
+        l = add(l, head=(0, 5 * nuz, 5 * nuz))
+        shut = ease((f - L - 6) / 10)
+        stiff = path([(0, [0]), (L - 6, [0]), (L, [1]), (s.SOFT, [1]), (s.SOFT + 34, [0]), (216, [0])], f)[0]
+        down = ease((f - s.SOFT) / 40)
+        # head hanging, turned away; then stiff; then its chin comes down on the lamb
+        k = stay("stand", s.X, -0.06, 80, neck=(20 * (1 - stiff) * (1 - down) - 4 * stiff + 6 * down, 0, 0), head=(16 - 10 * stiff + 12 * down, 8 * down, -8 - 14 * (1 - down)))
+        k = add(k, z=-0.02 * down + 0.003 * math.sin(f * 2.2) * stiff)
+        eyes = path([(0, [0.6]), (L - 6, [0.6]), (L, [1]), (s.SOFT + 6, [1]), (s.SOFT + 36, [0]), (216, [0])], f)[0]
+        return dict(kid=dict(k, ribs=0.7, eyes=float(eyes), wide=0.6 * float(stiff), brow=-0.9, ears=0.6 - 0.2 * float(stiff), up=-30.0, tear=float(sm(s.SOFT + 30, s.SOFT + 70, f)), look=(0.1, -0.6 * float(stiff))), lamb=dict(l, eyes=float(1 - shut), ears=0.3 * float(shut)))
+
+    def over(s, a, f):
+        a = flakes(a, f, n=150, wind=-16, op=0.7)
+        return flakes(a, f, True, n=16, wind=-18, op=0.55)

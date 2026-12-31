@@ -1,0 +1,265 @@
+"""1 羊圈: an empty fold, one fleece left, a flock far off. A hungry fox has an idea."""
+
+from cuts_0 import *
+
+TITLE, LANG, POSTER = "狐狸尾巴", "zh", ("c906", 100)
+ALT = "雪原黎明，一只羊羔用鼻子把小狐狸露在外面的红尾巴轻轻塞回羊皮底下。"
+
+
+def hungry(p):
+    return dict(p, ribs=1.0)
+
+
+@cut("c101", 120)
+class C101(Scene):
+    """Nobody lives here any more. Something small and red comes along"""
+
+    PIC, SHADE, AT, M, DOWN = "fold", None, (560, 930), 250, 6
+    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+    SKYLINE, BLADE, AIR = 640, 20, (1.2, 0.2, 0)
+    LENSMOVE = [(0, (960, 540, 1.0)), (119, (985, 552, 1.07))]
+    STOP = 78
+
+    def play(s, f):
+        t = f / 24
+        p = gait(t, "walk", 0.42, heading=90, stop=s.STOP / 24, to=(0.25, 0, 0))
+        tired = 1 - ease((f - 86) / 14)
+        up = ease((f - 88) / 12)
+        p = add(p, neck=(24 * tired - 6 * up, 0, 0), head=(6 * tired - 6 * up, 0, -8 * up))
+        return dict(kid=dict(hungry(p), ears=0.75 * tired, up=-34 * tired - 10))
+
+    def over(s, a, f):
+        t = f // 2 / 12
+        return over(a, *fx.windlines(t, 5, 4, speed=1500, length=(300, 700), wd=2.2, op=0.35)) if 20 < f < 70 else a
+
+
+class Wall(Scene):
+    """inside the shed, along the wall"""
+
+    PIC, WIDE, FLOOR = "wall", 2592, 968
+    PEGS, HIGH = (-3.02, -2.14, -1.26, -0.38, 0.50), 1.16  # five pegs. One fleece
+    M, DOWN, SKYLINE = 640, 4, 880
+    AIR = (0, 0, 0)
+
+
+@cut("c102", 144)
+class C102(Wall):
+    """four empty pegs, and one that is not"""
+
+    AT = (2090 - 0.5 * 640, 968)  # on the wide painting: the last peg stands at 2090
+
+    def cels(s, h):
+        P = [peg() for _ in s.PEGS]
+        for i, p in enumerate(P):
+            p.name = f"peg{i}"
+        st = Stage(k := kid(), w := hide(), *P, res=(s.WIDE, H))
+        d = W * s.LENS / 36 / s.M
+        a = math.radians(s.DOWN)
+        st.camera((0, -d * math.cos(a), d * math.sin(a)), (0, 0, 0), s.LENS * W / s.WIDE, shift=(0.5 - s.AT[0] / s.WIDE, (s.AT[1] - H / 2) / s.WIDE))
+        for p, x in zip(P, s.PEGS):
+            st.pose(p, dict(at=(x, 0.55, s.HIGH), s=1.15))
+        for f in range(-24, s.n):
+            st.pose(w, dict(at=(s.PEGS[4], 0.42, s.HIGH - 0.02), turn=(0, 1.2 * math.sin(f / 20), 0), hang=1, size=0.52))
+            # it has been standing there, looking up; its nose goes
+            sniff = 2.2 * (abs(math.sin(f * 0.55)) if (f // 18) % 2 else 0)
+            p = stay("stand", s.PEGS[4] - 0.62, 0.0, 66, neck=(-20 + sniff, 0, 0), head=(-20 - sniff, 0, 0), ribs=1.0, up=-20)
+            st.pose(k, alive(p, f))
+            st.step(1 / 24, (0.2, 0.1, 0))
+            if f == 0:
+                st.show("peg")
+                h.draw(st, "pegs", 0, DAY)
+            if f >= 0 and f % 2 == 0:
+                st.show("hide.")
+                (f // 2) % 6 == 0 and h.draw(st, "hide", f // 2, DAY)
+                st.show("kid.")
+                f >= 60 and h.draw(st, "kid", f // 2, DAY)
+            st.show()
+
+    def empty(s):
+        """what has hung there for years leaves a pale place on the wall, and a wisp of wool on the peg"""
+        a = bg("wall", s.WIDE, H).copy()
+        Y, X = np.mgrid[0:H, 0 : s.WIDE].astype(np.float32)
+        for i, x in enumerate(s.PEGS):
+            px, py = s.AT[0] + x * s.M * 0.90, s.AT[1] - s.HIGH * s.M * 0.90 - 24
+            u = (X - px) / 120
+            v = (Y - py - 190) / 215
+            q = np.abs(u) ** 2.6 * (1 + 0.5 * v) + np.abs(v) ** 3.0 + 0.10 * np.sin(X / 19 + i) + 0.08 * np.sin(Y / 23 + 2 * i)
+            a *= 1 + 0.16 * sm(1.05, 0.92, q)[..., None] * np.float32([1.0, 0.95, 0.86])
+        return a
+
+    def shoot(s, f):
+        a = s.empty()
+        w = s.WIDE
+        for name, d, sh in (("pegs", 0, 0.45), ("hide", f // 2 // 6 * 6, 0.40)):
+            C, A = cel(s.name, name, d, w, H)
+            q = cv2.GaussianBlur(np.roll(np.roll(A, 16, 1), 14, 0), (0, 0), 5)
+            a = over(a * (1 - sh * q[..., None]), C, A)
+        if f >= 60:
+            C, A = cel(s.name, "kid", f // 2, w, H)
+            sh = shadow(A, s.foot(0), 0.7, 0.14, 6) * sm(s.foot(0) - 60, s.foot(0) - 20, Y_)
+            a = over(a * (1 - 0.42 * sh[..., None]), C, A)
+        cx = path([(0, [960 - 250]), (14, [960 - 250]), (104, [1632]), (143, [1632])], f)[0]
+        return bloom(view(a, cx, 540, 1.0), 0.86, 0.2)
+
+
+@cut("c103", 84)
+class C103(Wall):
+    """hungry. And then it hears something"""
+
+    PIC, LOOK, BLUR = "wall", (1500, 600, 1.5), 3.0
+    AT, M, DOWN, SKYLINE = (760, 1330), 1500, 3, 1070
+    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+
+    def play(s, f):
+        # it looks at its belly, which speaks; then the ears are up before the head is
+        down = path([(-24, [0]), (6, [0]), (20, [1]), (46, [1]), (56, [0]), (84, [0])], f)[0]
+        out = ease((f - 50) / 9)
+        p = stay("stand", 0.0, 0.0, 62, neck=(8 + 20 * down - 14 * out, 0, -26 * down), head=(6 + 14 * down - 10 * out, 6 * down, -44 * down + 34 * out))
+        p = add(p, z=0.012 * math.sin(f * 1.9) * (24 < f < 40))
+        return dict(kid=dict(p, ribs=1.0, up=-30, ears=float(path([(0, [0.75]), (42, [0.75]), (47, [-0.05]), (84, [0])], f)[0]), eyes=blink(f, 12, 66), brow=-0.8 * (1 - out)))
+
+
+@cut("c104", 108)
+class C104(Scene):
+    """through the door: a few sheep, and a lamb among them"""
+
+    PIC, AT, M, DOWN, LENS = "plain", (1060, 742), 112, 7, 60
+    WHO = (big, lank, trim, low, lamb)
+    ROWS = (("far", ("trim", "lank"), 1.0, 2), ("near", ("big", "low"), 0.0, 2), ("lamb", ("lamb",), -0.5))
+    SKYLINE, BLADE, SINK = 545, 9, 3
+    LENSMOVE = [(0, (960, 540, 1.0)), (107, (1010, 560, 1.10))]
+
+    def play(s, f):
+        t = f / 24
+        hop = gait(t, "trot", 0.31, speed=1.25, heading=-90 if f > 54 else 90, at=(-0.9, -0.5, 0) if f <= 54 else (-0.9 + 1.25 * 54 / 24 * 2, -0.5, 0))
+        return dict(big=graze(0.9, 0.0, -80, f, 1), lank=graze(2.6, 1.0, 100, f, 2), trim=graze(-1.6, 1.0, 70, f, 3), low=graze(-0.6 + 2.9, -0.1, -100, f, 4), lamb=add(hop, z=0.10 * abs(math.sin(t * 7))))
+
+    def cels(s, h):
+        super().cels(h)
+        # the fox in front of us, a dark shape against the light
+        st = Stage(k := kid())
+        st.aim((560, 1290), 1150, 50, 4)
+        for f in range(-24, s.n):
+            up = ease((f - 40) / 10)
+            st.pose(k, alive(stay("stand", 0, 0, 158, neck=(6 - 14 * up, 0, 4), head=(0, 6 * up, 8), ears=0.0, up=-30), f))
+            st.step(1 / 24, (0.4, 0.1, 0))
+            if f >= 0 and f % 2 == 0:
+                h.draw(st, "watch", f // 2, dict(DAY, key=(0.52, 0.42, 0.42), amb=(0.30, 0.25, 0.30), dark=(0.20, 0.17, 0.22), rim=(255, 222, 170)))
+
+    def over(s, a, f):
+        # the frame of the door
+        X = X_ + 6 * np.sin(Y_ / 47) + 3 * np.sin(Y_ / 13)
+        m = np.maximum(sm(236, 226, X), sm(1716, 1726, X + 0.02 * Y_))
+        m = np.maximum(m, sm(74, 66, Y_ + 5 * np.sin(X_ / 60)))
+        a = over(a, np.float32([0.150, 0.115, 0.110]), m)
+        edge = np.maximum(sm(8, 0, np.abs(X - 234)), sm(8, 0, np.abs(X + 0.02 * Y_ - 1722)))
+        a = over(a, np.float32([0.42, 0.32, 0.25]), edge * 0.7)
+        return over(a, *cel(s.name, "watch", f // 2))
+
+
+@cut("c105", 96)
+class C105(Wall):
+    """it looks at the lamb, it looks at the fleece. Oh"""
+
+    PIC, LOOK, BLUR = "wall", (1500, 600, 1.7), 4.0
+    AT, M, DOWN, SKYLINE = (900, 1560), 1900, 2, 1075
+    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+
+    def play(s, f):
+        turn = ease((f - 44) / 12)  # from the door (right) over its shoulder to the wall (left, up)
+        lick = path([(0, [0]), (14, [0]), (19, [0.42]), (26, [0.30]), (32, [0]), (96, [0])], f)[0]
+        gulp = path([(0, [0]), (30, [0]), (35, [1]), (41, [0]), (96, [0])], f)[0]
+        idea = path([(0, [0]), (58, [0]), (63, [1]), (96, [0.8])], f)[0]
+        p = stay("stand", 0.0, 0.0, 40, neck=(2 + 6 * gulp - 4 * idea, 0, -40 * turn), head=(-2 + 5 * gulp - 7 * turn, -4 * turn, 14 - 54 * turn), jaw=lick)
+        return dict(kid=dict(p, ears=0.15 - 0.2 * idea, eyes=blink(f, 46) * (1 + 0.12 * idea), brow=-0.5 * idea, wide=0.30 * idea, look=(0, 0.3)))
+
+
+@cut("c106", 84)
+class C106(Wall):
+    """up, and down it comes"""
+
+    PIC = "wall"
+    LOOK = (1632 * 1.0, 540, 1.0)
+    AT, WHO = (780, 968), (kid, hide)
+    ROWS = (("hide", ("hide",), 0.42), ("kid", ("kid",), 0.0), ("over", ("hide",), -0.1))
+    HOLD = 38  # its teeth are in it
+
+    def back(s, f):
+        a = C102.empty(C102)
+        return view(a, 1632, 540, 1.0)
+
+    def seen(s, name, f):
+        return dict(hide=f < s.HOLD, over=f >= s.HOLD, kid=f < s.HOLD + 16)[name]
+
+    def play(s, f):
+        t = f / 24
+        x = 0.5
+        g = jump(None, (x - 0.55, 0, 0), (x + 0.10, 0, 0), 0.42, 0.50)
+        t0 = s.HOLD / 24 - (g["off"] + g["down"]) / 2  # it bites at the top of its leap
+        p = jump(t - t0, (x - 0.55, 0, 0), (x + 0.10, 0, 0), 0.42, 0.50) if t > t0 else stay("stand", x - 0.55, 0, 90)
+        p = add(p, neck=(-22, 0, 0), head=(-16, 0, 0)) if f < s.HOLD + 6 else p
+        p = dict(p, ribs=1.0, jaw=float(path([(0, [0]), (s.HOLD - 10, [0]), (s.HOLD - 4, [0.8]), (s.HOLD, [0.1]), (84, [0.1])], f)[0]))
+        if f < s.HOLD:
+            w = dict(at=(s.PEGS[4], 0.42, s.HIGH - 0.02), hang=1, size=0.52)
+        else:
+            u = min((f - s.HOLD) / 15, 1)
+            fall = u * u
+            d = max(0.0, 1 - (f - s.HOLD - 15) / 9) if f > s.HOLD + 15 else 0
+            wob = 0.06 * math.sin(f * 1.3) * (f > s.HOLD + 24)
+            over_it = ease((f - s.HOLD - 9) / 7)  # it comes down on the fox, and there is a heap with somebody in it
+            w = dict(at=(x + 0.04 * u + 0.03 * wob, -0.05, (s.HIGH - 0.62) * (1 - fall) + 0.02), turn=(-20 * (1 - u) + 30 * wob, 8 * (1 - u) + 40 * wob, 90 * u), hang=max(0.0, 1 - 2.2 * u), full=over_it * (1 - 0.18 * d + 1.2 * wob), size=0.52)
+        return dict(kid=p, hide=w)
+
+    def plant(s, a, C, A, y, f, name=""):
+        if name == "hide":
+            q = cv2.GaussianBlur(np.roll(np.roll(A, 16, 1), 14, 0), (0, 0), 5)
+            return over(a * (1 - 0.40 * q[..., None]), C, A)
+        return floor(a, C, A, s.foot(y))
+
+    def under(s, a, f):
+        C, A = cel("c102", "pegs", 0, s.WIDE, H)
+        k = lambda q: view(q, 1632, 540, 1.0)
+        return over(a, k(C), np.clip(k(np.ascontiguousarray(A)), 0, 1))
+
+
+def floor(a, C, A, foot, dark=0.42, lean=0.7):
+    """on boards or earth: a shadow, and the dark where it touches"""
+    s = np.maximum(shadow(A, foot, lean, 0.14, 6), 0.9 * cv2.GaussianBlur(np.roll(A, 9, 0) * (Y_ > foot - 40), (0, 0), 8)) * sm(foot - 60, foot - 20, Y_)
+    return over(a * (1 - dark * np.clip(s, 0, 1)[..., None]), C, A)
+
+
+@cut("c107", 144)
+class C107(Wall):
+    """a sheep! But for the tail"""
+
+    PIC, LOOK, BLUR = "wall", (1632, 640, 1.18), 1.2
+    AT, M, DOWN, SKYLINE = (900, 995), 980, 4, 930
+    WHO = (kid, hide)
+    ROWS = (("heap", ("hide",), 0.0), ("kid", ("kid",), 0.0))
+    POP, BACK, IN = 26, 64, 92  # its head comes out; it looks round; the tail goes in
+
+    def seen(s, name, f):
+        return (f < s.POP) == (name == "heap")
+
+    def plant(s, a, C, A, y, f, name=""):
+        return floor(a, C, A, s.foot(y - 0.10))
+
+    def play(s, f):
+        wob = 0.05 * math.sin(f * 1.1) + 0.03 * math.sin(f * 2.3)
+        heap = dict(at=(0.02 + 0.3 * wob, 0, 0.02 + 0.05 * abs(wob) * 4), turn=(40 * wob, 60 * wob, 90), full=1.0 + 1.8 * wob, size=0.52)
+        u = (f - s.POP) / 7
+        low = dict(z=-0.44, mid=(-6, 0, 0), neck=(-14, 0, 0), paws=POSES["lie"]["paws"])
+        p = stay("stand", 0, 0, 90)
+        rise = ease((f - s.POP - 20) / 12)
+        shake = math.sin(f * 1.9) * (1 - rise) * (0 < f - s.POP - 6 < 13)
+        p = dict(p, **{k: lerp(v, p[k], rise) if k != "paws" else p[k] for k, v in low.items()}) if rise > 0.99 else dict(change(dict(p, **low), p, rise), at=(0, 0, 0), turn=(0, 0, 90))
+        up = ease(u, "over") if u < 1 else 1.0
+        p = add(p, neck=(24 * (1 - up), 0, 0), head=(20 * (1 - up), 26 * shake, 0))
+        # over its shoulder: there is the tail. A moment. Then it is gone, and nobody has seen it
+        back = path([(0, [0]), (s.BACK, [0]), (s.BACK + 9, [1]), (s.IN + 8, [1]), (s.IN + 20, [0]), (143, [0])], f)[0]
+        us = path([(0, [0]), (s.IN + 16, [0]), (s.IN + 26, [1]), (143, [1])], f)[0]
+        p = add(p, neck=(-6 * back, 0, -44 * back), head=(4 * back, 0, -66 * back - 40 * us))
+        out = path([(0, [1]), (s.IN - 8, [1]), (s.IN + 4, [0]), (143, [0])], f)[0]
+        shock = path([(0, [0]), (s.BACK + 7, [0]), (s.BACK + 11, [1]), (s.IN - 6, [0.7]), (s.IN + 4, [0]), (143, [0])], f)[0]
+        flop = path([(0, [0.9]), (s.POP + 6, [0.1]), (s.BACK + 7, [0]), (s.BACK + 11, [0.8]), (s.IN, [0.3]), (143, [0])], f)[0]
+        return dict(hide=heap, kid=worn(p, out=float(out), wag=26 * math.sin(f * 0.42) * (f < s.BACK + 6), up=20.0, flop=float(flop), wide=0.8 * float(shock), brow=-float(shock), look=(-0.2, 0), eyes=blink(f, s.POP + 12, s.IN + 34), jaw=float(path([(0, [0]), (s.IN + 28, [0]), (s.IN + 33, [0.22]), (s.IN + 42, [0]), (143, [0])], f)[0])))

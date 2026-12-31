@@ -99,12 +99,12 @@ class C09:
         D, F = fx.Plume(3), fx.Plume(8); E = [fx.Soil(20 + i) for i in range(2)]; s.dust = []; s.earth = []
         for f in range(s.n):
             q = s.J[str(f)]; t = f / 24
-            for a, b_, key, n, vy, r in ((26, 112, "knee", 1.4, -26, (18, 54)), (70, 116, "hand", 1.4, -44, (16, 50)), (118, 134, "footR", 1.2, -30, (16, 46))):
-                if a <= f < b_ and (f * 7) % 10 < n * 7: D.emit(1 + (f % 3 == 0), q[key][0], min(q[key][1] + 20, 1790), -10, vy, r, (1.3, 2.6), 90, 22, 1.9, 1.0, 8, .30, t, .8)
-            if f == 152:
-                x, y = q["footR"][:2]
-                for d in (-1, 1): F.emit(40, x + d * 90, 1772, d * 760, -120, (26, 74), (1.2, 2.6), 80, 16, 2.0, 2.3, 22, .34, t, .7); D.emit(20, x + d * 110, 1750, d * 420, -190, (30, 84), (1.3, 2.7), 90, 24, 2.0, 1.9, 22, .30, t, .7)
-            if f == 126: D.emit(34, 420, 1700, 90, -120, (24, 80), (1.4, 2.8), 120, 40, 1.9, 1.2, 12, .38, t, .9)
+            for a, b_, key, n, vy, r in ((26, 112, "knee", 1.4, -26, (34, 82)), (70, 116, "hand", 1.4, -40, (34, 78)), (118, 134, "footR", 1.2, -30, (34, 76))):
+                if a <= f < b_ and (f * 7) % 10 < n * 7: D.emit(1 + (f % 3 == 0), q[key][0], min(q[key][1] + 40, 1800), -10, vy, r, (1.4, 2.8), 100, 18, 2.0, 1.0, 8, .12, t, .8, flat=(.55, .85))
+            if 152 <= f < 163:                                          # the foot comes down: a low bank rolls away from it to both sides, out from behind the grass
+                x = q["footR"][0]; k = 1 - (f - 152) / 13
+                for d in (-1, 1): F.emit(4, x + d * 130, 1810, d * 1050 * k, -26 * k, (62, 128), (1.0, 2.1), 120, 9, 2.2, 2.2, 12, .08, t, .55, flat=(.48, .76)); F.emit(2, x + d * 60, 1800, d * 300 * k, -190 * k, (60, 120), (.9, 1.8), 90, 12, 1.9, 2.4, 16, .08, t, .5, flat=(.62, .88))
+            if 126 <= f < 133: D.emit(4, 400, 1740, 60, -110 * (1 - (f - 126) / 9), (54, 118), (1.5, 2.8), 130, 26, 2.0, 1.3, 12, .12, t, .7, flat=(.6, .9))      # the old tree goes down behind it
             for x0, y0, x1, y1, ln, k, ph in q["pour"]:
                 if k > .03: E[0].emit(64 * k * abs(x1 - x0) / 220 + 10 * k, (x0, y0), (x1, y1), (0, 40), (.9, 5.4), t, 5, ph, .42 * k)
             E[0].step(1 / 24, 6, 1790); D.step(1 / 24, 5); F.step(1 / 24, 5); s.dust.append((D.draw(t), F.draw(t))); s.earth.append((E[0].G.astype(np.float32).copy(), E[0].d.draw(t)))
@@ -116,8 +116,8 @@ class C09:
     def shoot(s, f):
         if s.J is None: s.still()
         i = f // 2; d = f - f % 2; t = d / 24; q = s.J[str(d)]; w, h = s.w, s.h; a = s.b
-        tone = [(.95, .84, .68), (.80, .69, .60), (.60, .53, .55), (.45, .41, .48)]
-        Db, Df = s.dust[d]; C, A = fx.smoke(Db, tone, w=w, h=h, soft=2.6, calm=.6); a = a * (1 - A[..., None] * .90) + C * .90
+        tone = [(.98, .88, .70), (.88, .77, .63), (.72, .63, .57), (.58, .51, .52)]
+        Db, Df = s.dust[d]; C, A = fx.smoke(Db, [tuple(v * .90 for v in q_) for q_ in tone], w=w, h=h, soft=3.0, calm=.75); a = a * (1 - A[..., None] * .84) + C * .84
         C, A = cel("c09", "robot", i, "auto", w, h); k = 1 - s.m
         # air between us and it, warm toward the gap in the leaves
         hz = np.clip(.03 + .20 * sm(1350, 1820, s.Y) + (field(560, 200, t * 14, 0, t * .15, seed=4, w=w, h=h) - .5) * .20, 0, .6)[..., None]; air = np.float32([.80, .71, .52]) * (1 - .22 * sm(900, 1700, s.Y))[..., None]
@@ -125,7 +125,7 @@ class C09:
         G, pf = s.earth[d]
         if len(G): C, Ap = fx.soil(G, pf, ((.33, .23, .19), (.52, .37, .26), (.82, .62, .39)), ((.90, .76, .55), (.78, .64, .48), (.62, .51, .43), (.52, .43, .39)), .40, w, h); a = a * (1 - (Ap * k)[..., None]) + C * k[..., None]
         g = cv2.resize(glow("c09", "robot", i, "auto", w, h), (w // 4, h // 4), interpolation=cv2.INTER_AREA); g = cv2.GaussianBlur(g, (0, 0), 4) * .5 + cv2.GaussianBlur(g, (0, 0), 14) * .9; a = screen(a, np.float32([.95, .55, .20]) * (np.clip(cv2.resize(g, (w, h)), 0, 1) * k)[..., None])
-        if Df: C, A = fx.smoke(Df, tone, w=w, h=h, soft=2.2, calm=.6); a = a * (1 - A[..., None] * .92) + C * .92
+        if Df: C, A = fx.smoke(Df, tone, w=w, h=h, soft=2.6, calm=.75); o = .92 * (1 - float(sm(172, 198, d))); a = a * (1 - A[..., None] * o) + C * o
         a = over(a, s.low, s.g)
         if s.bm is None or s.bk != d // 6: s.bk = d // 6; s.bm = beams((1560, -260), 118, 30, 2 + d / 24 * .25, 8, reach=2700, w=w, h=h, soft=16)
         a = screen(a, np.float32([.62, .47, .25]) * s.bm[..., None] * .42)

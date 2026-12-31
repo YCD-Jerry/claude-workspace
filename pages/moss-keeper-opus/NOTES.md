@@ -50,3 +50,12 @@ gold.
 | 14a | 4.5 s | Beside it in the air. The bird has kept up. |
 | 14b | 8 s | Golden sky. A curving trail of light and mist. |
 | 15 | 10 s | The empty clearing. A piece of its hat, a bird, leaves in the beams. おわり |
+
+## Learned on the way
+
+- Smoke is drawn wrong before it is lit wrong. Small puffs read as popcorn. Few flat tones, big
+  overlapping puffs, broad light and shade, and a birth hidden behind grass or the frame edge read as smoke.
+- A trail should age, not tear: the edge softens, it spreads on the wind, then it takes on the colour of the sky.
+- Shake angles in degrees and places in metres. Mixed up, a hand jumps between two poses, and an average
+  difference check does not see it. `check.py swing` does.
+- Look at stills full size. Contact sheets hide half of the faults.

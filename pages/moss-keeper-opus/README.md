@@ -16,6 +16,7 @@ The film was made the way a cel film is made, by the programs in [`studio/`](stu
 | Backgrounds | painted from written briefs and own layouts by an open-weights image model (Z-Image-Turbo, Apache-2.0) run locally; odd spots are covered and painted again | `briefs.py` `layouts.py` `paintd.py` `retouch.py` |
 | Opening picture | the robot is drawn by its rig; the tree, roots, ferns and flowers on it come from the painted forest; then the painter goes over the whole once, lightly | `plate01.py` |
 | Camera, light, mist, grading | own compositing, cut by cut | `comp.py` `cuts_a.py` `cuts_b.py` `cuts_c.py` |
+| Checks | jumps between drawings, trembling joints, random stills, page test in a browser | `check.py` `play_test.js` |
 | Music and sound | original score played by the free MuseScore General soundfont; every other sound is synthesised | `score.py` `sound.py` |
 
 No frame, character or melody comes from an existing film. Studio Ghibli was a reference for style only.

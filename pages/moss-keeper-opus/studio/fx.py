@@ -138,14 +138,15 @@ class Cloud3:
         """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far, and of that age in seconds.
         press: nearer than this they spread but no longer swell"""
         A = [q for q in s.p if 0 <= (t - q["t"]) / q["life"] < 1 and age[0] <= t - q["t"] < age[1]]
+        s.ages = []
         if not A: return []
         X = proj(np.array([q["P"] for q in A])); o = []
         for q, (x, y, d) in zip(A, X):
             if d < near or d >= far: continue
             a = (t - q["t"]) / q["life"]; r = q["r"] * (.55 + (q["grow"] - .55) * (1 - (1 - a) ** 2.4)) * f / max(d, press); u = q["dis"] or dis
             if r > 1400 or not (-r < x < W + r and -r < y < H + r): continue
-            o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - u) / (1 - u)), 1.0, -f * math.log(d)))
-        o.sort(key=lambda v: v[9]); return shaded(o, light, k0)
+            o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - u) / (1 - u)), 1.0, -f * math.log(d), t - q["t"]))
+        o.sort(key=lambda v: v[9]); s.ages = [v[10] for v in o]; return shaded([v[:10] for v in o], light, k0)
 
 
 # a ring of wind, seen from above ----------------------------------------------------------

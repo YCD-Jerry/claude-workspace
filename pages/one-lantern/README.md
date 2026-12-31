@@ -1,6 +1,6 @@
 # 一盏灯 · One Lantern
 
-![](poster.jpg)
+[![](poster.jpg)](one-lantern.mp4)
 
 44 秒羊年贺岁短片，1920×1080。**看片：[one-lantern.mp4](one-lantern.mp4)**
 

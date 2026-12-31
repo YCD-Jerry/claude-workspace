@@ -14,7 +14,7 @@ import fx
 from cast import *
 from cast import NONE
 from cel import LIGHT
-from comp import H, W, bend, bloom, field, gusts, over, patch, screen, shadow, sm, stand, title, view
+from comp import H, W, bend, bloom, field, gusts, over, patch, screen, shadow, sm, stand, sway, title, view
 from film import FORCE, bg, cel, cpath, cut, kept
 from motion import at, blink, breath, ease, lerp, path, snap
 from stage import Stage
@@ -44,6 +44,18 @@ def picture(name, look=None, blur=0.0, night=None):
     if look is not None or w > W:
         a = view(a, *(look or (w / 2, H / 2, 1.0)))
     return (cv2.GaussianBlur(a, (0, 0), blur) if blur else a).astype(np.float32)
+
+
+GRASS = ("plain", "tree")
+
+
+@functools.lru_cache(4)
+def meadow(name, look, sky):
+    """1 where painted grass is free to move, more of it near us; 0 in the sky and on the snow between it"""
+    a = picture(name, look)
+    m = sm(0.24, 0.42, cv2.GaussianBlur(1 - a.min(2) / np.maximum(a.max(2), 1e-3), (0, 0), 5)).astype(np.float32)
+    m = cv2.GaussianBlur(cv2.erode(m, np.ones((17, 17), np.uint8)), (0, 0), 12)
+    return m * np.clip((Y_ - sky - 20) / (H - sky), 0, 1) ** 0.8
 
 
 def drift(a, C, A, foot, sink=7.0, dark=0.75, lean=0.7, squash=0.16, seed=1, tint=BLUE):
@@ -122,7 +134,8 @@ class Scene:
         if o is None or len(o[1]) != len(m) or np.abs(m - o[1]).max() > s.STILL:
             o = last[name] = (i, m, o[2] + 1 if o else 0)
         p, src = cpath(s.name, name, i), cpath(s.name, name, o[0])
-        if o[2] % h.n != h.k or (not FORCE and os.path.exists(p + ".png") and os.path.getmtime(p + ".png") >= h.born):
+        done = os.path.exists(p + ".png") and (i == o[0] or (os.path.exists(src + ".png") and os.path.samefile(p + ".png", src + ".png")))
+        if o[2] % h.n != h.k or (done and not FORCE and os.path.getmtime(p + ".png") >= h.born):
             return
         if i == o[0]:
             st.show(*[w + "." for w in who])
@@ -159,8 +172,15 @@ class Scene:
         return cel(s.name, name, f // 2 // k * k)
 
     # shooting ------------------------------------------------------------------------------------------
+    BREEZE = 6.0  # pixels that the wind moves the nearest grass of the painting
+
     def back(s, f):
-        return picture(s.PIC, s.LOOK, s.BLUR, s.SHADE)
+        a = picture(s.PIC, s.LOOK, s.BLUR, s.SHADE)
+        if s.PIC not in GRASS or s.BLUR > 4 or not s.BREEZE:
+            return a
+        to = 1 if s.AIR[0] > 0 else -1
+        lit = 1 + (gusts(f / 24, 0.11, to) - 1) * sm(s.SKYLINE, s.SKYLINE + 70, Y_)[..., None]
+        return sway(a, f / 24, meadow(s.PIC, s.LOOK, s.SKYLINE), s.BREEZE, to) * lit
 
     def under(s, a, f):
         return a
@@ -182,7 +202,7 @@ class Scene:
         a = s.under(s.back(f), f)
         for name, who, y, *k in s.ROWS:
             a = s.between(a, name, f)
-            if s.seen(name, f):
+            if s.seen(name, f - f % 2):  # drawings change on even frames, layers too
                 a = s.plant(a, *s.layer(name, f, k[0] if k else 1), y(f) if callable(y) else y, f, name)
         a = s.over(a, f)
         if s.LENSMOVE:
@@ -217,6 +237,12 @@ def graze(x, y, heading, f, seed=0):
     """head in the grass: it nibbles, and takes a step with its head now and then"""
     t = f / 24 + seed * 2.3
     return stay("graze", x, y, heading, head=(3 * math.sin(t * 9) * (math.sin(t * 1.1) > -0.4), 0, 5 * math.sin(t * 0.9)), neck=(1.5 * math.sin(t * 1.7), 0, 6 * math.sin(t * 0.7 + seed)))
+
+
+def in_mouth(st):
+    """the place and the turn of something the fox holds in its mouth"""
+    k = st.cast["kid"]
+    return k.W["head"] @ T(*k.mouth[1]) @ T(s=1 / 0.42)
 
 
 def flakes(a, f, near=False, wind=-26.0, n=None, op=0.8, seed=6, fall=62.0, tone=(0.97, 0.98, 1.0)):

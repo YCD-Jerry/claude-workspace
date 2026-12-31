@@ -345,8 +345,8 @@ class C601(Cold):
 class C602(Cold):
     """one, two. And then one as large as a tent, and a paw like a tree stump"""
 
-    AT, M, DOWN = (960, 930), 640, 5
-    LOOK, BLUR = (1536, 620, 1.4), 2.4
+    AT, M, DOWN = (960, 948), 1010, 5  # legs, no heads: who they are is not said yet
+    LOOK, BLUR = (1536, 640, 1.7), 4.5
     WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger)
     ROWS = (("lynx", ("lynx",), 0.50, 2), ("badger", ("badger",), 0.40, 2), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
     A, B, C = 12, 34, 64
@@ -356,19 +356,19 @@ class C602(Cold):
 
     def play(s, f):
         q = {}
-        for n, b, x, y, z, a in (("hide", s.A, -1.12, 0.0, 0.60, 60), ("hide2", s.B, 1.02, 0.10, 0.44, 120), ("hide3", s.C, -0.02, -0.05, 1.12, 84)):
+        for n, b, x, y, z, a in (("hide", s.A, -0.62, 0.0, 0.50, 60), ("hide2", s.B, 0.66, 0.10, 0.40, 120), ("hide3", s.C, 0.02, -0.08, 1.12, 84)):
             u = np.clip((f - b + 9) / 9, 0, 1)
             q[n] = dict(at=(x, y, 1.2 * (1 - u * u) + 0.01), turn=(-30 * (1 - u), 24 * (1 - u), a), flat=0.15 + 0.7 * float(ease((f - b + 1) / 10)), size=z)
         step = path([(0, [0]), (s.C + 10, [0]), (s.C + 24, [1]), (108, [1])], f)[0]
-        q["bear"] = stay("stand", 0.18 - 0.14 * step, 0.35, 88, paws=((0, -0.22 * step, 0.18 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
-        q["lynx"] = stay("stand", -0.92, 0.50, 90)
-        q["badger"] = stay("stand", 1.12, 0.40, 90)
+        q["bear"] = stay("stand", 0.40 - 0.10 * step, 0.35, 88, paws=((0, -0.22 * step, 0.18 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
+        q["lynx"] = stay("stand", -0.80, 0.50, 90)
+        q["badger"] = stay("stand", 0.98, 0.36, 90)
         return q
 
     def over(s, a, f):
         N = [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)]
         B = []
-        for b, x, k in ((s.A, -1.12, 0.7), (s.B, 1.02, 0.6), (s.C, 0.0, 1.6)):
+        for b, x, k in ((s.A, -0.62, 0.9), (s.B, 0.66, 0.8), (s.C, 0.0, 2.2)):
             px, py = s.xy(x, 0)
             B += [(b, px - 60 * k, py, k, -1), (b, px + 60 * k, py, k, 1)]
         q = puff(f, B, N, seed=8)

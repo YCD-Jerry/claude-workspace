@@ -376,6 +376,9 @@ SKIN = np.array(
 )
 
 
+CLOUD = np.array([c for c in fib(110) if c[2] > -0.25])
+
+
 def hide(name="hide"):
     """a fleece without anybody in it. hang 1: on a peg by its hood; else flat 0: crumpled, in the air .. 1: spread on the ground, its hood towards -Y. size: that of the wearer"""
     g = np.random.default_rng(4)
@@ -400,8 +403,11 @@ def hide(name="hide"):
         at = lambda p: (w[:3, :3] @ (np.asarray(p, float) * z)) + w[:3, 3]
         q = lerp(1.0, 0.62, fl * (1 - hg))
         S = [ball(at(p), np.array([r, r, r * q]) * z * (1 + 0.45 * full), FLEECE, w[:3, :3], k=0.05 * z) for p, r in zip(P, rad)]
+        if fl > 0.4 and hg < 0.5 and full < 0.3:  # the wool stands up in small clouds
+            S += [ball(at(p + [dx, dy, 0.055]), 0.066 * z, FLEECE, k=0.016 * z) for p in P for dx, dy in ((0.05, 0.05), (-0.05, -0.04))]
         if full > 0.3:
-            S.append(ball(at((0, 0, 0.12)), np.array([0.30, 0.46, 0.34]) * full * z, FLEECE, w[:3, :3], k=0.08 * z))
+            S = [ball(at((0, 0, 0.10)), np.array([0.30, 0.46, 0.34]) * full * z, FLEECE, w[:3, :3], k=0.05 * z)]
+            S += [ball(at(c * full * [0.31, 0.47, 0.36] + [0, 0, 0.10]), 0.118 * z, FLEECE, k=0.020 * z) for c in CLOUD]
         m = soft(S, k=0.05 * z, h=0.026 * z * pose.get("fine", 1.0), lean=0.3)
         for x in (1, -1):  # its two ears
             e = flap(dict(r=0.215 * z), x)

@@ -131,7 +131,8 @@ class C104(Scene):
 
     def play(s, f):
         t = f / 24
-        hop = gait(t, "trot", 0.31, speed=1.25, heading=-90 if f > 54 else 90, at=(-0.9, -0.5, 0) if f <= 54 else (-0.9 + 1.25 * 54 / 24 * 2, -0.5, 0))
+        go = lambda f: 1.25 / 24 * (min(f, 50) + sum(1 - i / 4 for i in range(1, 5) if f > 50 + i) - max(0, f - 60))  # there, a turn on the spot, and back
+        hop = dict(gait(t, "trot", 0.31, speed=1.25), at=(-0.9 + go(f), -0.5, 0), turn=(0, 0, 90 - 180 * ease((f - 50) / 12)))
         return dict(big=graze(0.9, 0.0, -80, f, 1), lank=graze(2.6, 1.0, 100, f, 2), trim=graze(-1.6, 1.0, 70, f, 3), low=graze(-0.6 + 2.9, -0.1, -100, f, 4), lamb=add(hop, z=0.10 * abs(math.sin(t * 7))))
 
     def cels(s, h):
@@ -147,13 +148,14 @@ class C104(Scene):
                 h.draw(st, "watch", f // 2, dict(DAY, key=(0.52, 0.42, 0.42), amb=(0.30, 0.25, 0.30), dark=(0.20, 0.17, 0.22), rim=(255, 222, 170)))
 
     def over(s, a, f):
-        # the frame of the door
-        X = X_ + 6 * np.sin(Y_ / 47) + 3 * np.sin(Y_ / 13)
-        m = np.maximum(sm(236, 226, X), sm(1716, 1726, X + 0.02 * Y_))
-        m = np.maximum(m, sm(74, 66, Y_ + 5 * np.sin(X_ / 60)))
-        a = over(a, np.float32([0.150, 0.115, 0.110]), m)
-        edge = np.maximum(sm(8, 0, np.abs(X - 234)), sm(8, 0, np.abs(X + 0.02 * Y_ - 1722)))
-        a = over(a, np.float32([0.42, 0.32, 0.25]), edge * 0.7)
+        # the frame of the door: the boards of the shed, against the light
+        X, Y = X_ + 2.0 * np.sin(Y_ / 61) + 1.2 * np.sin(Y_ / 17), Y_ + 1.5 * np.sin(X_ / 71)
+        m = np.maximum(sm(238, 234, X), sm(1718, 1722, X + 0.02 * Y_))
+        m = np.maximum(m, sm(74, 70, Y))
+        wood = picture("wall", (1310, 420, 1.0)) * np.float32([0.30, 0.24, 0.25])
+        lit = np.maximum(sm(26, 0, 236 - X) * (X < 240), sm(26, 0, X + 0.02 * Y_ - 1720) * (X > 1600))
+        lit = np.maximum(lit, sm(18, 0, 72 - Y) * (Y < 76))[..., None]
+        a = over(a, wood * (1 + 1.6 * lit) + np.float32([0.10, 0.06, 0.02]) * lit, m)
         return over(a, *cel(s.name, "watch", f // 2))
 
 
@@ -182,33 +184,43 @@ class C106(Wall):
     LOOK = (1632 * 1.0, 540, 1.0)
     AT, WHO = (780, 968), (kid, hide)
     ROWS = (("hide", ("hide",), 0.42), ("kid", ("kid",), 0.0), ("over", ("hide",), -0.1))
-    HOLD = 38  # its teeth are in it
+    HOLD, DOWN_, OVER = 36, 44, 58  # its teeth are in it; its feet are on the ground; it is under it
 
     def back(s, f):
         a = C102.empty(C102)
         return view(a, 1632, 540, 1.0)
 
     def seen(s, name, f):
-        return dict(hide=f < s.HOLD, over=f >= s.HOLD, kid=f < s.HOLD + 16)[name]
+        return dict(hide=f < s.HOLD, over=f >= s.HOLD, kid=True)[name]
 
     def play(s, f):
-        t = f / 24
-        x = 0.5
-        g = jump(None, (x - 0.55, 0, 0), (x + 0.10, 0, 0), 0.42, 0.50)
+        t, x = f / 24, 0.5
+        g = jump(None, (x - 0.52, 0, 0), (x + 0.04, 0, 0), 0.42, 0.52)
         t0 = s.HOLD / 24 - (g["off"] + g["down"]) / 2  # it bites at the top of its leap
-        p = jump(t - t0, (x - 0.55, 0, 0), (x + 0.10, 0, 0), 0.42, 0.50) if t > t0 else stay("stand", x - 0.55, 0, 90)
-        p = add(p, neck=(-22, 0, 0), head=(-16, 0, 0)) if f < s.HOLD + 6 else p
+        p = jump(t - t0, (x - 0.52, 0, 0), (x + 0.04, 0, 0), 0.42, 0.52) if t > t0 else stay("stand", x - 0.52, 0, 90)
+        p = add(p, neck=(-22, 0, 0), head=(-16, 0, 0)) if f < s.HOLD else p
+        # the thing is heavier than it thought, and larger
+        u = ease((f - s.DOWN_ - 1) / 10)
+        if u > 0:
+            low = dict(STAND, z=-0.44, mid=(-6, 0, 0), neck=(62, 0, 0), head=(-8, 0, 0), ears=1.0, paws=tuple(map(tuple, POSES["lie"]["paws"])))
+            p = dict(change(dict(p), low, u), turn=(0, 0, 90))
+        wag = max(0, f - s.OVER - 6)
         p = dict(p, ribs=1.0, jaw=float(path([(0, [0]), (s.HOLD - 10, [0]), (s.HOLD - 4, [0.8]), (s.HOLD, [0.1]), (84, [0.1])], f)[0]))
-        if f < s.HOLD:
-            w = dict(at=(s.PEGS[4], 0.42, s.HIGH - 0.02), hang=1, size=0.52)
-        else:
-            u = min((f - s.HOLD) / 15, 1)
-            fall = u * u
-            d = max(0.0, 1 - (f - s.HOLD - 15) / 9) if f > s.HOLD + 15 else 0
-            wob = 0.06 * math.sin(f * 1.3) * (f > s.HOLD + 24)
-            over_it = ease((f - s.HOLD - 9) / 7)  # it comes down on the fox, and there is a heap with somebody in it
-            w = dict(at=(x + 0.04 * u + 0.03 * wob, -0.05, (s.HIGH - 0.62) * (1 - fall) + 0.02), turn=(-20 * (1 - u) + 30 * wob, 8 * (1 - u) + 40 * wob, 90 * u), hang=max(0.0, 1 - 2.2 * u), full=over_it * (1 - 0.18 * d + 1.2 * wob), size=0.52)
-        return dict(kid=p, hide=w)
+        p.update(tail=(-6 * u, 0, 0), up=float(lerp(p.get("up", 0.0), 26.0, u)), wag=24 * math.sin(wag * 0.5) * min(1, wag / 6))
+
+        def held(st):
+            """in its mouth; then it comes down over its head"""
+            if f < s.HOLD:
+                return dict(at=(s.PEGS[4], 0.42, s.HIGH - 0.02), hang=1, size=0.52)
+            m = in_mouth(st)[:3, 3]
+            v = min(1.0, (f - s.HOLD) / 3)
+            m = lerp(np.array([s.PEGS[4], 0.42, s.HIGH - 0.02]), m + [0.03, -0.10, 0.04], v)
+            k = float(ease((f - s.DOWN_ + 2) / (s.OVER - s.DOWN_ + 2)))
+            wob = 0.05 * math.sin(f * 1.1) * (f > s.OVER)
+            at = np.add(lerp(np.array(m), np.array([x + 0.17 + 0.3 * wob, -0.06, 0.02]), k), [0, 0, 0.16 * math.sin(math.pi * k)])
+            return dict(at=tuple(at), turn=(-24 * math.sin(math.pi * k) + 30 * wob, 14 * math.sin((f - s.HOLD) * 0.5) * (1 - k) + 40 * wob, 90 * k), hang=max(0.0, 1 - 2.6 * k), full=float(sm(0.35, 1.0, k)) * (1 + 0.9 * wob), size=lerp(0.52, 0.66, k))
+
+        return dict(kid=p, hide=held)
 
     def plant(s, a, C, A, y, f, name=""):
         if name == "hide":
@@ -235,18 +247,19 @@ class C107(Wall):
     PIC, LOOK, BLUR = "wall", (1632, 640, 1.18), 1.2
     AT, M, DOWN, SKYLINE = (900, 995), 980, 4, 930
     WHO = (kid, hide)
-    ROWS = (("heap", ("hide",), 0.0), ("kid", ("kid",), 0.0))
+    ROWS = (("kid", ("kid",), 0.0), ("heap", ("hide",), 0.0))
     POP, BACK, IN = 26, 64, 92  # its head comes out; it looks round; the tail goes in
 
     def seen(s, name, f):
-        return (f < s.POP) == (name == "heap")
+        return f < s.POP or name == "kid"
 
     def plant(s, a, C, A, y, f, name=""):
         return floor(a, C, A, s.foot(y - 0.10))
 
     def play(s, f):
         wob = 0.05 * math.sin(f * 1.1) + 0.03 * math.sin(f * 2.3)
-        heap = dict(at=(0.02 + 0.3 * wob, 0, 0.02 + 0.05 * abs(wob) * 4), turn=(40 * wob, 60 * wob, 90), full=1.0 + 1.8 * wob, size=0.52)
+        hup = float(ease((f - s.POP + 6) / 5))  # it gathers itself
+        heap = dict(at=(0.13 + 0.3 * wob, -0.06, 0.02), turn=(30 * wob, 40 * wob, 90), full=1.0 + 0.9 * wob + 0.10 * hup, size=0.66)
         u = (f - s.POP) / 7
         low = dict(z=-0.44, mid=(-6, 0, 0), neck=(-14, 0, 0), paws=POSES["lie"]["paws"])
         p = stay("stand", 0, 0, 90)
@@ -262,4 +275,8 @@ class C107(Wall):
         out = path([(0, [1]), (s.IN - 8, [1]), (s.IN + 4, [0]), (143, [0])], f)[0]
         shock = path([(0, [0]), (s.BACK + 7, [0]), (s.BACK + 11, [1]), (s.IN - 6, [0.7]), (s.IN + 4, [0]), (143, [0])], f)[0]
         flop = path([(0, [0.9]), (s.POP + 6, [0.1]), (s.BACK + 7, [0]), (s.BACK + 11, [0.8]), (s.IN, [0.3]), (143, [0])], f)[0]
+        if f < s.POP:
+            under = dict(p, **low, turn=(0, 0, 90))
+            under.update(neck=(62, 0, 0), head=(-8, 0, 0), ears=1.0)
+            return dict(hide=heap, kid=dict(under, ribs=1.0, up=26.0, wag=24 * math.sin(f * 0.5)))
         return dict(hide=heap, kid=worn(p, out=float(out), wag=26 * math.sin(f * 0.42) * (f < s.BACK + 6), up=20.0, flop=float(flop), wide=0.8 * float(shock), brow=-float(shock), look=(-0.2, 0), eyes=blink(f, s.POP + 12, s.IN + 34), jaw=float(path([(0, [0]), (s.IN + 28, [0]), (s.IN + 33, [0.22]), (s.IN + 42, [0]), (143, [0])], f)[0])))

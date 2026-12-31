@@ -62,7 +62,9 @@ def members(m, k):
             for b in reversed(n.bases):
                 r = isinstance(b, ast.Name) and find(m, b.id)
                 r and r[1] and q.update(members(*r))
-            q.update({v: (m, t) for t in n.body for v in ([t.name] if hasattr(t, "name") else made(t))})
+            own = {v: (m, t) for t in n.body for v in ([t.name] if hasattr(t, "name") else made(t))}
+            q.update({"super." + v: [*q.get("super." + v, ()), q[v]] for v in own if v in q})  # what it overrides, for super().cels(h)
+            q.update(own)
     return q
 
 
@@ -82,6 +84,8 @@ def fingerprint(cut, part):
             if isinstance(n, ast.Attribute):
                 if n.attr in has:  # s.leaf
                     walk(*has[n.attr], has)
+                if isinstance(n.value, ast.Call) and getattr(n.value.func, "id", "") == "super":
+                    [walk(*x, has) for x in has.get("super." + n.attr, ())]
                 r = isinstance(n.value, ast.Name) and find(m, n.value.id)
                 if r and r[1] is None:  # fx.water
                     done.add(id(n.value))
@@ -105,7 +109,7 @@ def fingerprint(cut, part):
     if k in read(m)[0]:
         has = members(m, k)
         part in has and walk(*has[part], has)
-        for q, n in has.values() if part == "shoot" else ():
+        for q, n in (v for w, v in has.items() if w[:6] != "super.") if part == "shoot" else ():
             isinstance(n, ast.FunctionDef) or walk(q, n, has)
     else:  # made in a loop or a function: then everything counts
         out += [open(p, encoding="utf-8").read() for p in sorted(glob.glob(f"{HERE}/*.py")) if own(os.path.basename(p))]

@@ -122,12 +122,6 @@ class C204(Row):
         return q
 
 
-def in_mouth(st):
-    """the place and the turn of something the fox holds in its mouth"""
-    k = st.cast["kid"]
-    return k.W["head"] @ T(*k.mouth[1]) @ T(s=1 / 0.42)
-
-
 @cut("c205", 132)
 class C205(Scene):
     """see? Grass. Lovely"""

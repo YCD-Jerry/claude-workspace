@@ -8,6 +8,7 @@ import fx
 
 GOLD = dict(sun=(-.80, .24, -.50), key=(1.14, 1.01, .78), sky=(.70, .72, .80), skydir=(-.2, .1, -1), amb=(.53, .57, .69), dark=(.35, .40, .52), rim=(255, 234, 182), rimdir=(.8, -.6, 3.0), moss=.25,
             weight=.78, ink=(36, 30, 38), inklit=(104, 62, 40), inkgreen=(30, 48, 34), leafrnd=.45, leafrim=False, fol=(1.02, 1.0, .95), soft=4.5)
+BLUE = (1.10, 1.06, .98)                                                    # the bird's back stays blue in golden light
 LAMP = dict(eyes=1.0, lamp=.95, lampat=(0, -.8775, 1.844, 2, -1.62))
 SOIL_L, SOIL_D = (.56, .40, .27), (.33, .23, .20)
 
@@ -293,9 +294,10 @@ class C10:
             J[f] = dict(brim=[*P[i0, :2].round(1).tolist(), *P[i1, :2].round(1).tolist()], head=bl.proj([(st.W["head"] @ [0, -.7, .6, 1])[:3]])[0].round(1).tolist())
             if f % 2 == 0: h.draw(st, "robot", f // 2, dict(s.sc, look=(q["lx"], q["ly"])))
         pts_save(h, "pts", J); b = Perch(st, h, "c10", *s.cam); st.solo(True)
+        from bird import BEAT
         for f in range(12, 84):
-            P, Q = s.path(f), s.path(f + 1); d = Q - P; yaw = math.degrees(math.atan2(d[0], -d[1])); fl, fo = [(64, 0), (18, 0), (-32, .05), (2, .45)][f % 4] if not 33 <= f < 38 else (4, .3)
-            b.draw(f, P, yaw=yaw, pitch=-math.degrees(math.atan2(d[2], np.hypot(d[0], d[1]))) * .8 + 6, roll=-12, scene=s.sc, flap=fl, fold=fo, tuck=1, spread=.4)
+            P, Q = s.path(f), s.path(f + 1); d = Q - P; yaw = math.degrees(math.atan2(d[0], -d[1])); fl, fo = BEAT[f % 4] if not 33 <= f < 38 else (0, 1)
+            b.draw(f, P, yaw=yaw, pitch=-math.degrees(math.atan2(d[2], np.hypot(d[0], d[1]))) * .8 + 6, roll=-12, scene=dict(s.sc, key=BLUE), flap=fl, fold=fo, tuck=1, spread=.4)
 
     def still(s):
         s.J = pts_load("c10", "pts"); E = fx.Soil(9); s.fr = []

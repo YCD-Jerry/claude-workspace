@@ -93,7 +93,7 @@ class Perch:
         from geo import T
         if s.o: s.bl.remove(s.o)
         Wb = T(*P, rx=pitch, ry=roll, rz=yaw, s=s.size); s.o = s.bl.add("bird", s.bird.bird(**k), 90); s.bl.place(s.o, Wb); s.st.solo(True)
-        s.st.camera(*s.cam); q = s.bl.proj(np.array([[x, y, z, 1] for x in (-.8, .8) for y in (-.8, .9) for z in (-.1, 1.2)]) @ Wb.T[:, :3])
+        s.st.camera(*s.cam); q = s.bl.proj(np.array([[x, y, z, 1] for x in (-1.05, 1.05) for y in (-.95, 1.0) for z in (-.45, 1.5)]) @ Wb.T[:, :3])
         x0, y0 = np.floor(q[:, :2].min(0)) - 8; x1, y1 = np.ceil(q[:, :2].max(0)) + 8; w, h = int(x1 - x0) // 4 * 4 + 4, int(y1 - y0) // 4 * 4 + 4
         s.st.camera(*s.cam, crop=(int(x0), int(y0), w, h)); s.st.draw(film.cpath(s.c, "bird", i), dict(scene, zthr=.0008), i); s.o.hide_render = True; s.st.solo(False); s.st.camera(*s.cam)
 
@@ -141,19 +141,19 @@ class C03:
     def act(s, f):
         c = s.cam; L = s.land
         path = [(48, aim_px(c, 2010, 40, 10.2)), (58, aim_px(c, 1560, 210, 10.8)), (66, aim_px(c, 1180, 330, 11.4)), (74, aim_px(c, 880, 330, 12.0)), (82, aim_px(c, 690, 350, 12.4)), (92, L)]
-        beat = lambda q: [(62, 0), (14, 0), (-34, .05), (4, .45)][q % 4]
+        from bird import BEAT; beat = lambda q: BEAT[q % 4]
         if f < 92:
             P = hermite(path, f); yaw = np.interp(f, [48, 74, 84, 92], [-122, -118, -100, -62]); pitch = np.interp(f, [48, 60, 70, 80, 88, 92], [18, 10, -4, -20, -42, -20]); roll = np.interp(f, [48, 60, 74, 84, 92], [-24, -16, 10, 6, 0])
             if f < 57: fl, fo = beat(f)
-            elif f < 65: fl, fo = (-6, .62)
+            elif f < 65: fl, fo = (0, 1)                             # small birds shut their wings between bursts
             elif f < 78: fl, fo = beat(f)
             elif f < 84: fl, fo = (34, 0)
-            else: fl, fo = [(66, 0), (24, 0), (-14, 0), (30, .2)][f % 4]
+            else: fl, fo = beat(f)
             return dict(P=P, yaw=yaw, pitch=pitch, roll=roll, flap=fl, fold=fo, tuck=1 if f < 80 else 0, spread=.25 if f < 78 else .7, head_pitch=-pitch * .7)
         d = np.array([.62, -.42, .02]); h1, h2 = L + d * .30, L + d * .62
         P = L.copy(); k = dict(yaw=-62, head_yaw=0, spread=.25)
-        if f < 94: k.update(flap=44, fold=.35, bob=-.04, pitch=-8); P[2] -= .012
-        elif f < 96: k.update(flap=16, fold=.8, bob=-.06); P[2] -= .018
+        if f < 94: k.update(flap=56, fold=.10, bob=-.04, pitch=-8); P[2] -= .012
+        elif f < 96: k.update(bob=-.06, spread=.5); P[2] -= .018
         elif f < 98: k.update(bob=-.05, spread=.4); P[2] -= .012
         else:
             k["bob"] = snap([(0, -.02), (100, 0)], f); k["yaw"] = snap([(0, -62), (128, -30), (130, 0), (142, 25), (144, 46)], f)
@@ -282,8 +282,8 @@ class C06:
             if f >= 0 and f % 2 == 0: h.draw(st, "robot", f // 2, dict(s.sc, eyes=(q["eL"], q["eR"]), look=(q["lx"], q["ly"])), 0)
         st.solo(True)
         for f in range(0, s.n, 2):
-            k = dict(yaw=snap([(0, 52), (20, 52), (84, 40)], f), head_yaw=snap([(0, 24), (20, 40), (56, 48), (64, 30), (66, 48), (100, 10), (102, -24)], f), head_tilt=snap([(0, -20), (18, 0), (20, 6), (84, -12), (88, -26), (100, 0)], f),
-                     head_pitch=snap([(0, -12), (20, -20), (100, 0)], f), bob=snap([(0, 0), (18, -.03), (20, .02), (56, -.04), (60, 0)], f), tlift=snap([(0, 0), (58, 24), (62, 0), (104, 22), (108, 0)], f))
+            k = dict(yaw=snap([(0, 52), (20, 52), (84, 40)], f), head_yaw=snap([(0, 24), (20, 30), (56, 34), (64, 14), (66, 34), (84, 44), (100, 10), (102, -24)], f), head_tilt=snap([(0, -20), (18, -26), (20, -20), (56, -24), (64, -14), (66, -24), (84, -20), (88, -28), (100, 0)], f),
+                     head_pitch=snap([(0, -8), (20, -14), (100, 0)], f), bob=snap([(0, 0), (18, -.03), (20, .02), (56, -.04), (60, 0)], f), tlift=snap([(0, 0), (58, 24), (62, 0), (104, 22), (108, 0)], f))
             b.draw(f // 2, SIT, scene=dict(s.sc, key=(1.08, 1.04, .95)), **k)                  # its back stays blue in the warm light
 
     def shoot(s, f):

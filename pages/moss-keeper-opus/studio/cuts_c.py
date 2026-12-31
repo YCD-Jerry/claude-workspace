@@ -4,7 +4,7 @@ import film, fx
 from film import cut, cel, glow, bg
 from comp import *
 from cuts_a import Perch, aim_px, hermite, snap, io, poly, wind, finish, X, Y
-from cuts_b import GOLD, LAMP, after, on, pts_save, pts_load, firelight
+from cuts_b import GOLD, LAMP, BLUE, after, on, pts_save, pts_load, firelight
 
 SMOKE = [(1.0, .95, .83), (.95, .84, .73), (.80, .745, .72), (.655, .64, .685)]           # gold where the sun is, lavender where it is not
 FLAME = ((1., .56, .20), (1., .82, .42), (1., .985, .90))
@@ -270,10 +270,11 @@ class C14a:
             J[f] = dict(jets=jets(st, bl, True, 5.2), mouth=[(st.W[k] @ [0, 0, -1.7, 1])[:3].tolist() for k in ("beL", "beR", "ftL", "ftR")])
             if f % 2 == 0: h.draw(st, "robot", f // 2, dict(s.sc, look=(q["lx"], q["ly"]), engine=(1.0, [st.obj("beL").pass_index, st.obj("beR").pass_index])))
         pts_save(h, "pts", J); b = Perch(st, h, "c14a", *s.cam, size=.52); st.solo(True)
+        from bird import BEAT
         for f in range(26, 100):
-            P, Q = s.bird(f), s.bird(f + 2); d = Q - P + np.array([0, -.10, .02]); beat = [(62, 0), (20, 0), (-30, .05), (0, .42)][f % 4]
-            if f % 24 in (14, 15, 16, 17, 18, 19): beat = (10, .55)
-            b.draw(f, P, yaw=20, pitch=-14, roll=-8, scene=s.sc, flap=beat[0], fold=beat[1], tuck=1, spread=.35, head_yaw=snap([(0, 0), (48, 38), (58, 12), (66, 46), (82, 0)], f))
+            P, Q = s.bird(f), s.bird(f + 2); d = Q - P + np.array([0, -.10, .02]); beat = BEAT[f % 4]
+            if f % 24 in (16, 17, 18, 19): beat = (0, 1)
+            b.draw(f, P, yaw=58, pitch=2, roll=-16, scene=dict(s.sc, key=BLUE), flap=beat[0], fold=beat[1], tuck=1, spread=.35, head_yaw=snap([(0, 0), (48, 12), (58, -16), (66, 14), (82, 0)], f))
 
     def bird(s, f): c = s.cam; return hermite([(26, aim_px(c, -70, 640, 12.0)), (38, aim_px(c, 400, 330, 12.2)), (50, aim_px(c, 640, 205, 12.6)), (64, aim_px(c, 610, 172, 12.6)), (78, aim_px(c, 690, 190, 12.6)), (90, aim_px(c, 1120, 60, 13.0)), (100, aim_px(c, 1560, -100, 13.6))], f)
 
@@ -425,17 +426,17 @@ class C15:
         o1.hide_render = mo.hide_render = True; st.flo.hide_render = True; go.hide_render = True; b = Perch(st, h, "c15", *s.cam, size=.30)
         for f in range(84, s.n):
             i = s.bi(f)
-            if i == f: b.draw(i, scene=dict(s.sc, zthr=.0008, sun=(-.80, .06, -.60)), **s.act(f))
+            if i == f: b.draw(i, scene=dict(s.sc, zthr=.0008, sun=(-.80, .06, -.60), key=BLUE), **s.act(f))
 
     def bi(s, f): return f if f < 122 else f - f % 2
 
     def act(s, f):
         c = s.cam; L = s.foot; path = [(84, aim_px(c, 2040, 150, 5.2)), (94, aim_px(c, 1800, 330, 5.6)), (104, aim_px(c, 1600, 440, 5.9)), (116, s.foot)]
-        if f < 116: P = hermite(path, f); fl, fo = [(62, 0), (14, 0), (-34, .05), (4, .45)][f % 4]; return dict(P=P, yaw=-118 + 30 * float(sm(104, 116, f)), pitch=float(np.interp(f, [84, 104, 112, 116], [8, -4, -34, -14])), roll=-8, flap=fl, fold=fo, tuck=1 if f < 106 else 0, spread=.3 if f < 104 else .7)
+        if f < 116: P = hermite(path, f); from bird import BEAT; fl, fo = BEAT[f % 4]; return dict(P=P, yaw=-118 + 30 * float(sm(104, 116, f)), pitch=float(np.interp(f, [84, 104, 112, 116], [8, -4, -34, -14])), roll=-8, flap=fl, fold=fo, tuck=1 if f < 106 else 0, spread=.3 if f < 104 else .7)
         k = dict(yaw=-88, head_yaw=0, spread=.25)
-        if f < 118: k.update(flap=44, fold=.35, bob=-.04)
-        elif f < 120: k.update(flap=16, fold=.8, bob=-.06)
-        else: k["head_yaw"] = snap([(0, 0), (128, -30), (130, -44), (142, 14), (144, 30), (160, 0), (178, 10)], f); k["head_pitch"] = snap([(0, 0), (160, -10), (162, -24), (206, -30)], f); k["head_tilt"] = snap([(0, 0), (142, -12), (160, 0), (196, 10), (198, 18)], f); k["tlift"] = snap([(0, 0), (132, 22), (136, 0), (186, 26), (190, 0)], f); k["bob"] = snap([(0, -.02), (124, 0), (160, .02)], f)
+        if f < 118: k.update(flap=56, fold=.10, bob=-.04, spread=.6)
+        elif f < 120: k.update(bob=-.06, spread=.45)
+        else: k["head_yaw"] = snap([(0, 0), (128, -10), (130, -20), (142, 24), (144, 48), (160, 14), (162, 0), (178, 10)], f); k["head_pitch"] = snap([(0, 0), (160, -10), (162, -24), (206, -30)], f); k["head_tilt"] = snap([(0, 0), (144, 8), (150, 16), (160, 0), (196, 10), (198, 18)], f); k["tlift"] = snap([(0, 0), (132, 22), (136, 0), (186, 26), (190, 0)], f); k["bob"] = snap([(0, -.02), (124, 0), (160, .02)], f)
         return dict(P=L, **k)
 
     def __init__(s): s.b = None

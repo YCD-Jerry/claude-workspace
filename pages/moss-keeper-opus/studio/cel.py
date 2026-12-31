@@ -17,7 +17,7 @@ for k, v in {PAINT: (222, 214, 192), PAINT2: (209, 204, 184), IRON: (112, 104, 1
              FLY: (246, 206, 92), FLB: (128, 146, 214), SOIL: (112, 84, 62), INK: (40, 30, 28), GROUND: (110, 130, 80),
              UNDER: (128, 118, 112), RUST: (150, 92, 60), RUSTL: (192, 152, 112), CHIP: (128, 116, 108),
              MOSSF: (132, 146, 82), GRIME: (190, 182, 160), HL: (255, 252, 240),
-             21: (92, 126, 178), 22: (226, 142, 74), 23: (244, 238, 224), 24: (44, 38, 42), 25: (74, 92, 128), 26: (86, 78, 74), 27: (206, 208, 214), 28: (150, 156, 172)}.items():
+             21: (92, 126, 178), 22: (226, 142, 74), 23: (244, 238, 224), 24: (44, 38, 42), 25: (74, 92, 128), 26: (86, 78, 74), 27: (206, 208, 214), 28: (150, 156, 172), 29: (120, 158, 208)}.items():
     BASE[k] = v
 
 
@@ -470,6 +470,7 @@ def _rim(z, cls, fol, dx, dy, wpx, zt, seed, op):
 
 def cel(d, scene, scale, boil=0, out_scale=None):
     """full cel. returns float RGB (0..255), alpha, extras at pass resolution"""
+    if ((d["cls"] == 40) | (d["cls"] == 41)).any(): import bird; bird.plumage(d)
     E = _edges(d["z"], d["n"], d["cls"].astype(np.int32), d["pid"].astype(np.int32), d["oid"].astype(np.int32), FOL,
                scene.get("zthr", .0045), scene.get("crease", .74), scene.get("leafink", 1.0))
     C, A, x = paint(d, scene, scale, boil)
@@ -478,6 +479,7 @@ def cel(d, scene, scale, boil=0, out_scale=None):
         R = _rim(d["z"], d["cls"].astype(np.int32), FOL, dx, dy, wpx * scale, .012, 17, d["op"].astype(np.float32))
         R = nblur(R, A, .9 * scale) > .5
         if not scene.get("leafrim", True): R &= ~x["fol"]
+        R &= ~np.isin(d["cls"], (25, 28))                            # no glitter on feather tips
         rc = np.asarray(scene["rim"], np.float32)
         C = np.where(R[..., None], np.minimum(C * .35 + rc * (.35 + .65 * (BASE[x["cc"]] / 235.)), 255), C)
         x["rim"] = R

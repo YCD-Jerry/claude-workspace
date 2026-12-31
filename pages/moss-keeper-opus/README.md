@@ -27,9 +27,16 @@ The design, light plan and cut list are in [`NOTES.md`](NOTES.md).
 
 ## Rebuild
 
+Needs Python with numpy, OpenCV, numba, scipy, scikit-image and soundfile, plus ffmpeg, FluidSynth and the MuseScore General soundfont.
+The film's paintings are kept in [`studio/paint/`](studio/paint); the image model is only needed to paint new ones.
+
 ```
+cd studio; export STUDIO=/path/to/work   # drawings, frames and sound go here
 python film.py cel  c09 [k n]   # draw the cels of a cut (worker k of n)
 python film.py shoot c09        # film it
 python score.py && python sound.py
 python build.py film && python build.py html
 ```
+
+Tried from a clean export: single frames from cuts 12 and 15 and the whole soundtrack come out byte for byte.
+In cut 9 the vines and the falling soil land a little differently, because its cels were inked before the last changes to the code.

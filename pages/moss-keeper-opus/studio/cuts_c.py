@@ -443,7 +443,7 @@ class C15:
     def __init__(s): s.b = None
 
     def still(s):
-        s.b = bg("bg15", 2016, 1134) if any(os.path.exists(f"{R}/paint/bg15{x}.png") for x in ("", "_f")) else bg("bg01", 2016, 1134) * np.float32([1.35, 1.12, .82]) + np.float32([.08, .05, 0])
+        s.b = bg("bg15", 2016, 1134)
         s.l1 = fx.Leaves(46, 51, (0, -500, W, 900), (6, 15), (34, 70), (-16, 10), swirl=70, spiral=.55, centre=(1010, 0)); s.l2 = fx.Leaves(15, 52, (120, -900, 1500, 500), (17, 33), (60, 105), (-34, 6), swirl=120)
 
     def shoot(s, f):

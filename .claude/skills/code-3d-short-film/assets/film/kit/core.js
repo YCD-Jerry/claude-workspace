@@ -3,7 +3,7 @@
      B.add(softBox(1, .1, .6), M4(0, .75, 0), { t: T.WOOD, c: 0x7a4a26 });       // geometry, matrix, surface
      B.mesh();                                                                      // one mesh in the world
    1 unit = the height of the hero (about 1 m for a child-sized animal). x, z on the ground, y up. */
-import { THREE, V3, clamp, mix, smooth, hash, world, renderer, camera, LAMPS, power, BEFORE, BEFORE_CAMERA, actor } from './engine.js';
+import { THREE, V3, clamp, mix, smooth, hash, world, renderer, camera, LAMPS, power, BEFORE, BEFORE_CAMERA, actor, look } from './engine.js';
 export * from './engine.js';
 export const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
 /* random numbers that are the same in every run: const r = mulberry(7); r() */
@@ -158,12 +158,14 @@ export function text(B, str, x, y, z, s, o = {}) {
 }
 
 /* ---------- sky, moon and the light that everything reflects ----------
-   Presets night, dusk, day, overcast; change any value: setSky('dusk', { sun: [.4, .2, -1] }) */
+   Presets night, dusk, day, overcast; change any value: setSky('dusk', { sun: [.4, .2, -1] })
+   sun: direction to it (a street in the shade wants it high: y .9) | hemi: [colour from above, from below, strength] = light in the shade | key: [colour, strength] of sun or moon
+   fog: [r, g, b, density] | top, low, glow: colours of the sky | stars, clouds: 0..1 | env: strength of reflections */
 const SKIES = {
   night: { top: [.008, .014, .05], low: [.026, .032, .085], glow: [.075, .028, .022], sun: [-.62, .62, -.48], disc: [.75, .78, .82], size: .06, stars: 1, clouds: .5, key: [0x86a4ff, 1.5], hemi: [0x3f5fae, 0x2a1512, .55], env: 1.6 },
-  dusk: { top: [.05, .07, .2], low: [.55, .25, .2], glow: [1.1, .38, .1], sun: [-.7, .22, -.65], disc: [3, 1.6, .7], size: .05, stars: .25, clouds: .9, key: [0xffa060, 2.2], hemi: [0x7a80c8, 0x5a3020, .8], env: .8 },
-  day: { top: [.045, .15, .46], low: [.26, .42, .62], glow: [.16, .13, .08], sun: [-.5, .75, -.4], disc: [6, 5.6, 4.6], size: .035, stars: 0, clouds: 1, key: [0xfff0d8, 3.2], hemi: [0x9cc4ff, 0x6a5a40, 1.1], env: .55 },
-  overcast: { top: [.32, .35, .4], low: [.5, .52, .54], glow: [.05, .05, .05], sun: [-.4, .8, -.4], disc: [0, 0, 0], size: .01, stars: 0, clouds: 1, key: [0xe8eeff, 1.1], hemi: [0xc8d4e8, 0x6a625a, 1.3], env: .7 } };
+  dusk: { top: [.05, .07, .2], low: [.55, .25, .2], glow: [1.1, .38, .1], sun: [-.7, .22, -.65], disc: [3, 1.6, .7], size: .05, stars: .25, clouds: .9, key: [0xffa060, 2.2], hemi: [0x7a80c8, 0x5a3020, .8], env: .8, fog: [.2, .12, .13, .008] },
+  day: { top: [.045, .15, .46], low: [.26, .42, .62], glow: [.16, .13, .08], sun: [-.34, .9, .24], disc: [6, 5.6, 4.6], size: .035, stars: 0, clouds: 1, key: [0xfff0d8, 3.2], hemi: [0xbcd6ff, 0x86724e, 1.7], env: .55, fog: [.42, .52, .64, .004] },
+  overcast: { top: [.32, .35, .4], low: [.5, .52, .54], glow: [.05, .05, .05], sun: [-.4, .8, -.4], disc: [0, 0, 0], size: .01, stars: 0, clouds: 1, key: [0xe8eeff, 1.1], hemi: [0xc8d4e8, 0x6a625a, 1.3], env: .7, fog: [.4, .42, .45, .01] } };
 const skyU = Object.fromEntries(['top', 'low', 'glow', 'sun', 'disc'].map(k => ['u_' + k, { value: V3() }])); for (const k of ['size', 'stars', 'clouds']) skyU['u_' + k] = { value: 0 };
 const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...skyU, uT: U.uT }, vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }`,
   fragmentShader: NOISE + `varying vec3 vP; uniform float uT,u_size,u_stars,u_clouds; uniform vec3 u_top,u_low,u_glow,u_sun,u_disc; void main(){ vec3 d=normalize(vP),s=normalize(u_sun); float e=d.y,a=max(0.,dot(normalize(d.xz+1e-4),normalize(s.xz+1e-4))); vec3 c=mix(u_low,u_top,smoothstep(-.02,.55,e)); c+=u_glow*exp(-max(0.,e)*7.)*(.45+.55*a);
@@ -173,7 +175,7 @@ export const skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 48, 32), sky
 export const keyLight = new THREE.DirectionalLight(0xffffff, 1); keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048, 2048); keyLight.shadow.normalBias = .04; keyLight.shadow.bias = -.0005; keyLight.shadow.radius = 5; export const fillLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1); world.add(keyLight, keyLight.target, fillLight);
 const keyDir = V3(); let reach = 13;
 export function setSky(preset = 'night', o = {}) {
-  const s = { ...SKIES[preset], ...o }; for (const k in skyU) { const v = s[k.slice(2)]; if (Array.isArray(v)) skyU[k].value.set(...v); else skyU[k].value = v; } reach = s.reach ?? 13;      // reach: half the size of the ground the moon or sun throws shadows on, around the shot
+  const s = { ...SKIES[preset], ...o }; look.fog = s.fog ?? [.02, .022, .05, .012]; for (const k in skyU) { const v = s[k.slice(2)]; if (Array.isArray(v)) skyU[k].value.set(...v); else skyU[k].value = v; } reach = s.reach ?? 13;      // reach: half the size of the ground the moon or sun throws shadows on, around the shot
   keyLight.color.set(s.key[0]); keyLight.intensity = s.key[1]; fillLight.color.set(s.hemi[0]); fillLight.groundColor.set(s.hemi[1]); fillLight.intensity = s.hemi[2]; keyDir.set(...s.sun).normalize(); Object.assign(keyLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 70 }); keyLight.shadow.camera.updateProjectionMatrix();
   const e = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), skyMat); e.add(dome); const card = (x, y, z, w, h, c, i) => { const m = new THREE.Mesh(plane(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
   if (s.cards ?? (preset === 'night' || preset === 'dusk')) { card(-26, 14, 20, 15, 12, 0xffa65c, 5); card(24, 18, -20, 12, 16, 0x7fa2ff, 3); }      // softboxes that are seen only in reflections: they make eyes, horns and glazes shine

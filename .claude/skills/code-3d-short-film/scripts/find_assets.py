@@ -6,7 +6,7 @@
   find_assets.py texture "old wood planks"    photographed surfaces: colour, normal, roughness
   find_assets.py model   "wooden chair"       3D objects (glTF)
   find_assets.py cast    "knight"             low-poly characters and props, many of them animated (KayKit)
-  find_assets.py font    "ma shan zheng"      fonts, all languages
+  find_assets.py font    "ma shan zheng"      fonts by name, or by script and kind: "chinese simplified handwriting"
   find_assets.py get sound fsd:dev:4918 assets/     fetch by the id in the first column; writes the file(s) and a line in assets/CREDITS.md
 
 Options: --n 10 results, --any also show licences that need care (non-commercial), --res 1k|2k|4k for hdri, texture, model.
@@ -144,17 +144,22 @@ def font_css(name):
     except urllib.error.HTTPError: return ''
 
 
+def fonts():                                     # name -> scripts it covers, the most used first
+    def make():
+        b = fetch('https://fonts.google.com/metadata/fonts', raw=True).decode(); return {f['family']: [f['category'], f['subsets'], f.get('popularity', 9999)] for f in json.loads(b[b.index('{'):])['familyMetadataList']}
+    return cached('fonts.json', make)
+
+
 def find_font(text, o):
-    res = []
-    for name in dict.fromkeys([text, text.title(), ' '.join(w.upper() if w.lower() in ('zcool', 'sc', 'tc', 'jp', 'kr', 'sans3') else w.title() for w in text.split())]):
-        u = re.search(r'url\((https://[^)]+\.ttf)\)', font_css(name))
-        if u: res.append(dict(id=name, title=name, licence='open (nearly always OFL-1.1; see the page)', author='see the page', page=f'https://fonts.google.com/specimen/{urllib.parse.quote_plus(name)}/license', about='')); break
-    if not res: print('Give the exact family name (browse https://fonts.google.com). Chinese: Ma Shan Zheng, ZCOOL XiaoWei, Long Cang, Noto Serif SC. Latin: Baloo 2, Fredoka, Cinzel, Caveat.')
-    return res
+    al, w, res = fonts(), text.lower().split(), []
+    for name, (cat, sub, pop) in al.items():
+        hit = sum(x in name.lower().split() for x in w) * 3 + sum(x in name.lower() for x in w) + sum(x in ' '.join([cat, *sub]).lower().replace('-', ' ') for x in w)
+        if hit >= len(w): res.append((-hit, pop, dict(id=name, title=name, licence='open (nearly always OFL-1.1; see the page)', author='see the page', page=f'https://fonts.google.com/specimen/{urllib.parse.quote_plus(name)}/license', about=f"{cat}; {', '.join(x for x in sub if x not in ('menu', 'latin-ext'))}")))
+    return [d for *_, d in sorted(res, key=lambda x: x[:2])]
 
 
 def get_font(id_, out, o):
-    u = re.search(r'url\((https://[^)]+\.ttf)\)', font_css(id_)) or sys.exit('no such family; use find_assets.py font first'); f = f'{out}/{slug(id_)}.ttf'; open(f, 'wb').write(fetch(u[1], raw=True)); return [f], find_font(id_, o)[0]
+    u = re.search(r'url\((https://[^)]+\.ttf)\)', font_css(id_ if id_ in fonts() else next((n for n in fonts() if n.lower() == id_.lower()), id_))) or sys.exit('no such family; use find_assets.py font first'); f = f'{out}/{slug(id_)}.ttf'; open(f, 'wb').write(fetch(u[1], raw=True)); return [f], find_font(id_, o)[0]
 
 
 slug = lambda s: re.sub(r'[^A-Za-z0-9]+', '-', re.sub(r'\.(wav|mp3|flac|ogg|aiff?)$', '', s, flags=re.I)).strip('-').lower()[:60] or 'sound'

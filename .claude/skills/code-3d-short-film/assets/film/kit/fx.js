@@ -1,4 +1,4 @@
-/* FX: snow, rain, petals, leaves, dust, steam, sparks, confetti, fire, fireworks. All are closed formulas of the film time, so any frame can be asked for in any order.
+/* FX: snow, rain, petals, leaves, dust, steam, ribbons of scent, sparks, confetti, fire, fireworks. All are closed formulas of the film time, so any frame can be asked for in any order.
      import { fall, steam, burst, fireworks, flame } from './kit/fx.js';
      fall('snow', { dry: [{ min: [0, 0, -3], max: [6, 3, 3] }] });              // snow around the camera, none inside the house
      steam([[2, 1, 0]], { size: .4 });                                           // rises for ever
@@ -37,11 +37,23 @@ export function fall(kind = 'snow', o = {}) {
 }
 const fail = (k, list) => { throw new Error(`there is no "${k}"; there are: ${Object.keys(list).join(', ')}`); };
 
-/* ---------- steam, smoke, breath, chimney ---------- points: [[x, y, z], ...]; o: { size, rise, n puffs each, color, gain thickness, speed, wind: [x, z], group } */
+/* ---------- steam, smoke, breath, chimney ---------- points: [[x, y, z], ...]; o: { size: .4 (.1 for a cup), rise: 1.4, n: 9 puffs each, color, gain: thickness .16 (.06 a hint, .3 a chimney; near a face stay under .1), speed, wind: [x, z], group } */
 export function steam(points, o = {}) {
   const n = o.n ?? 9, P = [], A = [], C = [], c = rgb(o.color ?? 0xffe2c4), W = o.wind ?? [0, 0]; for (const [i, p] of points.entries()) for (let k = 0; k < n; k++) { P.push(...p, o.size ?? .4); A.push(k / n, hash(i * 31 + k * 3.1), o.rise ?? 1.4, 0); C.push(c.r, c.g, c.b, o.gain ?? .16); }
   return cloud(points.length * n, { aS: P, aV: A, aK: C }, `varying float s; void main(){ float u=fract(uT*${(o.speed ?? 1).toFixed(3)}*.4/max(.4,aV.z)+aV.x+aV.y*.1); q=position.xy; s=aV.y*40.; vec3 p=aS.xyz+vec3(sin(u*5.+aV.y*30.)*.22*aS.w,aV.z*u,cos(u*4.+aV.y*20.)*.22*aS.w)+vec3(${W[0].toFixed(3)},0.,${W[1].toFixed(3)})*u*u; vec4 v=viewMatrix*vec4(p,1.); v.xy+=q*aS.w*mix(.28,1.,u); k=vec4(aK.rgb,aK.a*smoothstep(0.,.18,u)*(1.-u)*(1.-u)*1.6*smoothstep(.35,1.6,-v.z)*uAmount*mix(.35,1.,uPow[${o.group ?? 0}])); gl_Position=projectionMatrix*v; }`,
     `varying float s; void main(){ float d=1.-dot(q,q); if(d<0.) discard; float n=fb(vec3(q*1.5,s+uT*.25)),a=clamp(k.a*d*smoothstep(.25,.75,n+d*.25)*2.4,0.,1.); gl_FragColor=vec4(k.rgb*.62*a,a); }`, { order: 5 });
+}
+
+/* ---------- a scent, a melody, magic, a breath of wind ---------- soft ribbons of light that swim along a path: [[x, y, z], ...]
+   o: { color, width, n ribbons, wave how far they swing, speed, t: when it starts to grow, dur: how long it takes to reach the end, group }.  A smell of bread: ribbon([[2, 1, 0], [0, 1.5, .4], [-3, 1, 0]], { t: 1, dur: 2 }) */
+export function ribbon(path, o = {}) {
+  const N = 200, n = o.n ?? 3, w = o.width ?? .08, c0 = rgb(o.color ?? 0xffcf80), curve = new THREE.CatmullRomCurve3(path.map(p => V3(...p)), false, 'centripetal'), P = [], Q = [], I = [], k = [], G = curve.getLength(), amount = { value: o.amount ?? 1 };
+  for (let j = 0; j < n; j++) for (let i = 0; i <= N; i++) { const p = curve.getPointAt(i / N); for (const s of [-1, 1]) { P.push(p.x, p.y, p.z); Q.push(i / N, s); k.push(j * 2.1, 1 - .25 * (j % 3)); } if (i < N) { const a = 2 * (j * (N + 1) + i); I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2)); g.setAttribute('aR', new THREE.Float32BufferAttribute(k, 2)); g.setIndex(I); const f = x => Number(x).toFixed(4);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uAmount: amount, uC: { value: c0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: `attribute vec2 aR; varying vec2 q; varying vec3 r; uniform float uT; void main(){ q=uv; float s=uv.x*${f(G)},a=s*2.6-uT*${f(2.6 * (o.speed ?? 1))}+aR.x; vec3 p=position+vec3(0.,sin(a),cos(a*.8+aR.x))*${f(o.wave ?? .12)}; p.y+=uv.y*${f(w)}*aR.y*(.6+.4*sin(a*.7+1.)); p.z+=uv.y*${f(w * .3)}; vec4 v=viewMatrix*vec4(p,1.); r=vec3(aR.x,s,smoothstep(.5,1.8,-v.z)); gl_Position=projectionMatrix*v; }`,
+    fragmentShader: `varying vec2 q; varying vec3 r; uniform float uT,uAmount,uPow[16]; uniform vec3 uC; void main(){ float e=1.-q.y*q.y,l=.45+.55*sin(r.y*1.5-uT*2.4+r.x),g=${o.t === undefined ? '1.' : `smoothstep(0.,.12,(uT-${f(o.t)})/${f(o.dur ?? 1.5)}*1.12-q.x)`},a=e*e*max(0.,l)*smoothstep(0.,.05,q.x)*smoothstep(1.,.94,q.x)*g*r.z*uAmount*uPow[${o.group ?? 0}]; gl_FragColor=vec4(uC*a*.95,a*.6); }` }));
+  m.frustumCulled = false; m.renderOrder = 6; m.raycast = () => {}; world.add(m); return { mesh: m, amount };
 }
 
 /* ---------- something bursts, once ---------- at: [x, y, z] or f(u 0..1) -> [x, y, z] when it runs along a line (a fuse, a string of crackers).
@@ -79,6 +91,6 @@ export function fireworks(list, o = {}) {
     const l = lamp(...b.at, { color: c1, i: 0, range: 0, pri: 0 }), flash = new THREE.PointLight(c1, 0, 60, 1.2); flash.position.set(...b.at); if (j < 2) world.add(flash); all.push([b, flash, c1]); });
   const F = all.slice(0, 2).map(x => x[1]);      // two real lights follow the two latest bursts
   BEFORE.push(t => { const on = all.filter(([b]) => t >= b.t && t < b.t + 1.8).sort((x, y) => y[0].t - x[0].t); F.forEach((l, i) => { const e = on[i]; if (!e) { l.intensity = 0; return; } l.position.set(...e[0].at); l.color.copy(e[2]); l.intensity = (o.light ?? 26) * smooth(0, .05, t - e[0].t) * Math.exp(-(t - e[0].t) * 2.4) * e_.amount.value; }); });
-  const e_ = cloud(S.length / 4, { aS: S, aV: V, aK: C }, `void main(){ float t=uT-aS.w,f=t/aV.w; q=position.xy; if(t<0.||f>1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float d=aK.a>.5?1.5:2.6; vec3 v0=aV.xyz*d; vec3 p=aS.xyz+v0*(1.-exp(-d*t))/d-vec3(0.,(aK.a>.5?.9:.55)*t*t,0.); vec4 v=viewMatrix*vec4(p,1.); vec3 u=v0*exp(-d*t)-vec3(0.,1.4*t,0.); vec2 w=(viewMatrix*vec4(u,0.)).xy; float l=length(w); w=l>.01?w/l:vec2(1.,0.); float s=max(.045,-v.z*.0022); v.xy+=w*q.x*(s+min(l*(aK.a>.5?.16:.07),2.2))+vec2(-w.y,w.x)*q.y*s; float tw=f>.55?.45+.55*step(.5,h1(aV.x*3.1+floor(uT*24.))):1.; k=vec4(mix(vec3(1.,.95,.85),aK.rgb,smoothstep(0.,.22,f))*mix(3.6,2.4,f)*pow(1.-f,1.4)*tw*uAmount,0.); gl_Position=projectionMatrix*v; }`,
+  const e_ = cloud(S.length / 4, { aS: S, aV: V, aK: C }, `void main(){ float t=uT-aS.w,f=t/aV.w; q=position.xy; if(t<0.||f>1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float d=aK.a>.5?1.5:2.6; vec3 v0=aV.xyz*d; vec3 p=aS.xyz+v0*(1.-exp(-d*t))/d-vec3(0.,(aK.a>.5?.9:.55)*t*t,0.); vec4 v=viewMatrix*vec4(p,1.); vec3 u=v0*exp(-d*t)-vec3(0.,1.4*t,0.); vec2 w=(viewMatrix*vec4(u,0.)).xy; float l=length(w); w=l>.01?w/l:vec2(1.,0.); float s=max(.045,-v.z*.0022); v.xy+=w*q.x*(s+min(l*(aK.a>.5?.16:.07),2.2))+vec2(-w.y,w.x)*q.y*s; float tw=f>.55?.45+.55*step(.5,h1(aV.x*3.1+floor(uT*24.))):1.; k=vec4(mix(vec3(1.,.95,.85),aK.rgb,smoothstep(0.,.22,f))*mix(6.,2.4,smoothstep(0.,.3,f))*mix(.15,1.,smoothstep(0.,.14,f))*(aK.a>.5?mix(.3,1.,smoothstep(.1,.45,f)):1.)*pow(1.-f,1.4)*tw*uAmount,0.); gl_Position=projectionMatrix*v; }`,
     `void main(){ float d=max(0.,1.-dot(q,q)); gl_FragColor=vec4(k.rgb*d*d,0.); }`, { order: 3 }); return e_;
 }

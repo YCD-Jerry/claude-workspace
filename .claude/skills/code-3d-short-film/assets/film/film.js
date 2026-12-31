@@ -33,7 +33,7 @@ const gaze = t => t > 1.8 && t < 6.6 ? undefined : EYES(t);
 function animate(t) {
   const out = i => 1 - smooth(LAMPS[i], LAMPS[i] + .1, t), on = d => smooth(BACK + d, BACK + d + .25, t);
   [0, 1, 2, 3].forEach(i => power[3 + i] = Math.max(out(i), on((3 - i) * .12)));                       // back from near to far
-  power[1] = Math.max(out(1), on(.5)); power[2] = Math.max(out(3), on(.45));
+  power[1] = Math.max(out(1), on(.5)); power[2] = Math.max((out(0) + out(1) + out(2) + out(3)) / 4, on(.45));      // the whole street darkens in four steps
   const w = way(t), reach = pulse(t, 8.9, BACK - .1, 10.2, 10.7);
   fox.act(t, { ...w, heading: t < 7 ? w.heading : w.heading + smooth(8.85, 9.25, t) * -.6 + smooth(10.3, 10.8, t) * 2.6, mood: mood(t), cheer: pulse(t, 10.3, 10.6, 11.7, 12.2), lift: reach,
     lookAt: gaze(t) });

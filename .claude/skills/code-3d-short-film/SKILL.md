@@ -7,18 +7,18 @@ description: 用代码（Three.js）在云端做一部有剧情、多镜头、�
 
 一部片子是时间 `t` 的纯函数：给任意 `t` 都能单独画出那一帧。有了这一点，才能并行渲染、断点续跑、只重渲改过的几秒。
 
-先看两张图，知道手里有什么：[样片](references/sample.jpg)（60 行代码、12 秒）、[角色](references/cast.jpg)。更长的例子：[《一盏灯》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/one-lantern)，44 秒 1080p。
+先看三张图，知道手里有什么：[样片](references/sample.jpg)（60 行代码、12 秒）、[角色](references/cast.jpg)、[布景](references/places.jpg)。更长的例子：[《一盏灯》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/one-lantern)，44 秒 1080p。
 
 ## 盒子里有什么
 
-`assets/film/` 整个文件夹复制到工作目录，改 `film.js` 就是改片子。每个文件开头有用法，用到时再读，不必通读代码。
+`assets/film/` 整个文件夹复制到工作目录，改 `film.js` 就是改片子。所有名字、选项、朝向和默认值都在 [references/kit.md](references/kit.md)，写之前读它，不必打开源码。
 
 | 文件 | 有什么 |
 | --- | --- |
 | `film.js` | 样片。照它的顺序写：时间表、天空和布景、角色、特效、灯光、镜头 |
 | `kit/critter.js` | `makeCritter`：羊、兔、狐狸、猫、狗、熊、熊猫、鼠、猪、机器人；年龄、衣服、帽子、手持物；八种情绪，会走、跑、看、说话、挥手 |
 | `kit/places.js` | `room` 能穿过去的房间、`street` 街道、`house`、八十多种家具道具、`dress` 摆满桌面、`clearWay` 查路上有没有东西；中式、小屋、现代三种风格，颜色可改 |
-| `kit/fx.js` | 雪、雨、花瓣、落叶、萤火、蒸汽、火苗、火花、彩纸、水花、烟花 |
+| `kit/fx.js` | 雪、雨、花瓣、落叶、萤火、蒸汽、火苗、火花、彩纸、水花、烟花；`ribbon` 飘动的光带，可演香味、音乐、魔法、风 |
 | `kit/load.js` | 放进开源模型（含动作）、照片天空、照片材质 |
 | `kit/core.js` | `setSky` 夜、黄昏、白天、阴天；任何语言的立体字；自己造东西用的 `Builder` 和十几种材质 |
 | `sound/soundkit.py`、`score_example.py` | 三十来种乐器和音效、真录音处理、自动混音、测量；样片的 12 秒配乐 |
@@ -32,9 +32,9 @@ description: 用代码（Three.js）在云端做一部有剧情、多镜头、�
 1. **先看原片，再动手。** 用户给了参考视频，就下载下来抽帧看完，数清楚几个镜头、怎么运动。只读它的代码会做错东西。
 2. **写一页剧本**：一句话故事、主角想要什么、哪里出事、怎么翻转、结尾揭晓什么。再列时间表：每个镜头的起止秒、景别、运动、关键音效的秒数。声音和画面都照这张表做。
 3. **找素材**：把片子要的声音和东西列出来，先上网找开源的，找不到或不合适再合成。读 [references/open-assets.md](references/open-assets.md)，用 `python3 $S/find_assets.py`。动物叫、门、脚步、雨、人群这类人耳熟悉的声音，真录音永远胜过合成。
-4. **跑通镜头**：复制 `assets/film/`，先改时间表、路线、镜头，布景可以粗。`node $S/probe.cjs film.html` 用数字报告主角出画、被挡、相机贴墙，比看图快得多；`node $S/look.cjs film.html a.jpg 960x540 '[{"t":1,"pos":[2,1,3],"look":[0,0.6,0],"fov":40}]'` 从任意位置拍一张。
+4. **跑通镜头**：复制 `assets/film/`，先改时间表、路线、镜头，布景可以粗。`node $S/probe.cjs film.html` 用数字报告主角出画、被挡、相机贴墙，比看图快得多，但它看不到灯光、烟和特效；`node $S/look.cjs film.html a.jpg 960x540 '[{"t":1,"pos":[2,1,3],"look":[0,0.6,0],"fov":40}]'` 从任意位置拍一张。
 5. **做实**：布景、角色、灯光、配乐。
-6. **低清样片**：`node $S/render.cjs film.html draft --size 640x360 --step 2`，再 `python3 $S/check.py draft sheet.jpg`，看联系表。列出的每个突跳都必须是剪辑点或有意的闪光。
+6. **低清样片**：`node $S/render.cjs film.html draft --size 640x360 --step 2`，再 `python3 $S/check.py draft sheet.jpg`，看联系表。列出的每个突跳都必须是剪辑点、淡入淡出或有意的闪光。
 7. **找人挑刺**：让一个没参与的 agent 只看样片和联系表，列出最弱的几处和改法。**在 1080p 渲染之前做**，否则要重渲。
 8. **成片**：`node $S/render.cjs film.html frames`，再 `$S/encode.sh frames out.mp4 out/mix.wav`。改动后只删受影响的帧，重跑同一条命令。
 9. 看几帧原尺寸，核对时长、帧数、响度，附上 `CREDITS.md` 里的署名，再交付。
@@ -51,11 +51,12 @@ description: 用代码（Three.js）在云端做一部有剧情、多镜头、�
 
 - **穿屋长镜头**：主角走一条曲线，用 `K` 给它定时；相机另有一条，时而跟在后面，时而越过桌面，时而超到前面倒退着拍脸。全程只拍后脑勺是最常见的毛病。
 - **让重要的人留在画面里**。想同时拍到主角和一桌人，就把相机放在主角外侧，隔着主角看过去。
-- **情绪要有特写**，而且脸要朝着镜头：用 `lookAt` 看向镜头旁边一点。害怕、下定决心、高兴，各给至少 0.8 秒。事情办成之后漏掉“高兴”那一镜，观众会觉得没讲完。
+- **情绪要有特写**，而且脸要朝着镜头：用 `lookAt` 看向镜头旁边一点，目标点用 `K` 过渡，别硬切。害怕、下定决心、高兴，各给至少 0.8 秒。事情办成之后漏掉“高兴”那一镜，观众会觉得没讲完。
 - **相机位置用 `K(keys, false)`**，经过关键点不停顿；路程和焦段用默认的 `K`，不会倒退或过冲。
 - **灯是剧情**。每盏灯都归一个 `group`，整排熄灭、逐层亮起只要改 `power[group]`。
+- **两个角色别撞衫**：物种、衣服、颜色都要给，不给就都是红棉袄。
 - **揭晓之前别露馅**：最后才拉远看到的大环境，前面要压暗。
-- **背景角色用 `detail: 0`**，省下来的三角形给主角。
+- **三角形留给主角**：背景角色用 `detail: 0`；街道太重就调小 `back`、`props`、`trees`。
 
 ## 踩过的坑
 

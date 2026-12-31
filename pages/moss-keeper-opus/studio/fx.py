@@ -7,24 +7,48 @@ from comp import W, H, sm
 
 # smoke ------------------------------------------------------------------------------
 @njit(cache=True, fastmath=True)
-def _puffs(C, A, P, tones, line, Lx, Ly, Lz, lw):
-    """P rows: x y r seed squash rot shade dissolve alpha.  tones: 4 flat colours light->dark"""
+def _h3(i, j, k, s):
+    n = (i * 374761393 + j * 668265263 + k * 1274126177 + s * 982451653) & 0x7fffffff
+    n = ((n ^ (n >> 13)) * 1103515245 + 12345) & 0x7fffffff
+    return n
+
+
+@njit(cache=True, fastmath=True)
+def _cell(x, y, z, s):
+    """softly merged billow centres: distance to the nearest and blended offset from them"""
+    i0, j0, k0 = int(math.floor(x)), int(math.floor(y)), int(math.floor(z)); b, bx, by, bz, sw = 9.0, 0.0, 0.0, 0.0, 1e-9
+    for i in range(i0 - 1, i0 + 2):
+        for j in range(j0 - 1, j0 + 2):
+            for k in range(k0 - 1, k0 + 2):
+                n = _h3(i, j, k, s); ex, ey, ez = x - i - .15 - .7 * (n & 255) / 255., y - j - .15 - .7 * ((n >> 8) & 255) / 255., z - k - .15 - .7 * ((n >> 16) & 255) / 255.; d = ex * ex + ey * ey + ez * ez
+                if d > 1.4: continue
+                w = math.exp(-14. * d); bx += ex * w; by += ey * w; bz += ez * w; sw += w
+                if d < b: b = d
+    return b, bx / sw, by / sw, bz / sw
+
+
+@njit(cache=True, parallel=True, fastmath=True)
+def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
+    """billowing smoke, puff by puff, back to front. every puff is a ball grown over with smaller billows
+    that scallop the outline and carry their own hard-edged shade.
+    neighbours grow into each other through a depth buffer, so a plume reads as one body.
+    P rows: x y r seed squash rot shade dissolve alpha depth(px).  tones: 4 flat colours light->dark"""
     h, w = A.shape
     for i in range(P.shape[0]):
-        x0, y0, r, sd, sq, rot, shd, dis, op = P[i]
+        x0, y0, r, sd, sq, rot, shd, dis, op, zc = P[i]
         if r < .8 or op <= 0: continue
-        R = r * 1.35 + 2; ya, yb = int(max(0, y0 - R)), int(min(h - 1, y0 + R + 1)); xa, xb = int(max(0, x0 - R)), int(min(w - 1, x0 + R + 1))
-        c, s = math.cos(rot), math.sin(rot); s1 = int(sd * 1000) % 9973
-        for y in range(ya, yb + 1):
+        R = r * 1.30 + 2; ya, yb = int(max(0, y0 - R)), int(min(h - 1, y0 + R + 1)); xa, xb = int(max(0, x0 - R)), int(min(w - 1, x0 + R + 1))
+        c, s = math.cos(rot), math.sin(rot); s1 = int(sd * 1000) % 9973; s2 = int(sd * 7) % 9973; fr = 1.05 if r < 34 else (1.35 if r < 90 else (1.7 if r < 170 else 1.7 + .7 * min(1.0, (r - 170) / 200))); mo = (sd * 7) % 1.0 * .12
+        for y in prange(ya, yb + 1):
             for x in range(xa, xb + 1):
                 dx, dy = x - x0, y - y0; u, v = (dx * c + dy * s), (-dx * s + dy * c) / sq
                 q = math.sqrt(u * u + v * v)
                 if q > R: continue
                 iu, iv = u / (q + 1e-6), v / (q + 1e-6)
-                # scalloped outline: big lobes and small ones
-                lob = 1 + .30 * (_vn(iu * 1.6 + 9, iv * 1.6 + 9, sd, s1) - .5) + .16 * (_vn(iu * 4.2 + 9, iv * 4.2 + 9, sd, s1 + 1) - .5)
-                e = (r * lob - q)
-                a = e + .5
+                e0, _, _, _ = _cell(iu * fr + 40, iv * fr + 40, mo + 40, s2)
+                lob = 1.09 - .34 * min(e0, 1.0) + .07 * (_vn(iu * 3.6 + 9, iv * 3.6 + 9, sd, s1 + 1) - .5)
+                if r > 70: e1, _, _, _ = _cell(iu * fr * 2.4 + 40, iv * fr * 2.4 + 40, mo + 40, s2 + 1); lob += .05 - .12 * min(e1, 1.0)
+                e = (r * lob - q); a = e + .5
                 if a <= 0: continue
                 a = 1.0 if a > 1 else a
                 if dis > 0:
@@ -33,9 +57,16 @@ def _puffs(C, A, P, tones, line, Lx, Ly, Lz, lw):
                     k = (n + (1 - q / (r * lob)) * .55 - dis * 1.25) * r * .5
                     if k <= 0: continue
                     if k < 1: a *= k
-                d = q / (r * lob); nz = math.sqrt(max(0.0, 1 - d * d)); wob = _vn(u / r * 2.7 + 3, v / r * 2.7 + 3, sd + 1, s1 + 4) - .5
-                l = (dx / r) * Lx + (dy / r) * Ly + nz * Lz + wob * .34 - shd
-                t = 0 if l > .42 else (1 if l > -.02 else (2 if l > -.52 else 3))
+                d = q / (r * lob); nz = math.sqrt(max(0.0, 1 - d * d)); zs = zc + nz * r * .9
+                if zs < Zb[y, x]: continue
+                if a > .5: Zb[y, x] = zs
+                X, Y = u / (r * lob), v / (r * lob)
+                _, bx, by, bz = _cell(X * fr + 40, Y * fr + 40, nz * fr + mo + 40, s2); mx, my, mz = X * .55 + bx * 1.05, Y * .55 + by * 1.05, nz * .55 + bz * 1.05
+                if r > 70: _, bx, by, bz = _cell(X * fr * 2.4 + 40, Y * fr * 2.4 + 40, nz * fr * 2.4 + mo + 40, s2 + 1); mx += bx * .34; my += by * .34; mz += bz * .34
+                m = math.sqrt(mx * mx + my * my + mz * mz) + 1e-6; mx, my, mz = mx / m, my / m, mz / m
+                gx, gy = mx * c - my * sq * s, mx * s + my * sq * c               # back to the picture
+                l = gx * Lx + gy * Ly + mz * Lz + .26 * (X * c - Y * s) * Lx + .26 * (X * s + Y * c) * Ly - shd
+                t = 0 if l > .60 else (1 if l > .10 else (2 if l > -.46 else 3))
                 b0, b1, b2 = tones[t, 0], tones[t, 1], tones[t, 2]
                 if lw > 0 and e < lw * (1.3 - .9 * l):
                     b0, b1, b2 = line[0], line[1], line[2]
@@ -48,7 +79,8 @@ def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H, sof
     """returns premultiplied colour and alpha. soft: airbrushed edge in px"""
     C = np.zeros((h, w, 3), np.float32); A = np.zeros((h, w), np.float32)
     P = np.asarray(puffs, np.float64)
-    if len(P): _puffs(C, A, P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw))
+    if len(P) and P.shape[1] == 9: P = np.concatenate([P, ((P[:, 1] + P[:, 2] * .25) * .9)[:, None]], 1)
+    if len(P): _puffs(C, A, np.full((h, w), -1e9, np.float32), P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw))
     if soft and len(P): C, A = cv2.GaussianBlur(C, (0, 0), soft), cv2.GaussianBlur(A, (0, 0), soft)
     return C, A
 
@@ -74,11 +106,39 @@ class Plume:
             if a < 0 or a >= 1: continue
             x, y, z = xf(q[0], q[1]); r = q[4] * (.35 + (q[11] - .35) * (1 - (1 - a) ** 2.4)) * z
             o.append((x, y, r, q[7] + math.floor(t * 12) * .013, q[8], q[9], q[14], max(0, (a - .42) / .58), 1.0))
-        o.sort(key=lambda v: v[1] + v[2] * .25)
-        if len(o) > 3:                                      # puffs hidden from the light by their neighbours fall into shade
-            a = np.array(o); q = a[:, :2] + np.array([.62, -.78]) * a[:, 2:3] * 1.15; k = np.exp(-(((q[:, None] - a[None, :, :2]) ** 2).sum(-1)) / (a[None, :, 2] * .95) ** 2) * (a[None, :, 7] < .5); np.fill_diagonal(k, 0)
-            a[:, 6] += .85 * np.clip(k.sum(1) * .55, 0, 1) - .16; return [tuple(v) for v in a]
-        return o
+        o.sort(key=lambda v: v[1] + v[2] * .25); return shaded(o)
+
+
+def shaded(o, light=(.62, -.78), k0=.85):
+    """puffs hidden from the light by their neighbours fall into shade"""
+    if len(o) < 4: return o
+    a = np.array(o); q = a[:, :2] + np.array(light) * a[:, 2:3] * 1.15; k = np.exp(-(((q[:, None] - a[None, :, :2]) ** 2).sum(-1)) / (a[None, :, 2] * .95) ** 2) * (a[None, :, 7] < .5); np.fill_diagonal(k, 0)
+    a[:, 6] += k0 * np.clip(k.sum(1) * .55, 0, 1) - .16; return [tuple(v) for v in a]
+
+
+class Cloud3:
+    """smoke that lives in the scene: puffs in world space, seen through any camera"""
+    def __init__(s, seed=0): s.r = np.random.default_rng(seed); s.p = []
+
+    def emit(s, n, P, V, r=(.6, 1.2), life=(1.5, 3), jp=.3, jv=.3, grow=2.2, drag=1.2, rise=0.0, shade=0.0, t=0.0):
+        g = s.r; P, V = np.asarray(P, float), np.asarray(V, float)
+        for _ in range(n): s.p.append(dict(P=P + g.normal(size=3) * jp, V=V + g.normal(size=3) * jv * (np.linalg.norm(V) + .5), r=g.uniform(*r), life=g.uniform(*life), t=t, sd=g.random() * 100, sq=g.uniform(.82, 1), rot=g.random() * 6.28, spin=g.normal() * .4, grow=grow, drag=drag, rise=rise, sh=shade + g.normal() * .08))
+
+    def step(s, dt, wind=(0, 0, 0)):
+        w = np.asarray(wind, float)
+        for q in s.p: d = math.exp(-q["drag"] * dt); q["V"] = q["V"] * d + w * (1 - d); q["V"][2] += q["rise"] * dt; q["P"] = q["P"] + q["V"] * dt; q["rot"] += q["spin"] * dt
+
+    def draw(s, t, proj, f, light=(.62, -.78), near=1.0, k0=.85, dis=.42, far=1e9):
+        """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far"""
+        A = [q for q in s.p if 0 <= (t - q["t"]) / q["life"] < 1]
+        if not A: return []
+        X = proj(np.array([q["P"] for q in A])); o = []
+        for q, (x, y, d) in zip(A, X):
+            if d < near or d >= far: continue
+            a = (t - q["t"]) / q["life"]; r = q["r"] * (.55 + (q["grow"] - .55) * (1 - (1 - a) ** 2.4)) * f / d
+            if r > 1400 or not (-r < x < W + r and -r < y < H + r): continue
+            o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - dis) / (1 - dis)), 1.0, -f * math.log(d)))
+        o.sort(key=lambda v: v[9]); return shaded(o, light, k0)
 
 
 # pouring soil --------------------------------------------------------------------------

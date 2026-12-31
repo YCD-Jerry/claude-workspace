@@ -32,18 +32,29 @@ def jets(st, bl, legs=True, reach=6.0):
 # the ring of wind ----------------------------------------------------------------------------
 @cut("c12", 96)
 class C12:
-    c, q, f0 = (960, 640), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
+    c, q, f0 = (960, 656), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
 
     def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 420 * (1 - math.exp(-3.0 * t)) + 215 * t
 
     def __init__(s): s.fr = None
 
+    def spray(s, d, zx, zy, z):
+        """leaves torn off the crowns ride the front, lag behind it and drop"""
+        g = np.random.default_rng(31); n = 900; T0, L, a, k, h, sz, w, ci = g.random(n) * 3.3, g.uniform(.45, 1.25, n), g.random(n) * 6.283, g.uniform(.45, 1.02, n), g.uniform(10, 46, n), g.uniform(1.5, 4.2, n), g.uniform(5, 16, n), g.integers(0, 3, n); t = (d - s.f0) / 24
+        M = np.zeros((3, H * 2, W * 2), np.uint8)
+        for i in np.flatnonzero((t >= T0) & (t < T0 + L)):
+            u = (t - T0[i]) / L[i]; r0 = s.R(s.f0 + T0[i] * 24); r = (r0 + (s.R(d) - r0) * k[i]) * z; x, y = zx + math.cos(a[i]) * r, zy + math.sin(a[i]) * r * s.q - h[i] * z * 4 * u * (1 - u) * (.6 + r / 900); q = w[i] * t + i
+            if -9 < x < W + 9 and -9 < y < H + 9: v = sz[i] * z * (.75 + r / 1400); cv2.ellipse(M[ci[i]], (int(x * 32), int(y * 32)), (int(v * 32), int(v * 32 * max(.18, abs(math.sin(q))) * .55)), math.degrees(q * .6), 0, 360, 255, -1, cv2.LINE_AA, 4)
+        return [(cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, c) for m, c in zip(M, (np.float32([.16, .26, .17]), np.float32([.78, .80, .40]), np.float32([.88, .62, .27])))]
+
     def still(s):
         g = np.random.default_rng(4); T_ = fx.Plume(6); s.fr = []; cx, cy = s.c
         for f in range(s.n):
             t = f / 24
-            if f >= s.f0 - 3: T_.emit(2, cx, cy - 4, g.normal() * 30, -95 - 50 * g.random(), (8, 20), (1.2, 2.4), 13, 5, 2.4, 1.0, 22, .18, t, .35)
-            T_.step(1 / 24, 10); s.fr.append(T_.draw(t))
+            if f >= s.f0 - 3:
+                T_.emit(3, cx, cy - 2, g.normal() * 16, -150 - 90 * g.random() * math.exp(-max(f - s.f0, 0) / 40), (4, 11), (.9, 2.1), 7, 4, 2.7, .75, 10, .16, t, .45)
+                if f % 2: T_.emit(3, cx, cy + 6, (-1) ** (f // 2) * 60, -10, (5, 12), (.8, 1.6), 22, 4, 2.4, 1.6, 4, .10, t, .6, flat=(.5, .8))
+            T_.step(1 / 24, 26); s.fr.append(T_.draw(t))
         s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
 
     def shoot(s, f):
@@ -62,8 +73,11 @@ class C12:
             low = np.exp(-((p + w * 2.2) / (w * 1.0)) ** 2) * .30 * fade; a = a * (1 - low[..., None] * np.float32([1, .82, .62])); a = a * (1 - pale[..., None] * .58) + np.float32([.93, .97, .74]) * (pale[..., None] * .58)
         a = view(a, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z)
         if on:
-            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.2, t * .42), seed=5); o = .96 - .30 * float(sm(1.2, 3.4, t))
+            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5); o = .93 - .24 * float(sm(1.0, 3.4, t))
+            # thick billows here, only a veil there
+            an = np.arctan2((Y[::4, ::4] - zy) / s.q, X[::4, ::4] - zx); G = np.stack([(np.cos(an) * 1.9 + 9).ravel(), (np.sin(an) * 1.9 + 9).ravel(), np.full(an.size, t * .5)], 1).astype(np.float64); V = cv2.resize((.40 + .60 * sm(.40, .58, fbm(G, 1.0, 3, 14).reshape(an.shape))).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR); A = A * V; C = C * V[..., None]
             Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
+            for m, c in s.spray(d, zx, zy, z): a = a * (1 - m[..., None]) + c * m[..., None]
         T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z, *k_) for x, y, r_, *k_ in s.fr[d]]
         gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
         if T_: C, A = fx.smoke(T_, SMOKE, soft=1.4); a = a * (1 - A[..., None] * .94) + C * .94
@@ -259,7 +273,7 @@ class C14a:
         if 26 <= f < 100: C, A = cel("c14a", "bird", f, "auto"); a = over(a, C, A)
         # torn cloud whips past the lens
         for v, su, sv, th, o, sd in ((2300, 1500, 210, .600, .62, 5), (3300, 2300, 330, .628, .74, 11)):
-            m, lo = streaks(157, v, su, sv, t, th, 26, sd, 3100 * sd); a = over(a, np.float32([1.0, .955, .86]) * (1 - lo[..., None]) + np.float32([.88, .82, .83]) * lo[..., None], m * o * s.fa)
+            m, lo = streaks(157, v, su, sv, t, th, 26, sd, 3100 * sd); a = over(a, np.float32([1.0, .955, .86]) * (1 - lo[..., None]) + np.float32([.93, .87, .84]) * lo[..., None], m * o * s.fa)
         a = screen(a, np.float32([.60, .44, .22]) * beams((2250, -300), 146, 30, 2 + t * .3, 9, reach=3000, soft=20)[..., None] * .38)
         sh = np.random.default_rng(d).normal(size=2) * 1.3; a = view(a, 960 + sh[0], 540 + sh[1], 1.012); return finish(a, f, .80, .34, con=1.03)
 
@@ -267,32 +281,39 @@ class C14a:
 @cut("c14b", 192)
 class C14b:
     cam = ((0, 0, 0), (0, 10, 0), 35)
-    PATH = [(-10, (250, 1130, 95)), (6, (330, 960, 105)), (22, (520, 760, 125)), (42, (900, 610, 165)), (62, (1270, 560, 225)), (80, (1420, 420, 300)), (96, (1270, 285, 380)), (112, (1040, 262, 470)), (132, (1090, 170, 600)), (156, (1360, 88, 860)), (192, (1640, 30, 1500))]
+    PATH = [(-10, (230, 1160, 62)), (6, (330, 960, 72)), (22, (520, 760, 92)), (42, (900, 610, 132)), (62, (1270, 560, 195)), (80, (1420, 420, 285)), (96, (1270, 285, 380)), (112, (1040, 262, 470)), (132, (1090, 170, 600)), (156, (1360, 88, 860)), (192, (1640, 30, 1500))]
+
+    BANK = [(0, 34), (24, 22), (48, 30), (66, 62), (90, 104), (108, 140), (124, 196), (150, 180)]                  # chest to the lens at first, then it rolls away through the turns
 
     def P(s, f): return hermite([(k, aim_px(s.cam, *v)) for k, v in s.PATH], f)
 
     def frame(s, f):
         """orientation: it leans along its path"""
-        d = s.P(f + 1.5) - s.P(f - 1.5); u = d / np.linalg.norm(d); return u
+        f = max(f, -8.4); d = s.P(f + 1.5) - s.P(f - 1.5); return d / np.linalg.norm(d)
 
     def cels(s, h):
         import stage, bl
         st = after(fine=2.6, floor=-9999, density=.7); K = dict(flypose(1.0), pel=(0, 0, 0)); st.pose(K); W0 = {k: v.copy() for k, v in st.W.items()}
         for v in st.vines: v.o.hide_render = True
+        from types import SimpleNamespace; J = {}; fire = dict(engine=(1.0, [st.obj(k).pass_index for k in ("beL", "beR", "ftL", "ftR")]))
         for f in range(0, 150, 2):
             i = f // 2
-            if not h.mine("robot", i): continue
             # in its own frame it flies toward -Y and up; turn that onto the path
-            u = s.frame(f); a0 = np.array([0, -.80, .60]); up = np.array([0, 0, 1.0]); B = lambda a: np.stack([(lambda x: x / np.linalg.norm(x))(np.cross(a, up)), a, np.cross((lambda x: x / np.linalg.norm(x))(np.cross(a, up)), a)], 1); Rm = np.eye(4); Rm[:3, :3] = B(u) @ B(a0).T; P = s.P(f); M4 = np.eye(4); M4[:3, 3] = P
+            # head along the path, but with most of the flight into the distance taken out, as an animator would cheat it; front toward us, then rolled
+            u = s.frame(f); P = s.P(f); v = P / np.linalg.norm(P); u = u - v * (u @ v) * .68; u /= np.linalg.norm(u); fr = -v - u * (-v @ u); fr /= np.linalg.norm(fr); ro = math.radians(float(np.interp(f, *zip(*s.BANK)))); fr = fr * math.cos(ro) + np.cross(u, fr) * math.sin(ro)
+            q = math.radians(50); up0, fr0 = np.array([0, -math.sin(q), math.cos(q)]), np.array([0, -math.cos(q), -math.sin(q)]); Rm = np.eye(4); Rm[:3, :3] = np.stack([np.cross(u, fr), u, fr], 1) @ np.stack([np.cross(up0, fr0), up0, fr0], 1).T; M4 = np.eye(4); M4[:3, 3] = P
+            bl.camera(*s.cam, res=(W, H), pct=150); J[i] = jets(SimpleNamespace(W={k: M4 @ Rm @ v for k, v in W0.items()}), bl, True, 5.4)
+            if not h.mine("robot", i): continue
             for o, j, g, n, c in st.rigid: bl.place(o, M4 @ Rm @ W0[j])
             bl.camera(*s.cam, res=(W, H), pct=150); c = bl.proj([P])[0]; r = int(max(24, 9.5 * W * 35 / 36 / c[2])); st.camera(*s.cam, crop=(int(c[0]) - r, int(c[1]) - r, 2 * r, 2 * r)); st.pct = 200 if r < 90 else 150; st.camera(*s.cam, crop=(int(c[0]) - r, int(c[1]) - r, 2 * r, 2 * r))
-            h.draw(st, "robot", i, dict(GOLD, sun=(-.80, .30, -.45), moss=0, wear=.6, weight=max(.30, min(.7, r / 150)), rimdir=(.75, -.65, 2.0), eyes=1.0, soft=1.6), 0)
+            h.draw(st, "robot", i, dict(GOLD, **dict(LAMP, lamp=1.0), sun=(-.80, .30, -.45), moss=0, wear=.6, weight=max(.30, min(.7, r / 150)), rimdir=(.75, -.65, 2.0), soft=1.6, **fire), 0)
+        pts_save(h, "pts", J)
 
     def __init__(s): s.fr = None
 
     def still(s):
         import bl
-        bl.camera(*s.cam); s.fpx = W * 35 / 36; T_ = fx.Cloud3(4); s.fr = []; g = np.random.default_rng(4)
+        bl.camera(*s.cam); s.fpx = W * 35 / 36; T_ = fx.Cloud3(4); s.fr = []; g = np.random.default_rng(4); s.J = pts_load("c14b", "pts")
         for f in range(-10, s.n):
             t = f / 24
             # the engines pulse: lumps, thin places and now and then a stray ball thrown off sideways
@@ -312,11 +333,15 @@ class C14b:
         for P, tn, sf, o in zip(s.fr[d], ([(1.0, .95, .83), (.96, .86, .75), (.84, .78, .745), (.71, .69, .725)], SMOKE), (2.0, 1.2), (.88, .95)): C, A = fx.smoke(P, tn, light=(.72, -.45, .5), soft=sf); a = a * (1 - A[..., None] * o) + C * o
         # the bright thread near its head, cooling behind it
         import bl
-        bl.camera(*s.cam); n = 46; q = np.array([bl.proj([s.P(d - i * .9) - s.frame(d - i * .9) * 5])[0] for i in range(n)]); L = np.zeros((H, W), np.float32); wd = s.fpx * 2.3 / q[:, 2]
+        bl.camera(*s.cam); n = 46; q = np.array([bl.proj([s.P(d - i * .9) - s.frame(d - i * .9) * 9])[0] for i in range(n)]); L = np.zeros((H, W), np.float32); wd = s.fpx * 2.3 / q[:, 2]
         S = np.stack([q[:-1, 0], q[:-1, 1], q[1:, 0], q[1:, 1]], 1); u = np.linspace(1, 0, n); fx._stroke(L, S, np.stack([wd[:-1] * u[:-1], wd[1:] * u[1:]], 1), (u[:-1] ** 1.3).copy())
         a = a * (1 - L[..., None]) + np.float32([1.0, .97, .84]) * L[..., None]; q4 = cv2.resize(L, (W // 4, H // 4), interpolation=cv2.INTER_AREA); gl = cv2.GaussianBlur(q4, (0, 0), 3) * 1.6 + cv2.GaussianBlur(q4, (0, 0), 12) * 2.6; a = screen(a, np.float32([1.0, .74, .36]) * np.clip(cv2.resize(gl, (W, H)), 0, 1)[..., None])
-        if d < 150: C, A = cel("c14b", "robot", d // 2, "auto"); a = over(a, C, A)
-        x, y, _ = bl.proj([s.P(d) - s.frame(d) * 5])[0]; r = np.hypot(X - x, Y - y); tw = 1 + .12 * math.sin(d * 1.9); a = screen(a, np.float32([1.0, .84, .52]) * np.clip(np.exp(-r / (10 + 5 * float(sm(100, 190, f)))) * 1.1 * tw + np.exp(-r / 60) * .30, 0, 1)[..., None])
+        if d < 150:
+            for m, j in enumerate(s.J[str(d // 2)]):
+                L = math.hypot(j[3] - j[0], j[4] - j[1])
+                if L > 7: C, A = fx.jet(j[0], j[1], j[3] - j[0], j[4] - j[1], L * 1.3, j[6] * .84, j[6] * 1.0, t, 3 + 4 * m, FLAME); a = a * (1 - A[..., None]) + C
+            C, A = cel("c14b", "robot", d // 2, "auto"); a = over(a, C, A)
+        x, y, _ = bl.proj([s.P(d) - s.frame(d) * 9])[0]; r = np.hypot(X - x, Y - y); tw = (1 + .12 * math.sin(d * 1.9)) * float(sm(64, 124, f)); a = screen(a, np.float32([1.0, .84, .52]) * np.clip(np.exp(-r / (10 + 5 * float(sm(100, 190, f)))) * 1.1 * tw + np.exp(-r / 60) * .30, 0, 1)[..., None])
         C, A = s.lv.draw(t, 1.0, (1.08, .98, .76), wrap=True); o = 1 - float(sm(70, 130, f)); a = a * (1 - A[..., None] * o) + C * A[..., None] * o
         a = screen(a, np.float32([.60, .44, .22]) * beams((2150, 300), 176, 40, 4 + t * .2, 9, reach=2900, soft=22)[..., None] * .26)
         a = view(a, 960 + 40 * (z - 1), 540 - 60 * (z - 1), z); return finish(a, f, .82, .36, con=1.02)

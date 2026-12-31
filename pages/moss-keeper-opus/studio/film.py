@@ -52,6 +52,7 @@ def cel(c, layer, i, crop=None, w=W, h=H):
     if crop == "auto": crop = tuple(int(v) for v in open(cpath(c, layer, i) + ".crop").read().split())
     if crop is None or (crop[2] == w and crop[3] == h): a = a.astype(np.float32) / 255; return np.ascontiguousarray(a[..., 2::-1]), a[..., 3]
     x, y, cw, ch = crop; C = np.zeros((h, w, 3), np.float32); A = np.zeros((h, w), np.float32); x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + cw, w), min(y + ch, h)
+    if y1 <= y0 or x1 <= x0: return C, A
     b = a[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32) / 255; C[y0:y1, x0:x1] = b[..., 2::-1]; A[y0:y1, x0:x1] = b[..., 3]
     return C, A
 

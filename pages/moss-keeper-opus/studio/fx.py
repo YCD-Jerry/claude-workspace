@@ -148,7 +148,7 @@ def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     """is there mist at height z above this spot? also the distance behind the front"""
     gy = (y0 + z * up) / q; r = math.sqrt(x * x + gy * gy) + 1e-6; p = r - R
     if p > wf * 2.2 or p < -lb * 3.4: return False, p
-    a, b = x / r, gy / r; K = 7.5; am = .30 + 1.25 * _vn(a * K * .33 + 40, b * K * .33 + 40, t * .35 + 9, sd + 7); p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0
+    a, b = x / r, gy / r; K = 7.5; am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12); p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0
     c0, _, _, _ = _cell(a * K + 40, b * K + 40, z / (hh * 1.5) + t * .7 + 40, sd); c1, _, _, _ = _cell(a * K * 2.4 + 40, b * K * 2.4 + 40, z / (hh * .62) + t * 1.2 + 40, sd + 1); b0, b1 = 1 - min(c0, 1.0), 1 - min(c1, 1.0); F = am * (.42 + .85 * b0 + .42 * b1)
     if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
     s = .58 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 1.3) + t * .8, sd + 3) + .42 * _vn(a * K * 6.0, b * K * 6.0, p / (lb * .8) + t * 1.3, sd + 4)

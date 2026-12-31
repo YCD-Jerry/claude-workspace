@@ -1,6 +1,6 @@
 # 灯守 · The Lantern Keeper — production notes
 
-One short film (~85 s, 24 fps), delivered as a single `index.html`.
+One short film (98.7 s, 24 fps), delivered as a single `index.html`.
 Made the way a cel film is made: layout → painted background → inked and
 painted cels on twos and threes → multiplane and camera effects → sound.
 
@@ -36,15 +36,17 @@ gold.
 | 1 | 9 s | Wide. Mist, giant trees, a mossy hill that is a kneeling robot. |
 | 2 | 4.5 s | Its hand in the moss, white flowers, drifting mist. |
 | 3 | 7.5 s | Head and shoulder. The bird lands, hops, looks. |
-| 4 | 6 s | Face. The first ray crosses it. |
+| 4 | 6 s | Face. The first ray crosses it through the leaves. |
 | 5 | 5 s | Chest window behind vines. The light catches, fails, catches. |
-| 6 | 4 s | Eyes. The lids open. The bird startles. |
+| 6 | 5 s | Eyes. The lids open, it finds the bird. |
 | 7 | 4.5 s | The ground shakes. Birds burst from the treetops. |
-| 8 | 4 s | Low. The knee tears out of the earth. |
-| 9 | 10 s | Full figure. It rises, soil and vines pouring off. |
+| 8 | 4 s | The hand grips and tears out of the earth. |
+| 9 | 10.5 s | Full figure. It rises, soil and vines pouring off. |
 | 10 | 6 s | It lifts its head to the gap in the canopy. |
-| 11 | 4 s | Bells swing out, engines light. |
-| 12 | 4 s | From above. A ring of wind crosses the forest. |
-| 13 | 3 s | From the ground. It tears up through the canopy. |
-| 14 | 10 s | Golden sky. A curving trail of light and mist. |
-| 15 | 9 s | The empty clearing. Leaves spiral through the beams. The bird returns. |
+| 11 | 4 s | Bells swing out, engines cough and light. |
+| 12 | 4 s | From the air. A ring of wind crosses the forest. |
+| 13 | 4.2 s | From the ground. It goes up between the trunks. |
+| 13b | 2 s | Straight up, through the leaves into the gold. |
+| 14a | 4.5 s | Beside it in the air. The bird has kept up. |
+| 14b | 8 s | Golden sky. A curving trail of light and mist. |
+| 15 | 10 s | The empty clearing. A piece of its hat, a bird, leaves in the beams. おわり |

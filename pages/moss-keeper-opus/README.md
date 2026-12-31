@@ -2,6 +2,9 @@
 
 A 99-second hand-drawn-style anime short in one file. Open [`index.html`](index.html), click once for sound.
 Space pauses, ← → jump, F goes full screen.
+The file is large (74 MB): download it, then open it in a browser.
+
+![Sixteen stills from the film](stills.jpg)
 
 ## How it was made
 

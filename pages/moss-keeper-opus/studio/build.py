@@ -10,7 +10,7 @@ def film(crf="20", preset="veryslow", out=f"{S}/film.mp4"):
     for c in CUTS: i += ["-framerate", "24", "-i", f"{S}/frames/{c}/%04d.jpg"]
     n = len(CUTS); f = "".join(f"[{k}:v]" for k in range(n)) + f"concat=n={n}:v=1:a=0,scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_inp,format=yuv420p[v]"
     subprocess.check_call(["ffmpeg", "-y", "-v", "error", "-stats", *i, "-i", f"{S}/snd/film.wav", "-filter_complex", f, "-map", "[v]", "-map", f"{n}:a", "-c:v", "libx264", "-preset", preset, "-crf", crf, "-profile:v", "high", "-level", "4.2",
-                           "-tune", "animation", "-x264-params", "aq-mode=3:aq-strength=0.9:keyint=120:deblock=0,0:psy-rd=0.6,0.0:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv", "-c:a", "aac", "-b:a", "224k", "-movflags", "+faststart", "-shortest", out])
+                           "-tune", "animation", "-x264-params", "aq-mode=3:aq-strength=0.9:keyint=120:deblock=0,0:psy-rd=0.6,0.0:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv", "-af", "volume=-1.5dB", "-c:a", "aac", "-b:a", "224k", "-movflags", "+faststart", "-shortest", out])
 
 
 def html(src=f"{S}/film.mp4", poster=("c01", 150), out=os.path.join(HERE, "..", "index.html")):

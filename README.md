@@ -7,7 +7,7 @@
 | `.claude/skills/` | 自己写的 skills，每个一个文件夹，内含 `SKILL.md` |
 | `scripts/` | 脚本和小工具：`shanghai-bund-lujiazui`（外滩和陆家嘴的体块模型） |
 | `docs/` | 文档和笔记，其中 [`about-me.md`](docs/about-me.md) 是我的情况和长期要求 |
-| `pages/` | 网页作品：`ai-dots-2026`（全球 AI 使用点阵图，中英两版）、`dot-morph-demo`（粒子变形演示，内含引擎源码）、`moss-keeper`（82 秒代码实时绘制的动画短片）、`one-lantern`（44 秒羊年贺岁短片《一盏灯》，代码渲染，含成片）、`year-of-the-sheep`（2027 羊年可互动 3D 拖车羊） |
+| `pages/` | 网页作品：`ai-dots-2026`（全球 AI 使用点阵图，中英两版）、`dot-morph-demo`（粒子变形演示，内含引擎源码）、`moss-keeper`（82 秒代码实时绘制的动画短片）、`moss-keeper-opus`（99 秒赛璐璐风格动画短片《灯守》，单文件含成片）、`one-lantern`（44 秒羊年贺岁短片《一盏灯》，代码渲染，含成片）、`year-of-the-sheep`（2027 羊年可互动 3D 拖车羊） |
 
 有独立项目的内容放各自的仓库。不要提交密钥或密码。
 

@@ -56,7 +56,7 @@ class A1:
 
 - Z 向上；角色建模时脸朝 **-Y**，它的左手是 +X；相机从 -Y 往 +Y 看。单位默认 1 = 1 米，巨物用 1 = 2 米并设 `Stage(unit=2)`。
 - `turn=(0, 0, 90)` 向画面右走，这时镜头看到的是它的**右侧**（-X）。门、花纹、把手要做在朝镜头那一侧。
-- 光的预设 `cel.LIGHT`：dawn、ray、gold、noon、cloudy、dusk、night，用 `dict(LIGHT["noon"], key=…)` 微调，全片一份。
+- 光的预设 `cel.LIGHT`：dawn、ray、gold、noon、cloudy、dusk、night，样子见 `animals.jpg` 最后一行。用 `dict(LIGHT["gold"], key=…)` 微调，全片一份。
 - 转角色，不转相机：`LIGHT` 的太阳是按这台相机放在左上方的，转相机影子就和画对不上。
 - 飞的、游的东西头要朝着去的方向。画反了自己很难发现，专门看一次。
 - 离开的镜头给 3/4 背面：正后方看，什么角色都只剩一个圆盘。
@@ -83,21 +83,22 @@ class A1:
 
 ## 角色怎么才好看
 
-先看剪影：涂黑了还认得出才往下做。三个大形就够，一个地方复杂，其余干净。颜色三四种，主色要和背景大面积的颜色对着来（绿野配橙壳）。眼睛要有一大一小两个高光。大小靠零件说话：门、梯级、铆钉越小，它越大。设计在 `sheet` 里改，改一次几秒；进了镜头再改，一次几分钟。夜戏用 `film.py sheet 名 night` 看；给角色写 `p.poses = [dict(..), ..]`，动起来的样子也会画出来：静止时好好的鲸尾，游起来可能像鱼尾。
+先看剪影：涂黑了还认得出才往下做。三个大形就够，一个地方复杂，其余干净。颜色三四种，主色要和背景大面积的颜色对着来（绿野配橙壳）。眼睛要有一大一小两个高光。大小靠零件说话：门、梯级、铆钉越小，它越大。设计在 `sheet` 里改，改一次几秒；进了镜头再改，一次几分钟。在片子的光里看：`film.py sheet 名 gold`；给角色写 `p.poses = [dict(..), ..]`，动起来的样子也会画出来：静止时好好的鲸尾，游起来可能像鱼尾。
 
 ## 动物（`animals.py`、`birds.py`，样子见 `animals.jpg`）
 
-狐狸、猫、狗、鹿、羊和五种小鸟现成可用。要别的，拿最像的一种改数字：`beast("wolf", **dict(FOX, size=.75, coat=(128, 132, 146)))`，在 `sheet` 里调。
+fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackbird，现成可用；`./py film.py sheet deer gold -40` 画出它的每个姿势，最后的数是从哪个角度看。在 `cast.py` 里写一句 `def fox(): return beast("fox", **FOX)`（鸟用 `bird`）就能上镜头。要别的，拿最像的一种改数字：`beast("badger", **dict(BEAR, size=.4, coat=(120, 116, 112)))`，两三轮就像了。
 
 ```python
 a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
 p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，正好停在 to。.42 是体型
-if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie curl graze stalk leap：脚一只一只迈过去，不会滑
+if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl graze stalk leap：脚一只一只迈过去，不会滑
 p["head"] = tuple(np.add(p["head"], (0, 0, -40 * ease((t - 4) / .3))))  # 头、脖子、耳朵、眼睛、尾巴，在姿势上另外加戏
-st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪
+st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪；叼东西用 a.mouth，驮东西用 a.back
 st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着的鸟；飞用 wings(f)，蹦用 hop(f, 起跳帧, 从, 到)
 ```
 
+- 睡着：狗、猫、狐狸、熊用 `sleep`（下巴搁在爪上）或 `curl`（团成一圈），鹿用 `curl`（头折回肚子边）。
 - 步子的快慢由体型算好了，嫌慢就换 `trot`、`run`，别给 `walk` 加速。
 - 戏的顺序：耳朵 → 头 → 身子，各差 2–4 帧。吃惊是先定住 6 帧，不是先跳。
 - 小鸟飞一拍一，扇一阵、收翅滑一阵。落地：身子立起来，尾巴张开，脚先到，被踩的东西沉一下。

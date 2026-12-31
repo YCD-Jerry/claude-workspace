@@ -1,4 +1,4 @@
-"""Repairs to a painting, spot by spot, instead of throwing it away. Spots are x,y,r in the 1920 x 1080 frame, as film.py grid shows them.
+"""Repairs to a painting, spot by spot, instead of throwing it away. Spots are x,y,r as film.py grid shows them.
 
   python retouch.py cover valley 1580,112,24 1536,182,20     small stray dabs are closed from their edges, at once
   python retouch.py clone valley 997,505,60 700,505        the stamp: a round piece copied from 700,505, its tone fitted. Water, sky, walls, leaves
@@ -8,7 +8,7 @@ The first version stays in paint/raw/."""
 
 import json, os, shutil, sys
 import cv2, numpy as np
-from comp import R, PAINT, W, H
+from comp import R, PAINT, W, H, across
 
 
 def load(n):
@@ -21,7 +21,7 @@ def load(n):
     a = cv2.imread(p).astype(np.float32)
     h, w = a.shape[:2]
     s = max(W / w, H / h)
-    return a, lambda q: ((q[0] + (w * s - W) / 2) / s, (q[1] + (h * s - H) / 2) / s, q[2] / s)
+    return a, lambda q: ((q[0] + (w * s - across(h, w)) / 2) / s, (q[1] + (h * s - H) / 2) / s, q[2] / s)
 
 
 def mask(a, S):

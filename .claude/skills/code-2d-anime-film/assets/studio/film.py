@@ -5,7 +5,8 @@ python film.py cel c03 [worker workers]    draw all cels of a cut (skips finishe
 python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
 python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
 python film.py shoot c03 [from to step]    composite frames
-python film.py sheet snail [night]         a turnaround of a character in cast*.py, to judge the design before animating it; in the light of the film (cel.LIGHT)
+python film.py sheet snail [gold [-60]]    a turnaround of a character in cast*.py, or of an animal of the kit, and its poses seen from that angle, in the light
+                                           of the film (cel.LIGHT): judge the design before animating it
 python film.py grid hill 0,960 400,890     a painting under a pixel grid with these points joined: measure ground lines here, the eye is 20 px off
 """
 
@@ -16,7 +17,7 @@ if __name__ == "__main__":
         os.environ.setdefault(k, "2" if len(sys.argv) > 4 else str(os.cpu_count() or 4))
 import functools, glob, hashlib, importlib, inspect, json, re, time, types
 import cv2, numpy as np
-from comp import R, PAINT, HERE, W, H, FPS
+from comp import R, PAINT, HERE, W, H, FPS, across
 
 CUTS = {}  # name -> class with n (frames), cels(hand), shoot(f)
 FORCE, LOOK, WANT = bool(os.environ.get("FORCE")), False, None  # WANT: a set while still() finds out what a frame asks for
@@ -193,19 +194,26 @@ def modules(kind):
     return [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
 
 
-def sheet(name, light="noon"):
-    """a turnaround: front, one side, back, the other side; close-ups of what the character calls close = (joint, point, width); and up to four of its poses = [{..}, ..]:
-    a tail that is fine at rest can look like a fish's in motion. Judge the design here, where it costs nothing"""
+def sheet(name, light="noon", side=-60):
+    """a turnaround: front, one side, back, the other side; close-ups of what the character calls close = (joint, point, width); and up to eight of its poses = [{..}, ..],
+    turned by side degrees: a tail that is fine at rest can look like a fish's in motion. Judge the design here, where it costs nothing"""
     import passes, stage
     from cel import LIGHT
 
-    f = next(getattr(m, name) for m in modules("cast") if hasattr(m, name))
+    f = next((getattr(m, name) for m in modules("cast") if hasattr(m, name)), None)
+    if not f:  # an animal straight out of the kit
+        import animals, birds
+
+        kit = {k.lower(): (make, v) for m, make in ((animals, animals.beast), (birds, birds.bird)) for k, v in vars(m).items() if k.isupper() and isinstance(v, dict) and {"coat", "back"} & set(v)}
+        if name not in kit:
+            sys.exit(f"no {name} in cast*.py; out of the kit there are {', '.join(kit)}")
+        f = lambda: kit[name][0](name, **kit[name][1])
     out = []
     dark = light in ("night", "dusk", "dawn")
     g = np.float32([0.12, 0.18, 0.34] if dark else [0.80, 0.78, 0.70])
     box, me = None, f()
     views = [(a, 0, me.rest) for a in (0, -90, 180, 90)] + [(a, 1, me.rest) for a in (0, -40, -90, 40)] * bool(getattr(me, "close", None))
-    for ang, close, pose in views + [(-60, 0, dict(me.rest, **q)) for q in getattr(me, "poses", [])[:4]]:
+    for ang, close, pose in views + [(float(side), 0, dict(me.rest, **q)) for q in getattr(me, "poses", [])[:8]]:
         w, h = (480, 480)
         pup = f()
         st = stage.Stage(pup, res=(w, h), pct=200)
@@ -257,15 +265,19 @@ def still(c, *frames):
 
 
 def grid(name, *pts):
-    """a painting (or work/frames/.. without its ending) as shoot() sees it, 1920 x 1080, with a line every 100 px"""
-    a = (bg(name)[..., ::-1] * 255).astype(np.uint8).copy() if not name.startswith(("/", "work")) else cv2.imread(name)
-    q = a.copy()
-    for x in range(0, W, 100):
+    """a painting (or work/frames/.. without its ending) as shoot() sees it, 1920 x 1080, a wide one as bg(name, 2592, H) does, with a line every 100 px"""
+    if name.startswith(("/", "work")):
+        a = cv2.imread(name)
+    else:
+        p = [p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name}.{e}")]
+        a = (bg(name, across(*cv2.imread(p[0]).shape[:2]) if p else W, H)[..., ::-1] * 255).astype(np.uint8).copy()
+    q, w = a.copy(), a.shape[1]
+    for x in range(0, w, 100):
         cv2.line(q, (x, 0), (x, H), (255, 255, 255), 2 if x % 500 == 0 else 1)
         cv2.putText(q, str(x), (x + 3, 16), 0, 0.5, (0, 0, 0), 3)
         cv2.putText(q, str(x), (x + 3, 16), 0, 0.5, (255, 255, 255), 1)
     for y in range(0, H, 100):
-        cv2.line(q, (0, y), (W, y), (255, 255, 255), 2 if y % 500 == 0 else 1)
+        cv2.line(q, (0, y), (w, y), (255, 255, 255), 2 if y % 500 == 0 else 1)
         cv2.putText(q, str(y), (3, y - 4), 0, 0.5, (0, 0, 0), 3)
         cv2.putText(q, str(y), (3, y - 4), 0, 0.5, (255, 255, 255), 1)
     a = cv2.addWeighted(a, 0.55, q, 0.45, 0)
@@ -276,7 +288,7 @@ def grid(name, *pts):
     os.makedirs(f"{R}/look", exist_ok=True)
     p = f"{R}/look/grid_{os.path.basename(name)}.png"
     cv2.imwrite(p, a)
-    print(p)
+    print(p, "" if w == W else f"wide: these are the coordinates of bg({name!r}, {w}, H)")
 
 
 def main(cmd, *a):

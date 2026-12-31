@@ -5,7 +5,7 @@
   def kitten(): return beast("kitten", **dict(CAT, size=.16, skull=.27, coat=(96, 90, 104)))
   st.pose(gait(t, "walk", .42, stop=2, to=(0, 0, 0)))          walk, trot, run. Feet stay where they land; the number is the size
   st.pose(change(POSES["stand"], POSES["sit"], (t - 3) / .7))  the feet step, they do not slide
-  st.pose(dict(POSES["sit"], head=(0, 0, 40), eyes=.1))        stand sit lie curl graze stalk leap; motion.at blends them, mirror() turns them round
+  st.pose(dict(POSES["sit"], head=(0, 0, 40), eyes=.1))        stand sit lie sleep curl graze stalk leap; motion.at blends them, mirror() turns them round
 Lengths are in shoulder heights, `size` is that height in units. It faces -Y."""
 
 import math
@@ -15,7 +15,7 @@ from cel import pen, dab
 from rig import Puppet, rot, ik2
 from motion import lerp
 
-__all__ = "beast gait change mirror POSES STAND GAITS FOX CAT DOG DEER SHEEP".split()
+__all__ = "beast gait change mirror POSES STAND GAITS FOX CAT DOG DEER SHEEP RABBIT BEAR WOLF FAWN".split()
 
 # fmt: off
 FOX = dict(size=0.42, long=0.98, chest=0.215, belly=0.175, rump=0.19, neck=(0.33, 40), skull=0.215, snout=(0.2, 0.06), cheeks=0.62, bib=1,
@@ -34,6 +34,17 @@ DEER = dict(size=0.95, long=0.86, chest=0.185, belly=0.15, rump=0.17, neck=(0.46
 SHEEP = dict(size=0.62, long=0.78, chest=0.25, belly=0.285, rump=0.255, neck=(0.25, 44), skull=0.15, snout=(0.125, 0.074), cheeks=0,
     bib=0, ears=('leaf', 0.055, 0.16, 96), eye=(0.022, 0.026), sock=0, tail=('stub', 0.16, 0.075), slim=0.8, hoof=(66, 56, 60),
     wool=(250, 244, 230), nose=((170, 126, 126), 0.026), coat=(96, 82, 86), under=(96, 82, 86), ink=(104, 92, 92), white=0)
+RABBIT = dict(CAT, size=0.2, long=0.66, chest=0.215, belly=0.255, rump=0.295, neck=(0.15, 62), snout=(0.045, 0.088), cheeks=0.15,
+    ears=('leaf', 0.078, 0.5, 9), eye=(0.042, 0.05), iris=None, sock=0, tail=('stub', 0.12, 0.095), nose=((196, 124, 120), 0.022),
+    coat=(188, 160, 134), under=(250, 242, 228), socks=None, ink=(96, 70, 58), low=0.2)
+BEAR = dict(DOG, size=0.95, long=0.86, chest=0.345, belly=0.3, rump=0.3, neck=(0.24, 24), skull=0.25, snout=(0.12, 0.1), cheeks=0.2,
+    ears=('round', 0.085, 0.125, 40), eye=(0.023, 0.027), sock=0, tail=('stub', 0.1, 0.075), nose=((52, 40, 44), 0.044),
+    coat=(126, 88, 66), under=(176, 132, 98), socks=None, ink=(58, 38, 34), white=0.18, slim=1.8)
+WOLF = dict(FOX, size=0.75, chest=0.235, belly=0.18, snout=(0.205, 0.072), cheeks=0.55, ears=('point', 0.085, 0.2, 22),
+    eye=(0.024, 0.028), sock=0, tail=('bush', 0.78, 0.105), coat=(128, 132, 146), under=(232, 230, 226), socks=None, tip=(92, 94, 108),
+    ink=(48, 48, 60))
+FAWN = dict(DEER, size=0.55, neck=(0.36, 66), skull=0.165, snout=(0.13, 0.062), eye=(0.034, 0.04), antlers=None, coat=(204, 142, 92),
+    white=0.35)
 # fmt: on
 
 H = 0.80  # the spine's joints over the ground
@@ -57,10 +68,11 @@ def ear(kind, w, h, cls, inner):
 
 
 def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under, ink, ears, eye, nose, tail, cheeks=0.0, bib=0, sock=0.0, white=0.0,
-          socks=None, tip=None, inner=(226, 160, 140), iris=None, slim=1.0, hoof=None, antlers=None, wool=None, spots=None):
+          socks=None, tip=None, inner=(226, 160, 140), iris=None, slim=1.0, low=0.0, hoof=None, antlers=None, wool=None, spots=None):
     """long: shoulder to hip. chest, belly, rump: how thick. neck: length, angle up. skull: its radius. snout: length, thickness. ears: kind (point round
     leaf), half width, length, degrees outwards. eye: half width and height. tail: kind (bush rope curl stub), length, thickness. cheeks: round, above .2 with tufts of fur, bib: a
-    ruff. nose: colour, half width. white: how far up the pale belly and cheeks reach, sock: how far up the socks. slim: legs. hoof, antlers, wool, spots: their colours"""
+    ruff. nose: colour, half width. white: how far up the pale belly and cheeks reach, sock: how far up the socks. slim: legs. low: how far it crouches
+    on bent legs. hoof, antlers, wool, spots: their colours"""
     m = lambda n, c, **k: mat(f"{name} {n}", c, ink=ink, smooth=True, **k)
     COAT, FACE, THIGH, LEG = m("coat", coat), m("face", coat), m("thighs", coat), m("legs", coat)
     UNDER = m("under", under, on=COAT)
@@ -87,17 +99,20 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
 
     def solve(q, pup):
         v = lambda k: q.get(k, (0, 0, 0))
-        b, c, e, g = q.get("arch", 0.0), q.get("bend", 0.0), q.get("ears", 0.0), q.get("graze", 0.0)
-        ground[0] = v("at")[2]
-        o = {"root": T(*v("at"), *v("turn"), s=size), "mid": T(0, 0, q.get("z", 0.0), *v("mid"))}
+        b, c, e = q.get("arch", 0.0), q.get("bend", 0.0), q.get("ears", 0.0)
+        z = q.get("z", 0.0)
+        z, ground[0] = z - low * min(max(1 + z / 0.3, 0), 1), v("at")[2]  # sitting or lying it is low already
+        o = {"root": T(*v("at"), *v("turn"), s=size), "mid": T(0, 0, z, *v("mid"))}
         o["chest"] = T(0.26 * long * c, 0.10 * b + 0.20 * long * c, -0.07 * b) @ rot(0, 0, 70 * c) @ rot(*v("chest")) @ rot(14 * b)
         o["hips"] = T(0.26 * long * c, -0.10 * b - 0.20 * long * c, -0.07 * b) @ rot(0, 0, -70 * c) @ rot(*v("hips")) @ rot(-22 * b)
         o.update({k: rot(*v(k)) for k in ("neck", "head", "tail")})
-        if g:  # graze: the neck goes down as far as this animal needs to touch the ground
-            lean = v("mid")[0]
-            z = H + q.get("z", 0.0) - math.sin(math.radians(lean)) * long / 2
-            n = neck[1] - lean + math.degrees(math.asin(np.clip((z - 0.95 * (0.92 * r + sl + st)) / neck[0], -0.6, 0.98)))
-            o["neck"], o["head"] = rot(g * n) @ o["neck"], rot(g * (72 - lean - n)) @ o["head"]
+        lean = v("mid")[0]
+        z = H + z - math.sin(math.radians(lean)) * long / 2
+        # the neck goes down as far as this animal needs: the mouth in the grass, or the chin on the paws
+        for g, down, high in ((q.get("graze", 0.0), 72, 0.95 * (0.92 * r + sl + st)), (q.get("rest", 0.0), 14, 0.80 * r + 0.08)):
+            if g:
+                n = neck[1] - lean + math.degrees(math.asin(np.clip((z - high) / neck[0], -0.6, 0.98)))
+                o["neck"], o["head"] = rot(g * n) @ o["neck"], rot(g * (down - lean - n)) @ o["head"]
         for k, x in (("earL", 1), ("earR", -1)):  # ears: 0 up, 1 laid back
             o[k] = rot(0, 0, x * 34) @ rot(-8 - 62 * e, x * (ears[3] + 18 * e), 0)
         return o
@@ -386,9 +401,10 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
 
         p.hangs.append(dict(name="tail", joint="tail", P=shape, pin=2, stiff=0.6, fall=0.0, air=0.8, loose=0.88, skin=brushtail))
     p.rest = dict(STAND)
-    p.poses = [POSES[k] for k in ("graze" if hoof else "sit", "lie", "curl", "leap")]
+    p.poses = [POSES[k] for k in ("graze" if hoof else "sit", "lie", "sleep", "curl", "stalk", "leap")] + [dict(gait(t, k, size), at=(0, 0, 0)) for k, t in (("walk", 0.36), ("run", 0.375))]
     p.close = ("head", (0, -0.5 * r - sl * 0.3, 0.12 * r), 4.6 * r * size)
-    p.crown = ("head", (0, -0.10 * r, 0.90 * r))  # st.at(*fox.crown, fox): where a bird or a hat sits
+    # st.at(*fox.crown, fox): where a bird or a hat sits; what it carries in its mouth; what rides on its back
+    p.crown, p.mouth, p.back = ("head", (0, -0.10 * r, 0.90 * r)), ("head", (0, y0 + 0.4 * st, tipz - 0.45 * st)), ("mid", (0, 0, belly * 0.95 - 0.04))
     p.scene = dict(old=0.0)
     return p
 
@@ -403,7 +419,7 @@ def smooth(P, n=20):
 # paws: fore left, fore right, hind left, hind right, each (sideways, back, up, lean of the ankle), counted from where it stands.
 # head and neck and the rest: (down, tilt, to its left) in degrees. z: body higher. Every pose names every channel, so motion.at can blend any two
 STAND = dict(
-    z=0.0, arch=0.0, bend=0.0, graze=0.0, ears=0.0, eyes=1.0, wrap=0.0, wag=0.0, flat=0.0, up=0.0, legs=4, paws=((0.0, 0.0, 0.0, 0.0),) * 4
+    z=0.0, arch=0.0, bend=0.0, graze=0.0, rest=0.0, ears=0.0, eyes=1.0, wrap=0.0, wag=0.0, flat=0.0, up=0.0, legs=4, paws=((0.0, 0.0, 0.0, 0.0),) * 4
 )
 STAND.update({k: (0.0, 0.0, 0.0) for k in ("mid", "chest", "hips", "neck", "head", "tail")})
 # fmt: off
@@ -413,6 +429,8 @@ POSES = {k: {**STAND, **p} for k, p in dict(
         0.13, 0, 0), (0.05, -0.57, 0, -46), (-0.05, -0.57, 0, -46))),
     lie=dict(z=-0.56, mid=(-6, 0, 0), neck=(4, 0, 0), wrap=-0.4, paws=((0, -0.26, 0, -58), (0, -0.2, 0, -58), (0.08, -0.47, 0, -46),
         (-0.08, -0.47, 0, -46))),
+    sleep=dict(z=-0.56, rest=1.0, mid=(-3, 0, 0), neck=(0, 0, -12), head=(0, 0, -20), wrap=-0.8, eyes=0.0, ears=0.35, paws=((0, -0.26, 0, -58), (0, -0.2, 0, -58), (0.08,
+        -0.47, 0, -46), (-0.08, -0.47, 0, -46))),
     curl=dict(z=-0.58, bend=-1.0, neck=(44, 0, -62), head=(-4, 0, -30), tail=(0, 0, 40), wrap=-1.0, eyes=0.0, ears=0.35, legs=2,
         paws=((-0.62, 0.34, 0, -70), (-0.42, 0.3, 0, -70), (0, 0, 0, 0), (0, 0, 0, 0))),
     graze=dict(graze=1.0, z=-0.1, mid=(9, 0, 0), paws=((0, -0.16, 0, 0), (0, 0.1, 0, 0), (0, 0.04, 0, 0), (0, -0.1, 0, 0))),

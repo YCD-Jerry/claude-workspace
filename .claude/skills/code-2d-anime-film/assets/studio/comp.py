@@ -22,6 +22,11 @@ def img(p, size=None):
     return np.ascontiguousarray(a)
 
 
+def across(h, w):
+    """how wide a painting of this size is used: the frame, or all of a wide one"""
+    return W if w / h < 1.9 else round(H * w / h)
+
+
 def save(p, a):
     cv2.imwrite(p, (np.clip(a[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8))
 

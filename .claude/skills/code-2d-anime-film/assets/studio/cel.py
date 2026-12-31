@@ -688,7 +688,8 @@ def paint(d, scene, scale, boil=0):
         r = r * (1 + 0.7 * wv) / q["r"]
         for lim, col in zip((1.0, 0.62, 0.34), reversed(q.get("cols", FIRE))):
             m = nblur((on & (r < lim)).astype(np.float32), v, s) > 0.5
-            lum = np.where(m[..., None], np.maximum(lum, np.float32(col) * q.get("power", 1.0)), lum)
+            col = np.float32(col) * q.get("power", 1.0)  # the brighter of the two lights wins whole: mixed by channel, fire on a blue night turns pink
+            lum = np.where((m & (lum @ np.float32([0.3, 0.59, 0.11]) < col @ np.float32([0.3, 0.59, 0.11])))[..., None], col, lum)
     C = C * lum
     m = kind == 3
     if m.any():

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (20 GB) in the background.
+# bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (16 GB) in the background.
 # Safe to run again: it only does what is missing, and says how far the models are. Linux or macOS; needs pypi.org, download.pytorch.org,
-# huggingface.co and 25 GB of disk. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
+# huggingface.co and 20 GB of disk. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
 set -euo pipefail
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; P="${1:?usage: bash setup.sh PROJECT}"; C="$HOME/.cache/anime-painter"; V="${ANIME_VENV:-$C/venv}"; PY="$V/bin/python"
 say() { printf '%s  %s\n' "$(date +%T)" "$*"; }
@@ -17,23 +17,23 @@ if [ ${#need[@]} -gt 0 ]; then
   font || curl -fsSL -o "$C/MuseScore_General.sf3" https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 || say "no soundfont: put any .sf2 or .sf3 into $C"
 fi
 
-if ! "$PY" -c "import cv2, numba, scipy, skimage, soundfile, diffusers, transformers, torch" 2>/dev/null; then
+if ! "$PY" -c "import cv2, numba, scipy, skimage, soundfile, diffusers, transformers, gguf, torch" 2>/dev/null; then
   say "python packages"; if command -v uv >/dev/null; then uv venv -q --allow-existing --python ">=3.11,<3.14" "$V"; pip() { uv pip install -q --python "$PY" "$@"; }; else python3 -m venv "$V"; pip() { "$PY" -m pip install -q "$@"; }; fi
   if [ "$(uname)" = Linux ] && ! command -v nvidia-smi >/dev/null; then pip torch torchvision --index-url https://download.pytorch.org/whl/cpu; else pip torch torchvision; fi
   pip -r "$P/studio/requirements.txt" || { say "the tested versions do not fit this Python, taking the newest"; pip $(sed 's/==.*//' "$P/studio/requirements.txt"); }
 fi
 
 fetch() {                                              # the picture model, its reader of words, and their small settings files
-  "$V/bin/hf" download Comfy-Org/z_image_turbo split_files/diffusion_models/z_image_turbo_bf16.safetensors split_files/vae/ae.safetensors --local-dir "$C/zimage" &&
+  "$V/bin/hf" download unsloth/Z-Image-Turbo-GGUF z-image-turbo-Q8_0.gguf --local-dir "$C/zimage-q8" && "$V/bin/hf" download Comfy-Org/z_image_turbo split_files/vae/ae.safetensors --local-dir "$C/zimage" &&
   "$V/bin/hf" download black-forest-labs/FLUX.2-klein-4B --include "text_encoder/*" --include "tokenizer/*" --local-dir "$C/qwen3-4b" &&
-  "$V/bin/hf" download Tongyi-MAI/Z-Image-Turbo --include "*.json" && touch "$C/models.ok"
+  "$V/bin/hf" download Tongyi-MAI/Z-Image-Turbo --include "*.json" && touch "$C/painter.ok"
 }
-if [ -z "${NO_PAINTER:-}" ] && [ ! -e "$C/models.ok" ]; then
-  if [ -e "$C/models.pid" ] && kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: $(du -shL "$C/zimage" "$C/qwen3-4b" 2>/dev/null | awk '{printf "%s ", $1}')so far, of 12G and 7.7G"
-  else free=$(df -Pk "$C" | awk 'NR==2 {print int($4 / 1e6)}'); [ "$free" -ge 22 ] || say "only $free GB free, the models need 20"
-    export -f fetch; export V C; nohup bash -c fetch >"$C/models.log" 2>&1 & echo $! >"$C/models.pid"; sleep 4; if kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: fetching in the background, log in $C/models.log"; elif [ ! -e "$C/models.ok" ]; then say "models: STOPPED, no new paintings without them: $(tail -c 300 "$C/models.log")"; fi; fi
+if [ -z "${NO_PAINTER:-}" ] && [ ! -e "$C/painter.ok" ]; then
+  if [ -e "$C/models.pid" ] && kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: $(du -shcL "$C/zimage-q8" "$C/zimage/split_files/vae" "$C/qwen3-4b" 2>/dev/null | awk 'END {print $1}') so far, of 15G"
+  else free=$(df -Pk "$C" | awk 'NR==2 {print int($4 / 1e6)}'); [ "$free" -ge 18 ] || say "only $free GB free, the models need 16"
+    export -f fetch; export V C; nohup bash -c fetch >"$C/models.log" 2>&1 & echo $! >"$C/models.pid"; sleep 4; if kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: fetching in the background, log in $C/models.log"; elif [ ! -e "$C/painter.ok" ]; then say "models: STOPPED, no new paintings without them (too many anonymous downloads from this address? set HF_TOKEN and run this again): $(tail -c 300 "$C/models.log")"; fi; fi
 fi
 
 cd "$P/studio"; [ -e work/look/sheet_snail.png ] || { say "first drawing, this compiles the renderer"; "$PY" film.py sheet snail; }
-[ ! -e "$C/models.ok" ] || say "models: here"
+[ ! -e "$C/painter.ok" ] || say "models: here"
 say "ready: cd $P/studio && ./py film.py list"

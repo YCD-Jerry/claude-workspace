@@ -1,10 +1,11 @@
 """Runner: draws cels and shoots frames, cut by cut. The cuts live in cuts*.py, in the order they are written there.
 
 python film.py list                        the cuts and how far they are
-python film.py cel c03 [worker workers]    draw the cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py or cast*.py has changed; FORCE=1 draws all again; ONLY=girl:4,girl:20 just these)
-python film.py look c03 40 80              composite single frames into work/look/, with the nearest cel where one is missing
+python film.py cel c03 [worker workers]    draw all cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py, cast*.py, animals.py or birds.py has changed; FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
+python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
+python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
 python film.py shoot c03 [from to step]    composite frames
-python film.py sheet snail                 a turnaround of a character in cast*.py, to judge the design before animating it
+python film.py sheet snail [night]         a turnaround of a character in cast*.py, to judge the design before animating it; in the light of the film (cel.LIGHT)
 python film.py grid hill 0,960 400,890     a painting under a pixel grid with these points joined: measure ground lines here, the eye is 20 px off
 """
 
@@ -15,10 +16,10 @@ if __name__ == "__main__":
         os.environ.setdefault(k, "2" if len(sys.argv) > 4 else str(os.cpu_count() or 4))
 import functools, glob, hashlib, importlib, inspect, json, re, time, types
 import cv2, numpy as np
-from comp import R, PAINT, HERE, W, H, FPS, view
+from comp import R, PAINT, HERE, W, H, FPS
 
 CUTS = {}  # name -> class with n (frames), cels(hand), shoot(f)
-FORCE, LOOK = bool(os.environ.get("FORCE")), False
+FORCE, LOOK, WANT = bool(os.environ.get("FORCE")), False, None  # WANT: a set while still() finds out what a frame asks for
 
 
 def cut(name, n):
@@ -37,9 +38,9 @@ def cpath(c, layer, i):
 
 
 def recipe(c):
-    """a fingerprint of all that the drawings of a cut are made from: cels(), and every function and value of cuts*.py and cast*.py it leads to. shoot() is not part of it"""
+    """a fingerprint of all that the drawings of a cut are made from: cels(), and every function and value of cuts*.py, cast*.py, animals.py and birds.py it leads to. shoot() is not part of it"""
     k, seen, out = CUTS[c], set(), []
-    own = lambda m: os.path.basename(getattr(sys.modules.get(m), "__file__", None) or "").startswith(("cuts", "cast"))
+    own = lambda m: os.path.basename(getattr(sys.modules.get(m), "__file__", None) or "").startswith(("cuts", "cast", "animals", "birds"))
     names = lambda q: {*q.co_names, *(n for x in q.co_consts if isinstance(x, types.CodeType) for n in names(x))}
 
     def walk(f, holder=None):
@@ -128,7 +129,11 @@ def _lay(a, crop, w, h):
 
 def cel(c, layer, i, w=W, h=H):
     """a drawing back at its place in the picture: colour (not multiplied) and alpha, floats"""
+    if WANT is not None:
+        WANT.add((layer, i))
     a, crop = _read(cpath(c, layer, near(c, layer, i)))
+    if a is None and WANT is not None:
+        return np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
     if a is None:
         raise FileNotFoundError(cpath(c, layer, i))
     a = _lay(a, crop, w, h)
@@ -156,7 +161,12 @@ def bg(name, w=W, h=H):
     """a painting, filled to w x h, floats"""
     p = next((p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name}.{e}")), None)
     if not p:
-        raise FileNotFoundError(f"{PAINT}/{name}.png")
+        if not LOOK and WANT is None:
+            raise FileNotFoundError(f"{PAINT}/{name}.png is not painted yet")
+        print(f"{name} is not painted yet, a plain ground stands in for it")
+        y = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
+        a = (1 - y) * np.float32([0.42, 0.50, 0.62]) + y * np.float32([0.62, 0.66, 0.68])
+        return np.ascontiguousarray(np.broadcast_to(np.where(y > 0.72, a * [0.72, 0.76, 0.70], a), (h, w, 3))).astype(np.float32)
     a = cv2.imread(p)
     s = max(w / a.shape[1], h / a.shape[0])
     a = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
@@ -164,26 +174,44 @@ def bg(name, w=W, h=H):
     return crisp(np.ascontiguousarray(a[y : y + h, x : x + w, ::-1]).astype(np.float32) / 255, s)
 
 
+def page(P, w, cols, out):
+    """pictures on one page, each with its name"""
+    q = []
+    for p in P:
+        h, name = w * H // W, os.path.basename(p)[:-4] if "/look/" in p else p.split("frames/")[1][:-4]
+        a = cv2.resize(cv2.imread(p), (w, h), interpolation=cv2.INTER_AREA)
+        for c, k in ((0, 4), (255, 2)):
+            cv2.putText(a, name, (14, h - 16), 0, 0.7, (c, c, c), k, cv2.LINE_AA)
+        q.append(a)
+    q += [np.zeros_like(q[0])] * (-len(q) % cols)
+    os.makedirs(f"{R}/look", exist_ok=True)
+    cv2.imwrite(out, np.vstack([np.hstack(q[i : i + cols]) for i in range(0, len(q), cols)]))
+    print(out)
+
+
 def modules(kind):
     return [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
 
 
-def sheet(name):
-    """a turnaround: front, one side, back, the other side, and close-ups of what the character calls close = (joint, point, width). Judge the design here, where it costs nothing"""
+def sheet(name, light="noon"):
+    """a turnaround: front, one side, back, the other side; close-ups of what the character calls close = (joint, point, width); and up to four of its poses = [{..}, ..]:
+    a tail that is fine at rest can look like a fish's in motion. Judge the design here, where it costs nothing"""
     import passes, stage
     from cel import LIGHT
 
     f = next(getattr(m, name) for m in modules("cast") if hasattr(m, name))
     out = []
-    g = np.float32([0.80, 0.78, 0.70])
-    box = None
-    for ang, close in [(a, 0) for a in (0, -90, 180, 90)] + [(a, 1) for a in (0, -40, -90, 40)] * bool(getattr(f(), "close", None)):
+    dark = light in ("night", "dusk", "dawn")
+    g = np.float32([0.12, 0.18, 0.34] if dark else [0.80, 0.78, 0.70])
+    box, me = None, f()
+    views = [(a, 0, me.rest) for a in (0, -90, 180, 90)] + [(a, 1, me.rest) for a in (0, -40, -90, 40)] * bool(getattr(me, "close", None))
+    for ang, close, pose in views + [(-60, 0, dict(me.rest, **q)) for q in getattr(me, "poses", [])[:4]]:
         w, h = (480, 480)
         pup = f()
         st = stage.Stage(pup, res=(w, h), pct=200)
         a = np.radians(ang)
         d = np.array([np.sin(a), -np.cos(a), 0])
-        st.pose(pup.rest)
+        st.pose(pose)
         st.settle(30)
         for q in st.hangs:
             passes.swap(q.o, q.mesh())
@@ -198,14 +226,34 @@ def sheet(name):
         st.camera(c + d * D + [0, 0, D * 0.06], c, 36 * D / wide)
         st.draw(
             f"{R}/look/_{name}",
-            dict(LIGHT["noon"], **getattr(pup, "scene", {}), sun=(d[1] * -0.52 - d[0] * 0.48, d[0] * 0.52 - d[1] * 0.48, -0.70)),
+            dict(LIGHT[light], **getattr(pup, "scene", {}), sun=(d[1] * -0.52 - d[0] * 0.48, d[0] * 0.52 - d[1] * 0.48, -0.70)),
         )
-        a = _lay(*_read.__wrapped__(f"{R}/look/_{name}"), w, h)[..., [2, 1, 0, 3]]
-        out.append(a[..., :3] * a[..., 3:] + g * (1 - a[..., 3:]))
+        a, q = (_read.__wrapped__(f"{R}/look/_{name}{k}") for k in ("", "_g"))
+        a = _lay(*a, w, h)[..., [2, 1, 0, 3]]
+        b = g if q[0] is None else g + cv2.GaussianBlur(_lay(*q, w, h), (0, 0), 22)[..., None] * np.float32([0.7, 0.4, 0.16]) * dark
+        out.append(a[..., :3] * a[..., 3:] + b * (1 - a[..., 3:]))
+    out += [0 * out[0] + g] * (-len(out) % 4)
     s = np.vstack([np.hstack(out[i : i + 4]) for i in range(0, len(out), 4)])
     p = f"{R}/look/sheet_{name}.png"
     cv2.imwrite(p, (s[..., ::-1] * 255).clip(0, 255).astype(np.uint8))
     print(p)
+
+
+def still(c, *frames):
+    """goes through cels() once without drawing, lets shoot() ask for its drawings, makes those, and shoots again"""
+    global WANT
+    h, WANT = Hand(c), set()
+    mine, h.mine = h.mine, lambda layer, i: False
+    CUTS[c]().cels(h)
+    for f in frames:
+        try:
+            CUTS[c]().shoot(int(f))
+        except Exception as e:  # a picture without its character can upset shoot(): the drawings it had asked for by then will do
+            print("trial:", type(e).__name__, e)
+    want, WANT = WANT, None
+    h.mine = lambda layer, i: (layer, i) in want and mine(layer, i)
+    CUTS[c]().cels(h)
+    _read.cache_clear()
 
 
 def grid(name, *pts):
@@ -233,6 +281,8 @@ def grid(name, *pts):
 
 def main(cmd, *a):
     global LOOK
+    if cmd == "help":
+        return print(__doc__)
     if cmd in ("sheet", "grid"):
         return dict(sheet=sheet, grid=grid)[cmd](*a)
     modules("cuts")
@@ -261,7 +311,9 @@ def main(cmd, *a):
             open(p + ".tmp", "wb").write(b.tobytes())
             os.replace(p + ".tmp", p)
         print(f"{c} {f0}-{min(f1, o.n)} shot in {time.time() - t:.0f} s", flush=True)
-    elif cmd == "look":
+    elif cmd in ("look", "still"):
+        if cmd == "still":
+            still(c, *a)
         LOOK = True
         os.makedirs(f"{R}/look", exist_ok=True)
         p = f"{R}/cels/{c}/recipe"
@@ -271,9 +323,11 @@ def main(cmd, *a):
             p = f"{R}/look/{c}_{int(f):04d}.png"
             cv2.imwrite(p, (np.clip(o.shoot(int(f)), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8))
             print(p, flush=True)
+        if len(a) > 1:
+            page([f"{R}/look/{c}_{int(f):04d}.png" for f in a], 960, 2, f"{R}/look/{c}.png")
 
 
 if __name__ == "__main__":
     import film
 
-    film.main(*sys.argv[1:])  # the module, not __main__: cuts register themselves there
+    film.main(*(sys.argv[1:] or ["help"]))  # the module, not __main__: cuts register themselves there

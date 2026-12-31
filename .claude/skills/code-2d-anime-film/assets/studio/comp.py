@@ -1,6 +1,6 @@
 """Camera stand: multiplane moves, mist, beams, glow, grade, grain. Float RGB 0..1."""
 
-import numpy as np, cv2, math, os
+import numpy as np, cv2, os, subprocess
 from numba import njit, prange
 from geo import _vn
 
@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 R = os.path.abspath(os.environ.get("STUDIO", f"{HERE}/work"))  # cels, frames, sound: gigabytes, never committed
 # the paintings: commit them, they are the one thing that cannot be made again bit for bit
 PAINT = os.path.abspath(os.environ.get("PAINT", f"{HERE}/paint"))
-W, H, FPS = 1920, 1080, 24
+W, H, FPS = 1920, 1080, 24  # a film for phones: 1080, 1920. Then ask for upright paintings too (briefs.py)
 
 
 def img(p, size=None):
@@ -28,6 +28,11 @@ def save(p, a):
 
 def view(a, cx, cy, z, rot=0.0, w=W, h=H, border=cv2.BORDER_REPLICATE):
     """look at layer a: centre (cx, cy) in layer pixels, z = output px per layer px"""
+    out = max(w / 2 / z - min(cx, a.shape[1] - cx), h / 2 / z - min(cy, a.shape[0] - cy))
+    if out > 2 and border == cv2.BORDER_REPLICATE and not hasattr(view, "said"):
+        view.said = print(
+            f"view({cx:.0f}, {cy:.0f}, {z:.2f}) looks {out:.0f} px past the edge of the painting, it will be smeared there. Nearer, or bg(name, wider, H)"
+        )
     M = cv2.getRotationMatrix2D((float(cx), float(cy)), rot, z)
     M[0, 2] += w / 2 - cx
     M[1, 2] += h / 2 - cy
@@ -47,6 +52,22 @@ def shadow(A, y0, lean=0.7, squash=0.12, soft=4.0):
     a = a * (1 - .4 * shadow(A, 960)[..., None]), before the cel goes on. Without it everything floats"""
     M = np.float32([[1, -lean, lean * y0], [0, squash, y0 * (1 - squash)]])
     return cv2.GaussianBlur(cv2.warpAffine(A, M, A.shape[::-1], flags=cv2.INTER_LINEAR), (0, 0), soft)
+
+
+def painting():
+    """is the painter at work? It leaves its process number in work/painter.pid"""
+    try:
+        n = int(open(f"{R}/painter.pid").read())
+        return n != os.getpid() and b"painter" in subprocess.run(["ps", "-o", "args=", "-p", str(n)], capture_output=True).stdout
+    except (OSError, ValueError):
+        return False
+
+
+def patch(*points, soft=1.2):
+    """a shape of the painting as a mask: a window, a wall, a roof. Read the points off film.py grid"""
+    m = np.zeros((H, W), np.float32)
+    cv2.fillPoly(m, [np.int32(np.float32(points) * 16)], 1.0, cv2.LINE_AA, 4)
+    return cv2.GaussianBlur(m, (0, 0), soft)
 
 
 def screen(bg, l):

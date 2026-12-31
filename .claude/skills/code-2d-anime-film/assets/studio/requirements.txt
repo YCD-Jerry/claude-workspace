@@ -8,6 +8,7 @@ pillow==13.0.0
 diffusers==0.44.0
 transformers==5.27.1
 accelerate==1.16.0
+gguf==0.19.0
 safetensors==0.8.0
 sentencepiece==0.2.3
 protobuf==7.37.1

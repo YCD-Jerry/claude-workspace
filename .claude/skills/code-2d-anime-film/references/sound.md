@@ -14,17 +14,19 @@
 
 ## 音效（`foley.py` + `sound.py`）
 
-- 每个声音都绑在一张画上：`near.add(at("c02", 24), pop(), .2)`。改了动作的时间，记得回来改这里。
+- 每个声音都绑在一张画上：`near.add(at("c02", 24), pop(), -20)`。改了动作的时间，记得回来改这里。
 - 总线就是远近：`Bus()` 贴着镜头，`Bus("valley", .34)` 在山谷对面。同一个声音换条总线，距离就变了。
 - 一镜三层：底（风、虫、水，一直在）；动作（脚步、布、门）；一个重点。重点以外都要小。
 - 重物先有前兆（低频、碎土），再落下，再有余响。声音比画面晚到，才显得远和大。
-- 可用的声源：wind leaves rainfall brook drip cicadas crickets chirp flutter（自然）；whoosh cloth creak groan clank bell pop slide grains stones（动作）；rumble boom roar crackle（大的）。
+- **音量直接写响度**（LUFS，配乐固定在 -16）：底 -34 到 -27，动作 -30 到 -24，重点 -22 到 -15。数字相同就同样响，铃和风一把尺。
+- **`./py sound.py each` 代替耳朵**：列出每个声音从其他声音里冒出多少分贝。大于 6 清楚，小于 0 隐约，小于 -6 标 `lost`，等于没写。灯鲸凭感觉写的第一版，70 个声音有 43 个比音乐低 15 dB 以上，包括全片最要紧的挂灯那一声。
+- 重点那一声冒不出来时，先让音乐在那里退两成（`mix(duck=…)`），再加音量。
+- 可用的声源：wind leaves rainfall brook drip cicadas crickets chirp flutter（自然）；whoosh cloth creak groan clank bell pop slide grains stones paper（动作）；voice（动物的叫声，给一串音高，用配乐里的音）；rumble boom roar crackle（大的）。
 
 ## 混音看什么
 
 `./py sound.py` 会打印每一镜的响度：
 
 - 全片 -14 LUFS，峰值低于 -1.5 dB，已自动做到。
-- 音效比音乐低 6 dB 以内是"听得清"，低 15 dB 以上等于没有。
-- 高潮那一镜应当最响。阵风、爆炸很容易盖过它（样片第一版就是），压低那一处的 `gain`。
+- 高潮那一镜应当最响。阵风、爆炸很容易盖过它（样片第一版就是），把那一声写小。
 - `work/look/sound.png` 是频谱：该静的地方有没有静下来，重音有没有对上白线（剪辑点）。

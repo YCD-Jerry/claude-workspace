@@ -6,6 +6,7 @@ import numpy as np, math, os
 import numba
 from numba import njit, prange
 from geo import KIND
+from comp import W as FW, H as FH
 
 if os.environ.get("THREADS"):
     numba.set_num_threads(min(int(os.environ["THREADS"]), numba.config.NUMBA_NUM_THREADS))
@@ -189,7 +190,7 @@ def remove(o):
 
 
 # camera and sun ----------------------------------------------------------------------
-def camera(loc, look, lens=35, roll=0, res=(1920, 1080), pct=150, shift=(0, 0), crop=None):
+def camera(loc, look, lens=35, roll=0, res=(FW, FH), pct=150, shift=(0, 0), crop=None):
     """crop = (x, y, w, h) in frame pixels draws only that part of the frame"""
     l = np.array(loc, float)
     f = np.array(look, float) - l

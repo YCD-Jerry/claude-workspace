@@ -1,9 +1,11 @@
-"""Eyes for finished frames. Contact sheets hide half the faults, so look at single stills full size as well.
+"""Eyes for finished frames. Pages of small pictures hide half the faults, so open single frames as well.
 
 python check.py pops [cuts]        drawings that jump out of the flow, and frozen stretches
 python check.py swing [cuts]       parts that swing back and forth between drawings: a trembling joint, two versions of one cel
-python check.py stills 7 6         six random frames of the whole film, two to a row -> work/look/pick.png (seed, how many)
+python check.py sweep c03 [6]      a whole cut on one page, every 6th frame -> work/look/sweep.png: after any change to a character look at every cut like this, not only at the place you changed
+python check.py stills 7 6         names six frames of the film by chance (seed, how many): open them one by one, full size
 python check.py strip c02 20 6 [2] six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here
+python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
 python check.py count              frames on disk against the length of every cut"""
 
 import glob, os, random, sys
@@ -54,30 +56,31 @@ def swing(*cuts):
         )
 
 
-def _sheet(P, w, cols, out):
-    q = []
-    for p in P:
-        a = cv2.resize(cv2.imread(p), (w, w * 9 // 16), interpolation=cv2.INTER_AREA)
-        cv2.putText(a, p.split("frames/")[1][:-4], (14, w * 9 // 16 - 16), 0, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(a, p.split("frames/")[1][:-4], (14, w * 9 // 16 - 16), 0, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
-        q.append(a)
-    q += [np.zeros_like(q[0])] * (-len(q) % cols)
-    os.makedirs(f"{R}/look", exist_ok=True)
-    cv2.imwrite(out, np.vstack([np.hstack(q[i : i + cols]) for i in range(0, len(q), cols)]))
-    print(out)
-
-
 def stills(seed="1", n="6"):
-    _sheet(sorted(random.Random(int(seed)).sample(sorted(glob.glob(f"{R}/frames/*/*.jpg")), int(n))), 1280, 2, f"{R}/look/pick.png")
+    print(*sorted(random.Random(int(seed)).sample(sorted(glob.glob(f"{R}/frames/*/*.jpg")), int(n))), sep="\n")
+
+
+def sweep(c, step="6"):
+    P = files(c)
+    film.page(P[:: int(step)] + P[-1:] * ((len(P) - 1) % int(step) > 0), 480, 4, f"{R}/look/sweep.png")
 
 
 def strip(c, f="0", n="6", step="2"):
-    _sheet(
+    film.page(
         [f"{R}/frames/{c}/{i:04d}.jpg" for i in range(int(f), int(f) + int(n) * int(step), int(step)) if i < film.CUTS[c].n],
         960,
         2,
         f"{R}/look/strip.png",
     )
+
+
+def board():
+    P = []
+    for c, k in film.CUTS.items():
+        q = sorted(glob.glob(f"{R}/look/{c}_[0-9][0-9][0-9][0-9].png"), key=os.path.getmtime) or files(c)[k.n // 2 :][:1]
+        P += q[-1:]
+        q or print(c, "has no still yet: film.py still", c, k.n // 2)
+    P and film.page(P, 960, 2, f"{R}/look/board.png")
 
 
 def count():
@@ -90,4 +93,4 @@ def count():
 
 
 if __name__ == "__main__":
-    globals()[sys.argv[1]](*sys.argv[2:])
+    globals()[sys.argv[1]](*sys.argv[2:]) if sys.argv[1:] else print(__doc__)

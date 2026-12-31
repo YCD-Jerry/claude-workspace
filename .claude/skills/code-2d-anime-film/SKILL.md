@@ -7,26 +7,28 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 
 **背景交给画图模型，角色一帧也不交给它。** 画图模型每次画出的角色都不一样，动起来就是闪；3D 直接渲染又一眼看穿。所以角色是自己写的简单 3D 模型，只用来回答“这里是什么、朝哪边、多远”，再描出墨线、平涂两三档硬边颜色，一拍二。两样叠在一起，才像一个人画的。
 
-做成过的：[《灯守》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/moss-keeper-opus)，99 秒 15 镜；本 skill 自带的样片 [《The Washing》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/snail-washing)，10.5 秒 3 镜 2 张画，全片从零重画只要 4 分钟。
+做成过的：[《灯守》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/moss-keeper-opus)，99 秒 15 镜；自带的样片 [《The Washing》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/snail-washing)，10.5 秒 3 镜 2 张画，从零重画不到 4 分钟；[《灯鲸》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/lantern-whale)，18 秒 4 镜，一个从没见过这套东西的 agent 只读本 skill，87 分钟独立做完。
 
 ## 先定三件事
 
-1. **主角是谁。** 可以画人，但先告诉用户：人的效果不会好。脸、手、走路，观众一眼就能挑出十个毛病；动物、器物、机器人没人知道“应该”长什么样，同样的功夫好看得多。用户没指定就选非人的；知道了还是要人，就照画，做法见 `references/engine.md` 末尾。
+用户给了参考视频，先下载、抽帧、看完：几个镜头、每镜多长、怎么动、哪一下让人记住。学手法，不照搬它的角色和画面。
+
+1. **主角是谁。** 没指定就选非人的：动物、器物、机器人没人知道“应该”长什么样，同样的功夫好看得多。狐狸、猫、狗、鹿、羊、小鸟是现成的，走、跑、坐、睡、飞、落都会，先看 `references/animals.jpg`。画人也可以，但动手前先告诉用户效果不会好：脸、手、走路，观众一眼就能挑出十个毛病。知道了还是要，就照画，见 `references/engine.md` 末尾。
 2. **一句话故事 + 镜头表。** 每镜一行：多少帧、只发生一件什么事、机位、用哪张画、一个关键声音。10 秒约 3 镜，每镜 2–4 秒。主角的脸每镜都要看得见，别被自己的身子挡住。
-3. **几张画。** 背景是唯一慢的东西，一张画剪裁变形能用两三镜。10 秒的片子 2–3 张够了。
+3. **几张画。** 一张画两三分钟，慢的是让几张画对得上，所以一张画剪裁变形用两三镜。10 秒的片子 2–3 张够了。
 
 ## 流程：过一关再走下一关
 
 | 关 | 做什么 | 过关标准 |
 | --- | --- | --- |
-| 0 | `bash <本 skill>/scripts/setup.sh 项目目录`。装工具约 2 分钟，模型 20 GB 在后台下 | 末尾出现 `ready` |
-| 1 | 写 `briefs.py`，`./py briefs.py`，后台开 `./py painter.py`。读 `references/painter.md` | 画在排队，人去做第 2 关 |
-| 2 | 写 `cast.py`，反复看 `./py film.py sheet 名字`。读 `references/engine.md` | 剪影认得出，四面都对 |
-| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`ONLY=snail:15 ./py film.py cel c01` 只画第 15 张，再 `./py film.py look c01 30`（一拍二，帧 = 张 × 2） | 几张并排，故事看得懂，光同向，脚踩地 |
+| 0 | `bash <本 skill>/scripts/setup.sh 项目目录`。装工具约 2 分钟，模型 15 GB 在后台下 | 末尾出现 `ready` |
+| 1 | 写 `briefs.py`，`./py briefs.py`：画稿进队列，画家在后台自己开工，画完自己退出。读 `references/painter.md` | 画在排队，人去做第 2、3 关，不用等 |
+| 2 | 写 `cast.py`，反复看 `./py film.py sheet 名字`（夜戏加 `night`）。读 `references/engine.md` | 剪影认得出，四面都对 |
+| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`./py film.py still c01 30` 只画这一帧要用的几张。`./py check.py board` 把每镜一张拼在一起看 | 不加解释就看得懂故事，光同向，脚踩地 |
 | 4 | 后台 `./py run.py` 画全片，`check.py strip` 逐张看动作 | 重量、停顿、风向一致 |
 | 5 | 加特效：抄 `recipes.py`。读 `references/effects.md` | 同一处不超过三轮 |
-| 6 | `check.py count / pops / swing`，再 `check.py stills` 随机抽几张**原尺寸**看 | 全过，抽不出毛病 |
-| 7 | 写 `score.py`、`sound.py`。读 `references/sound.md` | 每镜响度合理，重音对画 |
+| 6 | `check.py count / pops / swing` 查数字；`check.py sweep c01` 把每一镜从头看到尾，**改过角色就全部重看**，不能只看改的那几帧；`check.py stills` 点名几帧，打开原图看。能开子 agent 就让它只看画面挑毛病：自己画的看久了会瞎 | 全过，抽不出毛病 |
+| 7 | 写 `score.py`、`sound.py`。读 `references/sound.md` | 重音对画；`sound.py each` 里要紧的声音没有一个标 `lost` |
 | 8 | `build.py film`，`build.py html`，`node play_test.js 成片.html 截图前缀` | 全是 `ok` |
 
 **第 3 关之前不要打磨任何一镜。** 第一部片子总共 6 小时：2 小时就排完了 15 镜，后面一半以上的时间花在烟、风环、小鸟这几处的返工上。先铺满再打磨，你才知道哪里值得。
@@ -49,20 +51,23 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 | 巨人看着只有三米 | 远处放普通大小的树和屋，身上零件做小，加雾，动得更慢 |
 | 草尖发蓝，脚悬空 | `film.py grid` 量线，`below()` 取色，`shadow()` 压暗 |
 | 联系表看着很好，成片一堆毛病 | 缩略图藏掉一半问题，看原尺寸、看连续张 |
+| 改好了一处，坏了另一处 | 三种数字检查都不会报错色。改过角色，每一镜重新 `sweep` 一遍 |
 | 平均差检查通过，但手在抖 | `check.py swing` 查来回摆 |
 | 布在风里缩成一条 | 风要横穿绳子的方向 |
-| 画家和绘制抢核，两边都慢三倍 | 一次只跑一件重活；画画时去写代码、看静帧 |
+| 一张画从两分钟变成二十分钟 | 不是抢核，是内存满了，模型每一步都从硬盘重读。关掉别的重活 |
 | 改到第三轮还不行 | 换角度、剪短、挡住。观众只看到成片，看不到你省掉了什么 |
 | 改了动作，声音没跟上 | 声音都写成 `at(镜, 帧)`，改完回来核对 |
 | 想“再精修一遍”满意的画 | 只会变软。局部错了用 `retouch.py` 换那一块 |
 
 ## 机器
 
-4 核 16 GB 内存、25 GB 磁盘、无显卡就够；有 CUDA 显卡会自动用来画背景。`play_test.js` 需要 Playwright。画家常驻约 11 GB 内存。1 秒成片的绘制和拍摄约 20 秒，背景每张 4–15 分钟，都放后台，别干等。
+4 核 16 GB 内存、20 GB 磁盘、无显卡就够，`play_test.js` 需要 Playwright。只在 Linux 云端机器上完整跑过；macOS 和 CUDA 显卡写了支持但没试过，Windows 用 WSL。1 秒成片的绘制和拍摄约 20 秒，背景每张 2–3 分钟，都放后台，别干等。
+
+手机竖屏：`comp.py` 里 `W, H = 1080, 1920`，画稿的宽高也对调。开工前就定，改不动第二次。
 
 ## 交付
 
-- 约 0.55 MB/秒，做成网页再大三分之一。GitHub 单文件上限 100 MB，约两分钟的片子。
+- 约 0.5 MB/秒，做成网页再大三分之一。GitHub 单文件上限 100 MB，约两分钟的片子。
 - 提交 `studio/` 的代码和 `paint/`（换台机器画不出同样的画）；`work/` 有几个 GB，已被忽略。
 - 描述画面时说清特点，不写工作室和画家的名字，也不照搬别人的角色。模型是 Apache-2.0，音色库是 MIT。
 - 如实说：声音没有人听过，只量过响度；哪些镜头你自己也不满意。

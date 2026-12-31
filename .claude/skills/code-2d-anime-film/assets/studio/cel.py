@@ -16,11 +16,11 @@ from skimage.morphology import skeletonize
 import geo
 from geo import fbm, _vn, RGB, KIND, ON, INKS, SHADE, SMOOTH, NORIM, KINDS, BARK, UNDER
 
-RUST, RUSTL, CHIP, PAINT2, MOSSF, GRIME = range(100, 106)  # what age does to paint: share of the paint's own colour, plus this
-WMUL = np.ones(128, np.float32)
-WMUL[100:106] = 0, 0.45, 0, 0.95, 0, 0.85
-WADD = np.zeros((128, 3), np.float32)
-WADD[100:106] = (150, 92, 60), (83, 51, 33), (128, 116, 108), (0, 0, 0), (132, 146, 82), (0, 0, 0)
+RUST, RUSTL, CHIP, PAINT2, MOSSF, GRIME = range(geo.MATS - 6, geo.MATS)  # what age does to paint: share of the paint's own colour, plus this
+WMUL = np.ones(geo.MATS, np.float32)
+WMUL[RUST:] = 0, 0.45, 0, 0.95, 0, 0.85
+WADD = np.zeros((geo.MATS, 3), np.float32)
+WADD[RUST:] = (150, 92, 60), (83, 51, 33), (128, 116, 108), (0, 0, 0), (132, 146, 82), (0, 0, 0)
 
 _D = dict(
     sun=(-0.8, 0.25, -0.55),
@@ -532,15 +532,15 @@ def _weather(cls, kind, oid, op, up, ed, out, amt, moss, old=0.0):
                 run = _vn(X * 6.2, Y * 6.2, Z * 0.42, 21) * 0.60 + _vn(X * 14.5, Y * 14.5, Z * 1.1, 22) * 0.40
                 big = _vn(X * 0.75, Y * 0.75, Z * 0.75, 23)
                 if a > lim:
-                    r = 102 if a < lim + 0.030 else 100
+                    r = CHIP if a < lim + 0.030 else RUST
                 elif run > 0.80 - old * 0.7 - 0.16 * e2 * amt - 0.10 * (big - 0.5):
-                    r = 101
+                    r = RUSTL
                 elif _vn(X * 0.62, Y * 0.62, Z * 0.62, 31) * 0.72 + _vn(X * 2.6, Y * 2.6, Z * 2.6, 32) * 0.28 > 0.585:
-                    r = 103
+                    r = PAINT2
                 elif _vn(X * 1.0, Y * 1.0, Z * 0.45, 41) * 0.6 + _vn(X * 3.9, Y * 3.9, Z * 1.5, 42) * 0.4 > 0.70 - 0.08 * e2:
-                    r = 105
+                    r = GRIME
             elif _vn(X * 1.9, Y * 1.9, Z * 1.9, 51) * 0.6 + _vn(X * 6.1, Y * 6.1, Z * 6.1, 52) * 0.4 > 0.70 - 0.07 * e1 * amt:
-                r = 100
+                r = RUST
             if moss > 0:
                 g = (
                     _vn(X * 1.2, Y * 1.2, Z * 1.2, 61) * 0.5
@@ -548,7 +548,7 @@ def _weather(cls, kind, oid, op, up, ed, out, amt, moss, old=0.0):
                     + _vn(X * 11.0, Y * 11.0, Z * 11.0, 63) * 0.2
                 )
                 if g + 0.42 * (up[y, x] - 0.5) + 0.05 * e1 > 0.74 - 0.16 * moss:
-                    r = 104
+                    r = MOSSF
             out[y, x] = r
 
 
@@ -649,13 +649,13 @@ def paint(d, scene, scale, boil=0):
             scene.get("old", 0.0),
         )
     cc = np.where(wear > 0, wear, cls)
-    ids = [int(k) for k in np.unique(cc) if k >= 100 or ON[k] > 0]
+    ids = [int(k) for k in np.unique(cc) if k >= RUST or ON[k] > 0]
     if ids:
         r = scene.get("clean", 0.95) * scale
         t, wins = tidy(cc, ids, r)
         worn = np.isin(cc, ids)
         cc = np.where(~fol & wins & (cv2.GaussianBlur(worn.astype(np.float32), (0, 0), r) > 0.5), t, np.where(worn, base, cc))
-    C = np.where((cc >= 100)[..., None], RGB[base] * WMUL[cc][..., None] + WADD[cc], RGB[cc]).astype(np.float32)
+    C = np.where((cc >= RUST)[..., None], RGB[base] * WMUL[cc][..., None] + WADD[cc], RGB[cc]).astype(np.float32)
     flat = C.copy()
     if fol.any():  # leaves: three or four tones by form and luck
         r, lr = d["rnd"], scene.get("leafrnd", 0.75)
@@ -700,7 +700,7 @@ def paint(d, scene, scale, boil=0):
         g = (
             np.full(cls.shape, g, np.float32)
             if np.isscalar(g)
-            else np.float32([g.get(n, g.get("", 1.0)) for n in (NAMES.get(i, "") for i in range(128))])[cls]
+            else np.float32([g.get(n, g.get("", 1.0)) for n in (NAMES.get(i, "") for i in range(geo.MATS))])[cls]
         )
         q = g[..., None]
         C = np.where(m[..., None], flat * (0.42 * lum) * (1 - q) + flat * q, C)

@@ -1,7 +1,8 @@
 """Repairs to a painting, spot by spot, instead of throwing it away. Spots are x,y,r in the 1920 x 1080 frame, as film.py grid shows them.
 
   python retouch.py cover valley 1580,112,24 1536,182,20     small stray dabs are closed from their edges, at once
-  python retouch.py redo valley 640,300,160                  larger mistakes: melted into soft colour, then the painter works the picture out again ..
+  python retouch.py clone valley 997,505,60 700,505        the stamp: a round piece copied from 700,505, its tone fitted. Water, sky, walls, leaves
+  python retouch.py redo valley 640,300,160                  larger mistakes: the painter fills only these spots, to fit what is around them ..
   python retouch.py paste valley                             .. and, when valley_redo.png is there, only the spots are pasted back
 The first version stays in paint/raw/."""
 
@@ -41,24 +42,39 @@ def cover(n, *spots):
     print("covered", len(spots), "spots on", n)
 
 
+def clone(n, spot, source):
+    """the stamp: a round piece from elsewhere in the picture, its tone fitted to the new place"""
+    a, to = load(n)
+    (x, y, r), (u, v, _) = to([float(q) for q in spot.split(",")]), to([float(q) for q in (source + ",0").split(",")[:3]])
+    h, w = a.shape[:2]
+    M = np.float32([[1, 0, x - u], [0, 1, y - v]])
+    b = cv2.warpAffine(a, M, (w, h), borderMode=cv2.BORDER_REFLECT)
+    m = mask(a, [(x, y, r)])
+    m[:2] = m[-2:] = m[:, :2] = m[:, -2:] = 0
+    X, Y, bw, bh = cv2.boundingRect(m)
+    out = cv2.seamlessClone(b.astype(np.uint8), a.astype(np.uint8), m, (X + bw // 2, Y + bh // 2), cv2.NORMAL_CLONE)
+    cv2.imwrite(f"{PAINT}/{n}.png", out)
+    print("stamped", spot, "with", source, "on", n)
+
+
 def redo(n, *spots):
     from briefs import BRIEFS
+    from run import paint
 
     a, to = load(n)
     S = [to([float(v) for v in q.split(",")]) for q in spots]
-    m = mask(a, S)[..., None] > 0
-    s = max(r for *_, r in S) * 0.45
-    b = cv2.GaussianBlur(a * m, (0, 0), s) / np.maximum(cv2.GaussianBlur(m.astype(np.float32), (0, 0), s), 1e-3)[..., None]
-    q = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 4)[..., None]
-    f = f"{R}/cache/{n}_fill.png"
+    m = mask(a, S)
+    s = max(r for *_, r in S) * 0.6
+    o = 1 - cv2.dilate(m, np.ones((9, 9), np.uint8)).astype(np.float32) / 255
+    b = cv2.GaussianBlur(a * o[..., None], (0, 0), s) / np.maximum(cv2.GaussianBlur(o, (0, 0), s), 1e-3)[..., None]
+    f = f"{R}/cache/{n}"
     os.makedirs(f"{R}/cache", exist_ok=True)
-    os.makedirs(f"{R}/queue", exist_ok=True)
-    cv2.imwrite(f, (a * (1 - q) + b * q).clip(0, 255).astype(np.uint8))
-    json.dump(S, open(f"{R}/cache/{n}_spots.json", "w"))
-    j = dict(BRIEFS[n], name=f"{n}_redo", init=f, noise=[0.62, 0.45, 0.25], h=a.shape[0], w=a.shape[1])
-    j["seed"] += 1
-    json.dump(j, open(f"{R}/queue/{n}_redo.json", "w"))
-    print("queued; then: python retouch.py paste", n)
+    cv2.imwrite(f + "_fill.png", (a * o[..., None] + b * (1 - o[..., None])).clip(0, 255).astype(np.uint8))
+    cv2.imwrite(f + "_mask.png", cv2.dilate(m, np.ones((33, 33), np.uint8)))  # wider than what was wiped, or its soft colour stays as a ring
+    json.dump(S, open(f + "_spots.json", "w"))
+    j = dict(BRIEFS[n], init=f + "_fill.png", spots=f + "_mask.png", h=a.shape[0], w=a.shape[1], seed=BRIEFS[n]["seed"] + 1)
+    paint({f"{n}_redo": j})
+    print("when it is painted: python retouch.py paste", n)
 
 
 def paste(n):
@@ -70,8 +86,9 @@ def paste(n):
     # the painter's drift in tone taken back
     d = cv2.GaussianBlur((a - b) * (1 - q)[..., None], (0, 0), 18) / np.maximum(cv2.GaussianBlur(1 - q, (0, 0), 18), 0.05)[..., None]
     cv2.imwrite(f"{PAINT}/{n}.png", (a * (1 - q[..., None]) + (b + d) * q[..., None]).clip(0, 255).astype(np.uint8))
+    os.replace(f"{PAINT}/{n}_redo.png", f"{R}/cache/{n}_redo.png")
     print("pasted", n)
 
 
 if __name__ == "__main__":
-    globals()[sys.argv[1]](*sys.argv[2:])
+    globals()[sys.argv[1]](*sys.argv[2:]) if sys.argv[1:] else print(__doc__)

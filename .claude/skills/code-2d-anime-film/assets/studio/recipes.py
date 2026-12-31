@@ -7,8 +7,9 @@ Pixels of a 1920 x 1080 frame, a is the picture so far, f the frame. A cut runs 
 import math, os, sys
 import cv2, numpy as np
 import fx
-from comp import beams, bloom, over, screen, sm, streaks, R
+from comp import R, beams, bloom, over, patch, screen, sm, streaks
 from film import bg
+from light import halo, lamplight, pool, strokes
 
 # dust, steam, blast in sunlight: four flat tones, light to dark
 SUNLIT = [
@@ -25,6 +26,23 @@ SMOKE = [
     (0.62, 0.63, 0.70),
 ]
 NIGHT = np.float32([0.20, 0.27, 0.46])  # times a day painting = that place at night
+HILL = (
+    (0, 940),
+    (400, 895),
+    (700, 838),
+    (1000, 785),
+    (1267, 740),
+    (1500, 698),
+    (1920, 652),
+    (1920, 1080),
+    (0, 1080),
+)  # the crest of its hill, measured with film.py grid
+
+
+def grass(a):
+    """what the light may fall on: the hill, and along its crest only what has the colour of grass. A straight edge there would give everything away"""
+    hill = lambda d: patch(*[(x, y + d * (y < 1080)) for x, y in HILL])
+    return np.maximum(hill(26), hill(-44) * sm(0.14, 0.24, a[..., 1] - a[..., 2]))
 
 
 def run(p, f, emit, wind=0.0, pre=0):
@@ -129,40 +147,33 @@ def snow(a, f):
 
 
 def campfire(a, f, x=960, y=930):
-    """a small flame is a jet that points up. it lights the ground, not the sky, in flat steps with a wandering edge, never in circles"""
+    """a small flame is a jet that points up. It lights the ground, not the sky"""
     t = f // 2 / 12
-    day = a
-    a = a * NIGHT
-    an = np.arctan2((np.arange(1080)[:, None] - y) * 1.9, np.arange(1920) - x)
-    q = np.hypot(np.arange(1920) - x, (np.arange(1080)[:, None] - y) * 1.9) * (
-        1 + 0.07 * np.sin(an * 5 + t * 3) + 0.05 * np.sin(an * 11 - t * 7) + 0.03 * np.sin(an * 23 + t * 11)
-    )
-    land = np.zeros((1080, 1920), np.float32)
-    cv2.fillPoly(
-        land, [np.int32([(0, 940), (400, 895), (700, 838), (1000, 785), (1267, 740), (1500, 698), (1920, 652), (1920, 1080), (0, 1080)])], 1
-    )
-    for r, k in ((760, 0.16), (470, 0.24), (260, 0.36)):
-        a = a + day * np.float32([1.25, 0.74, 0.34]) * (k * land * sm(r + 9, r - 9, q))[..., None]
+    p = pool(x, y, 760, t, 1.9, brush=strokes(a)) * grass(a)
+    a = lamplight(a * NIGHT, 0.85 * p, own=a)
     for d, z in ((-40, 0.62), (38, 0.74), (-4, 1.0)):
         a = over(a, *fx.jet(x + d, y + 6, d * 0.003, -1, 210 * z, 46 * z, 15 * z, t + d, seed=d))
     E = fx.embers(t, x, y - 60, 46)
     a = screen(a, E + cv2.GaussianBlur(E, (0, 0), 7) * 1.4)
     m = np.zeros((1080, 1920), np.float32)
-    [
-        cv2.line(m, (x + u, y + v), (x + q_, y + w), 1, 26, cv2.LINE_AA)
-        for u, v, q_, w in ((-96, 26, 60, -2), (96, 26, -60, -2), (-80, 34, 84, 36))
-    ]
+    for u, v, q, w in ((-96, 26, 60, -2), (96, 26, -60, -2), (-80, 34, 84, 36)):
+        cv2.line(m, (x + u, y + v), (x + q, y + w), 1, 26, cv2.LINE_AA)
     return bloom(over(a, np.float32([0.20, 0.12, 0.11]), m), 0.8, 0.3)
 
 
-def lantern(a, f, x=960, y=430, r=44):
-    """a lamp in the dark: nearly white itself, three halos over each other, breathing a little. for a glowing part of a character take film.glow() in place of m. the smaller the lamp, the larger the last two gains"""
+def lantern(a, f, x=1180, y=600, r=30):
+    """a lamp in the dark: nearly white itself, light on the ground below, warm air round it, breathing a little. For a glowing part of a character take film.glow() in place of m"""
     m = np.zeros((1080, 1920), np.float32)
     cv2.ellipse(m, (x, y), (r, int(r * 1.35)), 0, 0, 360, 1, -1, cv2.LINE_AA)
     k = 1 + 0.05 * math.sin(f * 0.7) * math.sin(f * 0.23)
-    halo = sum(cv2.GaussianBlur(m, (0, 0), q) * g for q, g in ((14, 0.6), (60, 1.8), (190, 10.0))) * k
-    a = screen(a * NIGHT, halo[..., None] * np.float32([1, 0.62, 0.26]))
-    return over(a, np.float32([1, 0.93, 0.70]), m)
+    p = pool(x, y + 330, 640, f / 24, 2.2, brush=strokes(a)) * grass(a)
+    a = lamplight(a * NIGHT, 0.7 * k * p, own=a)
+    pole = np.zeros((1080, 1920), np.float32)
+    cv2.polylines(
+        pole, [np.int32([(x + 72, 1010), (x + 66, y - 110), (x + 40, y - 134), (x, y - 122), (x, y - r)])], False, 1, 7, cv2.LINE_AA
+    )
+    a = over(a, np.float32([0.13, 0.10, 0.14]), pole)
+    return over(halo(a, m * k, 1, 0.6, 1.5, 5.0), np.float32([1, 0.93, 0.70]), m)
 
 
 def fireflies(a, f):
@@ -193,7 +204,7 @@ ALL = dict(
     rain=("valley", 20),
     snow=("valley", 20),
     campfire=("hill", 20),
-    lantern=("valley", 20),
+    lantern=("hill", 20),
     fireflies=("hill", 40),
     sunbeams=("valley", 20),
     flight=("valley", 20),

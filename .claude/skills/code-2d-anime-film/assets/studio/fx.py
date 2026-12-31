@@ -504,7 +504,7 @@ class Leaves:
     """tumbling leaves with weight: swing, stall, slip. positions in px, drawn on twos"""
 
     def __init__(
-        s, n, seed=1, box=(0, -200, W, H), size=(9, 20), vy=(60, 120), vx=(-40, 20), pal=None, swirl=60, spiral=0.0, centre=(960, 0)
+        s, n, seed=1, box=(0, -200, W, H), size=(9, 20), vy=(60, 120), vx=(-40, 20), pal=None, swirl=60, spiral=0.0, centre=(W / 2, 0)
     ):
         g = s.r = np.random.default_rng(seed)
         s.n = n
@@ -740,7 +740,8 @@ def embers(
     q = g.uniform(*rise, n)
     a, b = g.random(n) * 6.28, g.uniform(1.5, 4, n)
     u0 = g.normal(size=n) * spread * 0.3
-    z = g.uniform(*size, n)
+    z = size[0] + (1.5 * size[1] - size[0]) * g.random(n) ** 2  # most are small, a few large
+    tail = g.uniform(0.3, 1.5, n)
     for i in range(n):
         k = (t - s[i]) // L[i]
         u = (t - s[i]) - k * L[i]
@@ -752,7 +753,7 @@ def embers(
             x + u0[i] * (1 + 2 * u / L[i]) + wind * u + spread * 0.22 * math.sin(b[i] * u + a[i] + k) * min(1, u * 2),
             y - q[i] * u + 9 * math.sin(b[i] * 2 * u + a[i]),
         )
-        P = np.array([pos(max(0, u - d)) for d in (0, 0.025, 0.05)])
+        P = np.array([pos(max(0, u - d * tail[i])) for d in (0, 0.025, 0.05)])
         c = np.float32(cols[min(len(cols) - 1, int(f * len(cols)))])
         A = np.zeros((1, 1), np.float32)
         r = z[i] * (1 - f) ** 0.6
@@ -762,7 +763,7 @@ def embers(
         if x1 <= x0 or y1 <= y0:
             continue
         A = np.zeros((y1 - y0, x1 - x0), np.float32)
-        _stroke(A, np.concatenate([P[:-1], P[1:]], 1) - [x0, y0, x0, y0], np.full((2, 2), r), np.full(2, 1.0))
+        _stroke(A, np.concatenate([P[:-1], P[1:]], 1) - [x0, y0, x0, y0], r * np.array([(1.2, 0.8), (0.8, 0.1)]), np.full(2, 1.0))
         C[y0:y1, x0:x1] = np.maximum(C[y0:y1, x0:x1], c * A[..., None])
     return C
 

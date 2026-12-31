@@ -1,0 +1,507 @@
+"""Animals that can act. beast() goes on four legs: one soft skin over a few joints, made anew for every drawing. Birds are in birds.py.
+
+  from animals import *                                        in cast.py
+  def fox(): return beast("fox", **FOX)                        take the nearest animal, change its numbers, look at  film.py sheet fox
+  def kitten(): return beast("kitten", **dict(CAT, size=.16, skull=.27, coat=(96, 90, 104)))
+  st.pose(gait(t, "walk", .42, stop=2, to=(0, 0, 0)))          walk, trot, run. Feet stay where they land; the number is the size
+  st.pose(change(POSES["stand"], POSES["sit"], (t - 3) / .7))  the feet step, they do not slide
+  st.pose(dict(POSES["sit"], head=(0, 0, 40), eyes=.1))        stand sit lie curl graze stalk leap; motion.at blends them, mirror() turns them round
+Lengths are in shoulder heights, `size` is that height in units. It faces -Y."""
+
+import math
+import numpy as np
+from geo import *
+from cel import pen, dab
+from rig import Puppet, rot, ik2
+from motion import lerp
+
+__all__ = "beast gait change mirror POSES STAND GAITS FOX CAT DOG DEER SHEEP".split()
+
+# fmt: off
+FOX = dict(size=0.42, long=0.98, chest=0.215, belly=0.175, rump=0.19, neck=(0.33, 40), skull=0.215, snout=(0.2, 0.06), cheeks=0.62, bib=1,
+    ears=('point', 0.115, 0.3, 24), eye=(0.034, 0.046), sock=0.36, tail=('bush', 0.95, 0.14), nose=((58, 42, 46), 0.028),
+    coat=(222, 126, 66), under=(250, 238, 214), socks=(84, 58, 58), tip=(250, 240, 222), ink=(96, 46, 36), white=0.55)
+CAT = dict(size=0.26, long=0.92, chest=0.2, belly=0.19, rump=0.2, neck=(0.24, 52), skull=0.235, snout=(0.04, 0.08), cheeks=0.1, bib=0,
+    ears=('point', 0.105, 0.2, 20), eye=(0.044, 0.056), iris=(206, 196, 96), sock=0.13, tail=('rope', 1.05, 0.048),
+    nose=((206, 132, 126), 0.023), coat=(104, 98, 112), under=(246, 240, 232), socks=(246, 240, 232), ink=(48, 40, 54), white=0.35)
+DOG = dict(size=0.48, long=0.9, chest=0.25, belly=0.205, rump=0.215, neck=(0.28, 55), skull=0.235, snout=(0.14, 0.088), cheeks=0.25,
+    bib=0, ears=('point', 0.085, 0.16, 26), eye=(0.03, 0.034), sock=0.17, tail=('curl', 0.62, 0.095), nose=((58, 42, 46), 0.036),
+    coat=(224, 160, 92), under=(252, 242, 222), socks=(252, 242, 222), ink=(104, 62, 40), white=0.62)
+DEER = dict(size=0.95, long=0.86, chest=0.185, belly=0.15, rump=0.17, neck=(0.46, 62), skull=0.135, snout=(0.17, 0.062), cheeks=0, bib=0,
+    ears=('leaf', 0.06, 0.19, 62), eye=(0.024, 0.03), sock=0, tail=('stub', 0.2, 0.055), slim=0.72, hoof=(84, 66, 64),
+    antlers=(214, 190, 150), nose=((62, 46, 48), 0.03), coat=(190, 130, 86), under=(246, 232, 208), ink=(88, 54, 42), white=0.3,
+    spots=(244, 226, 196))
+SHEEP = dict(size=0.62, long=0.78, chest=0.25, belly=0.285, rump=0.255, neck=(0.25, 44), skull=0.15, snout=(0.125, 0.074), cheeks=0,
+    bib=0, ears=('leaf', 0.055, 0.16, 96), eye=(0.022, 0.026), sock=0, tail=('stub', 0.16, 0.075), slim=0.8, hoof=(66, 56, 60),
+    wool=(250, 244, 230), nose=((170, 126, 126), 0.026), coat=(96, 82, 86), under=(96, 82, 86), ink=(104, 92, 92), white=0)
+# fmt: on
+
+H = 0.80  # the spine's joints over the ground
+
+
+def ear(kind, w, h, cls, inner):
+    """a cup that opens to the front, its root at 0, its tip up"""
+    u, v = np.meshgrid(np.linspace(0, 1, 12), np.linspace(-1, 1, 11), indexing="ij")
+    f = (
+        w
+        * {"point": 1 - u**1.5, "round": np.sqrt(np.maximum(1 - u**2.4, 0)), "leaf": np.sin(np.pi * np.clip(u * 0.86 + 0.16, 0, 1)) ** 0.7}[
+            kind
+        ]
+    )
+    m = M()
+    for k, c, pid in ((1.0, cls, 0), (0.80, inner, 1)):
+        P = np.stack([f * k * v, 0.55 * f * (1 - v * v) - (0.012 if k < 1 else 0) + 0.10 * h * u * u, h * u * (1 if k == 1 else 0.93)], -1)
+        n = unit(np.stack([v * 0.9 * (k == 1), np.full_like(v, 1.0), 0 * v + 0.2], -1)) * (1 if k == 1 else -1)
+        m.add(P.reshape(-1, 3), np.array(grid_faces(12, 11, False)), c, pid, n.reshape(-1, 3))
+    return m
+
+
+def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under, ink, ears, eye, nose, tail, cheeks=0.0, bib=0, sock=0.0, white=0.0,
+          socks=None, tip=None, inner=(226, 160, 140), iris=None, slim=1.0, hoof=None, antlers=None, wool=None, spots=None):
+    """long: shoulder to hip. chest, belly, rump: how thick. neck: length, angle up. skull: its radius. snout: length, thickness. ears: kind (point round
+    leaf), half width, length, degrees outwards. eye: half width and height. tail: kind (bush rope curl stub), length, thickness. cheeks: round, above .2 with tufts of fur, bib: a
+    ruff. nose: colour, half width. white: how far up the pale belly and cheeks reach, sock: how far up the socks. slim: legs. hoof, antlers, wool, spots: their colours"""
+    m = lambda n, c, **k: mat(f"{name} {n}", c, ink=ink, smooth=True, **k)
+    COAT, FACE, THIGH, LEG = m("coat", coat), m("face", coat), m("thighs", coat), m("legs", coat)
+    UNDER = m("under", under, on=COAT)
+    SOCK, TIP = m("socks", socks or coat, on=COAT), m("tip", tip or coat, on=COAT)
+    NOSE, INNER = m("nose", nose[0]), m("inner ear", inner, on=COAT)
+    HOOF, WOOL = m("hoof", hoof or coat), m("wool", wool or coat)
+    SPOT, HORN = m("spots", spots or coat, on=COAT), m("antlers", antlers or coat)
+    r, (sl, st) = skull, snout
+    a = math.radians(neck[1])
+    J = {
+        "root": (None, (0, 0, 0)),
+        "mid": ("root", (0, 0, H)),
+        "chest": ("mid", (0, -long / 2, 0)),
+        "hips": ("mid", (0, long / 2, 0)),
+        "tail": ("hips", (0, rump * 0.80, 0.04)),
+        "neck": ("chest", (0, -0.08, 0.06)),
+        "head": ("neck", (0, -neck[0] * math.cos(a), neck[0] * math.sin(a))),
+        **{
+            "ear" + s: ("head", (x * r * (0.84 if wool else 0.50), r * 0.18, r * (0.36 if wool else 0.62)))
+            for s, x in (("L", 1), ("R", -1))
+        },
+    }
+    stub, ground = tail[0] in ("stub", "curl"), [0.0]
+
+    def solve(q, pup):
+        v = lambda k: q.get(k, (0, 0, 0))
+        b, c, e, g = q.get("arch", 0.0), q.get("bend", 0.0), q.get("ears", 0.0), q.get("graze", 0.0)
+        ground[0] = v("at")[2]
+        o = {"root": T(*v("at"), *v("turn"), s=size), "mid": T(0, 0, q.get("z", 0.0), *v("mid"))}
+        o["chest"] = T(0.26 * long * c, 0.10 * b + 0.20 * long * c, -0.07 * b) @ rot(0, 0, 70 * c) @ rot(*v("chest")) @ rot(14 * b)
+        o["hips"] = T(0.26 * long * c, -0.10 * b - 0.20 * long * c, -0.07 * b) @ rot(0, 0, -70 * c) @ rot(*v("hips")) @ rot(-22 * b)
+        o.update({k: rot(*v(k)) for k in ("neck", "head", "tail")})
+        if g:  # graze: the neck goes down as far as this animal needs to touch the ground
+            lean = v("mid")[0]
+            z = H + q.get("z", 0.0) - math.sin(math.radians(lean)) * long / 2
+            n = neck[1] - lean + math.degrees(math.asin(np.clip((z - 0.95 * (0.92 * r + sl + st)) / neck[0], -0.6, 0.98)))
+            o["neck"], o["head"] = rot(g * n) @ o["neck"], rot(g * (72 - lean - n)) @ o["head"]
+        for k, x in (("earL", 1), ("earR", -1)):  # ears: 0 up, 1 laid back
+            o[k] = rot(0, 0, x * 34) @ rot(-8 - 62 * e, x * (ears[3] + 18 * e), 0)
+        return o
+
+    def face(A, s=1.0):
+        """the head: A places it, s is its scale"""
+        p = lambda *q: (A @ np.append(q, 1))[:3]
+        X = A[:3, :3] / s
+        S = [
+            ball(p(0, 0, 0), np.array([1.0, 1.02, 0.90]) * r * s, FACE, X, k=0.05 * s),
+            limb(p(0, -0.45 * r, -0.24 * r), p(0, -0.92 * r - sl, -0.40 * r), 0.56 * r * s, st * s, FACE, k=0.06 * s),
+            ball(p(0, -0.92 * r - sl - st * 0.80, -0.40 * r + st * 0.62), np.array([1, 0.74, 0.70]) * nose[1] * s, NOSE, X, k=0.006 * s),
+        ]
+        for x in (1, -1):
+            if cheeks:
+                S.append(ball(p(x * 0.50 * r, -0.30 * r, -0.34 * r), 0.50 * r * s, FACE, k=0.05 * s))
+                for dy, dz, l in ((0.10, -0.30, 1.0), (0.02, -0.62, 0.72)) * (cheeks > 0.2):
+                    d = np.array([x * 0.92, 0.30, dz])
+                    c = np.array([x * 0.52 * r, (dy - 0.10) * r, (dz * 0.4 - 0.16) * r])
+                    S.append(limb(p(*c), p(*(c + unit(d) * r * (0.50 + cheeks * l))), 0.34 * r * s, 0.012 * s, FACE, k=0.02 * s))
+        return S
+
+    I4 = np.eye(4)
+    F0 = face(I4)
+
+    def stick(P):
+        """points near the face -> onto it, and which way it looks there"""
+        P = np.atleast_2d(np.array(P, float))
+        for _ in range(8):
+            g = unit(np.stack([sdf(F0, P + d) - sdf(F0, P - d) for d in np.eye(3) * 1e-3], 1))
+            P = P - sdf(F0, P)[:, None] * g
+        return P, g
+
+    flat = sl < 0.1  # a cat's face: the eyes look forward
+    E = [stick((x * r * (0.46 if flat else 0.50), -r * (0.90 if flat else 0.78), r * (0.10 if flat else 0.14))) for x in (1, -1)]
+    tipz, gape = -0.40 * r, 0.5 if hoof else 1.0
+    lips = ink if np.mean(ink) < 0.75 * np.mean(coat) else tuple(0.45 * v for v in coat)
+    y0 = -0.92 * r - sl - st * 0.92
+    # fmt: skip
+    grin = [
+        stick(
+            np.array(
+                [
+                    (0, y0, tipz + 0.10 * st),
+                    (0, y0, tipz - 0.45 * st),
+                    (x * 0.55 * st, y0 + 0.5 * st, tipz - 0.62 * st),
+                    (x * 0.95 * st, y0 + 0.4 * st + 0.62 * gape * sl, tipz - 0.42 * st),
+                    (x * 1.2 * st, y0 + 0.7 * st + 0.95 * gape * sl, tipz - 0.16 * st),
+                ]
+            )
+        )[0]
+        for x in (1, -1)
+    ]
+    sw, hw = chest * 0.58, rump * 0.60
+    i = np.arange(64) + 0.5
+    g, i = math.pi * (1 + 5**0.5) * i, np.arccos(1 - i / 32)
+    tufts = np.stack([np.cos(g) * np.sin(i), np.cos(i), np.sin(g) * np.sin(i)], 1) if wool else ()
+    BODY = WOOL if wool else COAT
+
+    def body(W, pose):
+        at = lambda j, *p: (W[j] @ np.append(p, 1))[:3]
+        X = lambda j: W[j][:3, :3] / size
+        R, z, mid = X("root"), size, -0.04 + 0.08 * pose.get("arch", 0.0)
+        # fmt: skip
+        S = [
+            ball(at("chest", 0, 0.03, -0.05), np.array([0.86, 1.22, 1.10]) * chest * z, BODY, X("chest"), k=0.14 * z),
+            limb(at("chest", 0, 0.03, -0.05), at("mid", 0, 0, mid), chest * 0.80 * z, belly * 0.95 * z, BODY, k=0.12 * z),
+            limb(at("mid", 0, 0, mid), at("hips", 0, -0.02, -0.05), belly * 0.95 * z, rump * 0.85 * z, BODY, k=0.12 * z),
+            ball(at("hips", 0, -0.02, -0.05), np.array([0.90, 1.14, 1.04]) * rump * z, BODY, X("hips"), k=0.14 * z),
+            limb(
+                at("chest", 0, -0.04, 0.0),
+                at("head", 0, 0.20 * r, -0.10 * r),
+                chest * 0.74 * z,
+                r * (0.74 if cheeks else 0.66) * z,
+                BODY,
+                k=0.09 * z,
+            ),
+        ]
+        for dx, dy, dz in tufts:  # wool: a crowd of small clouds
+            y = dy * (long / 2 + 0.17)
+            c, g, y = (
+                ("chest", chest, y + long / 2) if y < -long / 3 else ("hips", rump, y - long / 2) if y > long / 3 else ("mid", belly, y)
+            )
+            S.append(ball(at(c, dx * g, y, dz * g - 0.04), 0.118 * z, WOOL, k=0.02 * z))
+        if wool:
+            S += [
+                ball(at("head", *(np.array(q) * r)), r * 0.46 * z, WOOL, k=0.02 * z)
+                for q in ((0, -0.18, 0.86), (0.42, 0.18, 0.70), (-0.42, 0.18, 0.70), (0, 0.45, 0.92))
+            ]
+        for q in range(3 * bool(bib)):
+            x = (q - 1) * 0.42
+            S.append(limb(at("chest", x * chest, -0.62 * chest, 0.02), at("chest", x * chest * 1.3, -1.42 * chest, -0.62 * chest - 0.03 * (q == 1)), 0.42 * chest * z, 0.01 * z, UNDER, k=0.03 * z))  # fmt: skip
+        paws = pose.get("paws") or ((0, 0, 0, 0),) * 4
+        ends = []
+        for i, (x, dy, dz, lean) in enumerate(paws[: int(pose.get("legs", 4) + 0.5)]):
+            s = 1 - 2 * (i % 2)
+            fore = i < 2
+            j = "chest" if fore else "hips"
+            o = at(j, s * (sw if fore else hw), -0.02 + 0.22 * dy if fore else 0.01, -0.07)  # the shoulder blade slides along
+            foot = 0.028 if hoof else 0.040
+            p = at("root", s * (sw * 0.92 if fore else hw) + x, (-long / 2 + 0.01 if fore else long / 2 + 0.09) + dy, dz)
+            up = unit(R.T @ (o - p)) * [1, 1, 1] * 0.55 + [0, 0.0 if fore else 0.26, 0.45]
+            up = rot(lean)[:3, :3] @ unit(up)
+            l, l1, l2 = (0.13, 0.29, 0.32) if fore else (0.27, 0.31, 0.32)
+            w = p + R @ up * l * z
+            u, v, _ = ik2(o, w, l1 * z, l2 * z, R @ [0, 1.0 if fore else -1.0, 0.05])
+            k = o + u * l1 * z
+            q = slim * z
+            c = HOOF if hoof else LEG
+            if fore:
+                S += [
+                    limb(o, k, 0.105 * q, 0.070 * q, WOOL if wool else THIGH, k=0.07 * z),
+                    limb(k, w, 0.068 * q, 0.050 * q, LEG, k=0.03 * z),
+                ]
+            else:
+                S += [
+                    limb(o, k, 0.150 * q, 0.090 * q, WOOL if wool else THIGH, k=0.09 * z),
+                    limb(k, w, 0.082 * q, 0.047 * q, LEG, k=0.03 * z),
+                ]
+            e = p + R @ [0, 0, foot * z]
+            S.append(limb(w, e, 0.047 * q, 0.046 * q, LEG, k=0.03 * z))
+            toe = rot(np.clip(-lean * 0.6 - (up[1] - (0 if fore else 0.4)) * 30 * (dz > 0.02), -80, 80))[:3, :3]
+            S.append(
+                ball(
+                    e + R @ toe @ [0, -0.030 * z, -0.004 * z],
+                    np.array([0.058, 0.084, 0.044] if not hoof else [0.040, 0.050, 0.040]) * z,
+                    c,
+                    R @ toe,
+                    k=0.022 * z,
+                )
+            )
+            ends.append(p)
+        S += face(W["head"], size)
+        if stub:
+            b = at("tail", 0, 0, 0)
+            if tail[0] == "stub":
+                S.append(limb(b, at("tail", 0, tail[1] * 0.8, -tail[1] * 0.35), tail[2] * z, tail[2] * 0.45 * z, BODY, k=0.03 * z))
+            else:  # rolled up over the back
+                q = [
+                    at("tail", 0.035 * i, *(np.array([0.10, 0.12]) + tail[1] * 0.26 * np.array([math.cos(g), math.sin(g)])))
+                    for i, g in enumerate(np.linspace(-1.9, 3.0, 9))
+                ]
+                S += [limb(c, d, tail[2] * z * e, tail[2] * z * f, UNDER if i > 5 else COAT, k=0.02 * z) for i, (c, d, e, f) in enumerate(zip([b, *q], q, np.r_[0.8, np.linspace(1, 0.55, 9)], np.linspace(1, 0.45, 9)))]  # fmt: skip
+        body.shapes = S
+        mesh = soft(S, k=0.05 * z, h=0.021 * z, lean=0.22)
+        near = mesh.skin or (lambda P, cls, pid: (cls, pid))
+        inv = {j: np.linalg.inv(W[j]) for j in ("chest", "mid", "hips", "head")}
+        loc = lambda j, P: P @ inv[j][:3, :3].T + inv[j][:3, 3]
+        ends = np.array(ends or [(9e9, 0, 0)])
+        c0 = at("chest", 0, 0, 0)
+        along = unit(at("head", 0, 0, 0) - c0)
+        throat = X("head") @ [0, -1, -0.5]
+        throat = unit(throat - along * (throat @ along))  # square to the neck
+
+        def skin(P, cls, pid):
+            cls, pid = near(P, cls, pid)
+            mine = cls == COAT
+            h, b = loc("head", P), loc("mid", P)
+            f = cls == FACE
+            y = np.clip(b[:, 1] / long * 2, -1, 1)
+            wave = 0.08 * np.sin(b[:, 1] * 15 / long) + 0.04 * np.sin(b[:, 1] * 37 / long + 1)
+            under = np.interp(y, (-1, 0, 1), (chest, belly, rump)) * (white - 1.10 + wave * white) - 0.05
+            pale = (b[:, 2] < under) & (np.abs(b[:, 1]) < long * 0.56)
+            u, c = (P - c0) @ along / z, loc("chest", P)
+            fr = (
+                ((P - c0) @ throat / z > chest * (0.52 - 0.35 * white + 0.10 * np.sin(u * 19) + 0.05 * np.sin(u * 47)))
+                & (c[:, 1] < 0.45 * chest)
+                & ((np.abs(c[:, 0]) < 0.64 * chest) | (c[:, 1] < -0.6 * chest))  # not over the shoulders when the neck is lowered
+                & (white > 0)
+            )
+            x = np.abs(h[:, 0]) / r
+            jaw = h[:, 2] / r < -0.62 + white * (0.62 * np.clip(-h[:, 1] / r, -0.2, 1.0) + 0.42 * np.clip(x, 0, 1.0)) - 0.30 * np.exp(
+                -((x / 0.24) ** 2)
+            ) * (h[:, 1] > -1.0 * r) - 0.8 * np.maximum(h[:, 1] / r - 0.1, 0)
+            cls = np.where((mine & (pale | fr)) | (f & jaw & (white > 0)), UNDER, cls)
+            if sock:
+                d = np.linalg.norm(P[:, None] - ends[None], axis=2).min(1) / z
+                cls = np.where((cls == LEG) & (d < sock * (1 + 0.10 * np.sin(P[:, 1] / z * 60))), SOCK, cls)
+            if spots is not None and white:
+                g = np.stack([b[:, 1] * 9.5, b[:, 2] * 11], 1)
+                i = np.floor(g)
+                o = np.stack([np.sin(i[:, 0] * 12.99 + i[:, 1] * 78.2) * 0.22, np.sin(i[:, 0] * 39.3 + i[:, 1] * 11.1) * 0.22], 1)
+                cls = np.where(
+                    (cls == COAT) & (np.linalg.norm(g - i - 0.5 - o, axis=1) < 0.24) & (b[:, 2] > 0.0) & (b[:, 1] > -long * 0.42), SPOT, cls
+                )
+            return np.where((cls == LEG) | (cls == THIGH) | (cls == FACE), COAT, cls), pid
+
+        mesh.skin = skin
+        A = inv["head"]
+        op = float(pose.get("eyes", 1.0))
+        glad = 1 if pose.get("glad") else -1
+
+        def brush(P, C, lum, px, scene):
+            q = P @ A[:3, :3].T + A[:3, 3]
+            px = px / z
+            for e, n in E:
+                e, n = e[0], unit(n[0] + [0, -0.35, 0.05])
+                t = unit(np.cross([0, 0, 1.0], n))
+                b = np.cross(n, t)
+                f = np.linalg.norm(q - e, axis=1) < 3 * max(eye)
+                if not f.any():
+                    continue
+                d = q[f] - e
+                u, v = d @ t, d @ b
+                w, h = eye[0], eye[1] * max(op, 0.0)
+                if op < 0.22:  # shut: an arc, down in sleep, up in joy
+                    g = np.linspace(-1.15, 1.15, 9)
+                    C[f] = dab(
+                        C[f],
+                        pen(
+                            u, v, [(i * w, glad * (1 - i * i) * w * 0.62) for i in g], np.interp(g, (-1.15, 0, 1.15), (0.004, 0.012, 0.004))
+                        ),
+                        px[f],
+                        ink,
+                    )
+                    continue
+                oval = lambda a, c, w, h: (np.hypot((u - a) / w, (v - c) / h) - 1) * min(w, h)
+                if iris:
+                    C[f] = dab(C[f], oval(0, 0, w * 1.28, h * 1.22), px[f], (52, 40, 50))
+                    C[f] = dab(C[f], oval(0, 0, w * 1.05, h * 1.04), px[f], iris)
+                    C[f] = dab(C[f], oval(0, 0, w * 0.60, h * 0.96), px[f], (36, 28, 40))
+                else:
+                    C[f] = dab(C[f], oval(0, 0, w, h), px[f], (46, 34, 40))
+                C[f] = dab(C[f], oval(-0.32 * w, 0.40 * h, 0.34 * w, 0.30 * h), px[f], (255, 254, 250))
+                C[f] = dab(C[f], oval(0.36 * w, -0.42 * h, 0.15 * w, 0.14 * h), px[f], (226, 214, 214))
+            f = (np.linalg.norm(q - [0, y0, tipz], axis=1) < sl + 3 * st) & (q[:, 1] < -0.2 * r)
+            if f.any():
+                d = np.full(int(f.sum()), 9.0)
+                for L in grin:
+                    for a, b in zip(L[:-1], L[1:]):
+                        g = np.clip(((q[f] - a) @ (b - a)) / ((b - a) @ (b - a) + 1e-12), 0, 1)
+                        d = np.minimum(d, np.linalg.norm(q[f] - a - g[:, None] * (b - a), axis=1))
+                C[f] = dab(C[f], d - 0.0055, px[f], lips, lum[f])
+            return C
+
+        mesh.brush = brush
+        return mesh
+
+    parts = [("ear" + x, "ear" + x, ear(*ears[:3], COAT, INNER)) for x in "LR"]
+    if antlers:
+        g = M()
+        for x in (1, -1):
+            stem = np.array([(x * 0.32, 0.05, 0.75), (x * 0.75, 0.55, 1.7), (x * 1.25, 0.45, 2.7), (x * 1.15, -0.15, 3.5)]) * r
+            g.join(tube(smooth(stem), np.linspace(0.16, 0.05, 20) * r, HORN, 0, 10))
+            for a, b in (((x * 0.62, 0.40, 1.40), (x * 0.72, -0.55, 2.0)), ((x * 1.12, 0.52, 2.35), (x * 1.75, 0.35, 3.1))):
+                g.join(tube(np.array([a, b]) * r, (0.10 * r, 0.03 * r), HORN, 1, 8))
+        parts.append(("antlers", "head", g))
+    p = Puppet(name, J, parts, {"body": body}, solve)
+    p.hangs = []
+    if not stub:
+        L, w = tail[1], tail[2]
+        lift = (-62, -44, -14, 24, 30, 26, 22) if tail[0] == "bush" else (10, 34, 66, 76, 66, 28, -20)  # how steep each piece is
+
+        def shape(pose):
+            """wrap: laid round the body along the ground, 1 all the way to its left, -1 to its right. wag: degrees to its left. flat: stretched
+            out behind, 1 all the way. up: degrees higher"""
+            k, w = abs(pose.get("wrap", 0.0)), pose.get("wag", 0.0)
+            a = np.radians((np.array(lift) * (1 - pose.get("flat", 0.0)) + pose.get("up", 0.0)) * (1 - k) - 12 * k)
+            b = np.radians(np.linspace(0.3, 1.0, 7) * w + np.linspace(30, 185, 7) * pose.get("wrap", 0.0))
+            d = np.stack([np.sin(b) * np.cos(a), np.cos(b) * np.cos(a), np.sin(a)], 1) * L / 7
+            return np.vstack([np.zeros(3), np.cumsum(d, 0)])
+
+        def brushtail(Q):
+            Q = smooth(Q, 26)
+            g = np.linspace(0, 1, 26)
+            k = (
+                np.interp(g, (0, 0.18, 0.5, 0.78, 0.93, 1), (0.34, 0.62, 1, 0.92, 0.48, 0.04))
+                if tail[0] == "bush"
+                else np.interp(g, (0, 0.9, 1), (1.15, 0.9, 0.5))
+            )
+            Q[:, 2] = np.maximum(Q[:, 2], ground[0] + k * w * size)  # it lies on the ground, not in it
+            t = tube(Q, k * w * size, COAT, 3, 16)
+            if tip:
+                d = unit(np.gradient(Q, axis=0))
+                side = unit(np.cross(d, [0, 0, 1.0]) + 1e-9)
+
+                def dipped(P, cls, pid):  # a ragged edge that stays where it is on the tail
+                    i = np.linalg.norm(P[:, None] - Q[None], axis=2).argmin(1)
+                    o = P - Q[i]
+                    a = np.arctan2(o[:, 2], (o * side[i]).sum(1))
+                    u = i + (o * d[i]).sum(1) / (L * size / 25) + 1.5 * np.sin(4 * a + 1) + 0.9 * np.sin(9 * a)
+                    return np.where(u > 17.5, TIP, COAT), pid
+
+                t.skin = dipped
+            return t
+
+        p.hangs.append(dict(name="tail", joint="tail", P=shape, pin=2, stiff=0.6, fall=0.0, air=0.8, loose=0.88, skin=brushtail))
+    p.rest = dict(STAND)
+    p.poses = [POSES[k] for k in ("graze" if hoof else "sit", "lie", "curl", "leap")]
+    p.close = ("head", (0, -0.5 * r - sl * 0.3, 0.12 * r), 4.6 * r * size)
+    p.crown = ("head", (0, -0.10 * r, 0.90 * r))  # st.at(*fox.crown, fox): where a bird or a hat sits
+    p.scene = dict(old=0.0)
+    return p
+
+
+def smooth(P, n=20):
+    from scipy.interpolate import make_interp_spline
+
+    P = np.asarray(P, float)
+    return make_interp_spline(np.linspace(0, 1, len(P)), P, min(3, len(P) - 1))(np.linspace(0, 1, n))
+
+
+# paws: fore left, fore right, hind left, hind right, each (sideways, back, up, lean of the ankle), counted from where it stands.
+# head and neck and the rest: (down, tilt, to its left) in degrees. z: body higher. Every pose names every channel, so motion.at can blend any two
+STAND = dict(
+    z=0.0, arch=0.0, bend=0.0, graze=0.0, ears=0.0, eyes=1.0, wrap=0.0, wag=0.0, flat=0.0, up=0.0, legs=4, paws=((0.0, 0.0, 0.0, 0.0),) * 4
+)
+STAND.update({k: (0.0, 0.0, 0.0) for k in ("mid", "chest", "hips", "neck", "head", "tail")})
+# fmt: off
+POSES = {k: {**STAND, **p} for k, p in dict(
+    stand=dict(),
+    sit=dict(z=-0.31, mid=(-40, 0, 0), neck=(26, 0, 0), head=(14, 0, 0), tail=(40, 0, 0), wrap=-0.9, paws=((0, 0.13, 0, 0), (0,
+        0.13, 0, 0), (0.05, -0.57, 0, -46), (-0.05, -0.57, 0, -46))),
+    lie=dict(z=-0.56, mid=(-6, 0, 0), neck=(4, 0, 0), wrap=-0.4, paws=((0, -0.26, 0, -58), (0, -0.2, 0, -58), (0.08, -0.47, 0, -46),
+        (-0.08, -0.47, 0, -46))),
+    curl=dict(z=-0.58, bend=-1.0, neck=(44, 0, -62), head=(-4, 0, -30), tail=(0, 0, 40), wrap=-1.0, eyes=0.0, ears=0.35, legs=2,
+        paws=((-0.62, 0.34, 0, -70), (-0.42, 0.3, 0, -70), (0, 0, 0, 0), (0, 0, 0, 0))),
+    graze=dict(graze=1.0, z=-0.1, mid=(9, 0, 0), paws=((0, -0.16, 0, 0), (0, 0.1, 0, 0), (0, 0.04, 0, 0), (0, -0.1, 0, 0))),
+    stalk=dict(z=-0.2, mid=(4, 0, 0), neck=(34, 0, 0), head=(-26, 0, 0), ears=0.15, paws=((0, -0.22, 0, 0), (0, 0.14, 0, 0), (0,
+        -0.16, 0, 0), (0, 0.2, 0, 0))),
+    leap=dict(z=0.1, mid=(-10, 0, 0), neck=(10, 0, 0), ears=0.5, flat=0.7, up=8, paws=((0, -0.44, 0.42, -20), (0, -0.36, 0.36, -10),
+        (0, 0.46, 0.26, 58), (0, 0.38, 0.22, 58))),
+).items()}
+# fmt: on
+
+# one full round of the legs: its length, how long a foot is down, when each lands, seconds, lift, bounce
+GAITS = dict(
+    walk=(1.20, 0.64, (0.25, 0.75, 0.0, 0.5), 1.00, 0.13, 0.012),
+    trot=(2.00, 0.46, (0.5, 0.0, 0.0, 0.5), 0.50, 0.20, 0.040),
+    run=(3.60, 0.27, (0.50, 0.60, 0.0, 0.10), 0.42, 0.24, 0.085),
+)
+
+
+def mirror(pose):
+    """the same pose the other way round"""
+    q = {
+        k: (v[0], -v[1], -v[2])
+        if k in ("turn", "mid", "chest", "hips", "neck", "head", "tail")
+        else -v
+        if k in ("bend", "wrap", "wag")
+        else v
+        for k, v in pose.items()
+    }
+    if "paws" in q:
+        q["paws"] = tuple((-x, *r) for x, *r in (q["paws"][i] for i in (1, 0, 3, 2)))
+    return q
+
+
+def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None):
+    """the pose at second t of an animal that goes along -Y, turned by heading degrees (90: to the right). speed in units a second; left out, the one that
+    suits the size: small ones patter, large ones swing. slope: degrees uphill. at: where it is at second 0. stop: from this second on it brakes and comes to
+    a stand, every foot in a last step of its own; to: the place where it then stands, instead of at"""
+    if to is not None:
+        at = np.subtract(to, gait(stop + 99, kind, size, speed, (0, 0, 0), heading, slope, stop)["at"])
+    C, D, off, T0, lift, bob = GAITS[kind]
+    T0 *= math.sqrt(size / 0.42)
+    v = speed or size * C / T0
+    if stop is not None and t > stop:  # first it brakes, then the last steps
+        k = math.sqrt(size / 0.42)
+        slow = 1.0 if kind == "walk" else min(1.0, 0.7 * size / k / v)
+        brake, last, t = 0.7 * k * (1 - slow), 0.8 * k, t - stop
+        u = min(t, brake)
+        p = gait(stop + u - (1 - slow) * u * u / (2 * brake + 1e-9), kind, size, v, at, heading, slope)
+        return p if t < brake else change(p, STAND, (t - brake) / last, slow * v * last / 2, size)
+    n = v * t / size / C
+    w, turn = 2 * math.pi, (-slope, 0, heading)
+    paws = []
+    for i, o in enumerate(off):
+        u = (n + o) % 1
+        if u < D:  # on the ground: the world stands still under it
+            paws.append((0, (u / D - 0.5) * D * C, 0, 26 * max(0.0, u / D - 0.72) / 0.28))
+        else:
+            q = (u - D) / (1 - D)
+            up = lift * math.sin(math.pi * q) ** 0.8 * (1.15 - 0.4 * q) * (0.7 if i > 1 and kind == "run" else 1)
+            paws.append((0, (0.5 - q * q * (3 - 2 * q)) * D * C, up, 26 + 44 * math.sin(math.pi * min(1, q * 1.25)) - 26 * q))
+    p = dict(STAND, at=tuple(np.add(at, v * t * (rot(*turn)[:3, :3] @ [0, -1, 0]))), turn=turn, paws=tuple(paws))
+    if kind == "walk":
+        s = math.sin(w * (n + 0.12))
+        p.update(z=bob * math.cos(2 * w * (n - 0.10)), hips=(0, 4 * s, 5 * s), chest=(0, -3 * s, -4 * s))
+        p.update(neck=(2.5 * math.sin(2 * w * (n - 0.05)), 0, 3 * s))
+    elif kind == "trot":
+        b = math.cos(2 * w * (n - 0.48))
+        p.update(z=bob * b, mid=(1.5 * math.sin(w * 2 * n), 0, 0), hips=(0, 0, 3 * math.sin(w * n)), neck=(-3 * b, 0, 0), ears=0.12)
+    else:
+        q = math.cos(w * (n - 0.43))
+        b = 0.5 - 0.5 * q  # 0 stretched out in the air, 1 gathered under itself
+        tilt = -7 * math.cos(w * (n - 0.36))
+        p.update(z=bob * (q + 0.35 * math.cos(2 * w * (n - 0.43))), mid=(tilt, 0, 0), arch=b, neck=(12 - 0.8 * tilt - 6 * b, 0, 0))
+        p.update(head=(-6, 0, 0), ears=0.55, flat=0.8, up=22 * b - tilt)
+    return p
+
+
+def change(a, b, u, way=0.0, size=0.5):
+    """from pose a to pose b while u goes 0..1: the body eases over, the feet step one after the other instead of sliding.
+    way: how far it still travels meanwhile, in units, for an animal of this size"""
+    u = min(max(u, 0.0), 1.0)
+    e, gone = u * u * (3 - 2 * u), way * (1 - (1 - u) ** 2)
+    q = {**a, **{k: lerp(a.get(k, STAND.get(k, v)), v, e) for k, v in b.items() if k not in ("paws", "at", "turn")}}
+    A, B, P = a.get("paws", STAND["paws"]), b.get("paws", STAND["paws"]), [0] * 4
+    for n, i in enumerate(sorted(range(4), key=lambda i: (A[i][2] < 0.01, B[i][1] - A[i][1]))):  # a foot in the air first, then the one left furthest behind
+        s = min(max((u - 0.17 * n) / 0.49, 0.0), 1.0)
+        s = s * s * (3 - 2 * s)
+        far = abs(B[i][1] - way / size - A[i][1]) + abs(B[i][0] - A[i][0])
+        x, y, z, k = lerp(A[i], (B[i][0], B[i][1] - way / size, *B[i][2:]), s)
+        P[i] = (x, y + gone / size, z + min(0.35 * far, 0.12) * math.sin(math.pi * s), k)
+    ahead = rot(*a.get("turn", (0, 0, 0)))[:3, :3] @ [0, -1, 0]
+    return dict(q, paws=tuple(P), at=tuple(np.add(a.get("at", (0, 0, 0)), gone * ahead)))

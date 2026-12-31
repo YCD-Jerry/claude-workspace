@@ -12,9 +12,10 @@ import numpy as np, math
 from numba import njit, prange
 
 # materials --------------------------------------------------------------------
-NAMES, RGB, KIND, ON = {}, np.zeros((128, 3), np.float32), np.zeros(128, np.int32), np.zeros(128, np.int32)
-INKS, SMOOTH, NORIM = np.full((128, 3), -1, np.float32), np.zeros(128, bool), np.zeros(128, bool)
-SHADE = np.ones((128, 3), np.float32)
+MATS = 512  # the last six belong to rust and grime, see cel.py
+NAMES, RGB, KIND, ON = {}, np.zeros((MATS, 3), np.float32), np.zeros(MATS, np.int32), np.zeros(MATS, np.int32)
+INKS, SMOOTH, NORIM = np.full((MATS, 3), -1, np.float32), np.zeros(MATS, bool), np.zeros(MATS, bool)
+SHADE = np.ones((MATS, 3), np.float32)
 KINDS = dict(flat=0, enamel=1, iron=2, metal=3, leaf=4, petal=5, inside=6, glow=7)
 
 

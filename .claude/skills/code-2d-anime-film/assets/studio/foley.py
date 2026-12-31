@@ -2,11 +2,14 @@
 
   at("c02", 18)                               a frame of a cut in film seconds; every sound is placed with it, so it hits the drawing
   near, air = Bus(), Bus("wood", .34)         a bus is a distance: dry in front of us, in a wood, across a valley, in a hall, in a room
-  air.add(at("c02", 18), pop(), .2, -.3)      time, sound, gain, place (-1 left .. 1 right); a fifth number is where it ends up
+  air.add(at("c02", 18), pop(), -22, -.3)     time, sound, level, place (-1 left .. 1 right); a fifth number is where it ends up
+  near.bed(0, 4, lambda s: wind(4, 320, s), -34)   what is always there: from, to, a maker of noise, level
   mix([near, air], music={"wind": 1.2})       -> work/snd/film.wav at -14 LUFS, and prints the loudness of every cut
-Nobody here can listen. Judge by the printed table and the spectrogram (work/look/sound.png), and tell the user it was not heard."""
+  python sound.py each                        also lists every single sound: how far it rises out of all the others, or that it is lost under them
+Levels are LUFS, how loud it is to the ear: the same number is equally loud for every sound. The music plays at -16.
+Nobody here can listen. Judge by the printed tables and the spectrogram (work/look/sound.png), and tell the user it was not heard."""
 
-import glob, math, os
+import glob, linecache, math, os, sys
 import numpy as np, soundfile as sf
 from numba import njit
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
@@ -270,7 +273,8 @@ def clank(pitch=1.0, d=1.4, seed=0, soft=1.0):
 
 def bell(f=1400, d=2.0):
     x = np.zeros(int(d * SR))
-    x[:40] = np.hanning(40)
+    n = max(4, round(28000 / f))  # the blow gets shorter with the pitch, or it cancels the very note it should wake
+    x[:n] = np.hanning(n)
     k = np.array([1, 2.0, 2.76, 4.07, 5.4, 6.8])
     return norm(modal(x, f * k, d * 0.35 / k**0.8, 0.9 ** np.arange(6) / k**0.5))
 
@@ -320,8 +324,29 @@ def chirp(kind=0, seed=0):
     return o
 
 
-def flutter(d, rate=13.5, seed=0, lo=260, hi=3200):
+def voice(d, pts, seed=0, bright=1.0):
+    """an animal's call: one breath that glides through pts = (seconds, Hz), hollow, with a slow tremble. A whale 110-300 Hz, small things higher. Take the notes from the music"""
     t = T_(d)
+    f = np.exp(np.interp(t, [p[0] for p in pts], np.log([p[1] for p in pts])))
+    k = int(0.09 * SR)
+    f = np.convolve(np.pad(f, k // 2, "edge"), np.hanning(k) / np.hanning(k).sum(), "same")[k // 2 : k // 2 + len(t)]
+    f = f * (1 + 0.006 * np.sin(2 * np.pi * 4.6 * t) * np.clip(t / d * 2, 0, 1) + 0.010 * (lfo(d, 2.0, seed) - 0.5))
+    p = 2 * np.pi * np.cumsum(f) / SR
+    y = sum(a * np.sin(n * p + n) for n, a in ((1, 1.0), (2, 0.42 * bright), (3, 0.20 * bright), (4, 0.07 * bright), (5, 0.03 * bright)))
+    y = y + 0.05 * bp(noise(d, 100, 2400, -0.5), f * 2.0, 3.0)
+    return y * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 0.8 * (0.8 + 0.4 * lfo(d, 1.6, seed + 3))
+
+
+def paper(d, seed=0, rate=170):
+    """a fin, a page, a thin wing takes the air: a dry crackle under one swell"""
+    e = ((0, 0.05), (d * 0.35, 1), (d * 0.6, 0.6), (d, 0.02))
+    a = shape(grains(d, rate, 1800, 8500, (0.0012, 0.006), e, seed), (0, 0.2), (d * 0.4, 1), (d, 0.0))
+    b = shape(cloth(d, 7, seed, 0.6)[: int(d * SR)], (0, 0), (d * 0.4, 1), (d, 0))
+    n = min(len(a), len(b))
+    return a[:n] + 0.35 * b[:n]
+
+
+def flutter(d, rate=13.5, seed=0, lo=260, hi=3200):
     ph = np.cumsum(rate * (1 + 0.12 * (lfo(d, 6, seed) - 0.5))) / SR
     return (
         noise(d, lo, hi, -0.4)
@@ -362,7 +387,6 @@ def crackle(d, rate=16, seed=0):
 
 def roar(d, seed=0, body=1.0):
     """burning engines, a furnace, a waterfall: torn low noise, a hollow tone, crackle"""
-    t = T_(d)
     a = noise(d, 28, 260, -0.55) * (0.7 + 0.6 * lfo(d, 24, seed))
     b = noise(d, 260, 2400, -0.5) * (0.45 + 0.8 * lfo(d, 41, seed + 1)) * 0.42
     c = bp(noise(d, 60, 900), 118 * (1 + 0.03 * (lfo(d, 9, seed + 2) - 0.5)), 9) * 0.55 + bp(noise(d, 60, 900), 191, 11) * 0.30
@@ -404,30 +428,44 @@ def room(x, name):
     return np.stack([fftconvolve(x[:, c], h[:, c])[: len(x)] for c in (0, 1)], 1)
 
 
-class Bus:
-    def __init__(s, room=None, wet=0.34):
-        s.x, s.room, s.wet = np.zeros((N, 2)), room, wet
+def _who():
+    """the line of sound.py that asks for a sound"""
+    f = sys._getframe(2)
+    while f and not os.path.basename(f.f_code.co_filename).startswith("sound"):
+        f = f.f_back
+    return f"{f.f_lineno:4d}  {linecache.getline(f.f_code.co_filename, f.f_lineno).strip()[:110]}" if f else ""
 
-    def add(s, t, y, gain=1.0, pan=0.0, to=None):
+
+class Bus:
+    """a place, near or far. Sounds are put into it at a level in LUFS (their loudest 0.4 s), so the same number is equally loud for every sound. The music plays at -16"""
+
+    def __init__(s, room=None, wet=0.34):
+        s.x, s.room, s.wet, s.log = np.zeros((N, 2)), room, wet, []
+
+    def put(s, t, y, g):
+        """g: gains for left and right"""
         i = int(t * SR)
-        y = np.asarray(y, float)
-        j = max(0, -i)
-        i = max(0, i)
+        j, i = max(0, -i), max(0, i)
         n = min(len(y) - j, N - i)
         if n > 0:
-            a = ((np.full(n, pan) if to is None else np.linspace(pan, to, len(y))[j : j + n]) + 1) * math.pi / 4
-            y = y[j : j + n] * gain
-            s.x[i : i + n, 0] += y * np.cos(a) * 1.3
-            s.x[i : i + n, 1] += y * np.sin(a) * 1.3
+            s.x[i : i + n] += (y[:, None] * g)[j : j + n]
 
-    def bed(s, t0, t1, make, gain, fade=0.6):
-        """a stereo bed, a different noise in each ear: bed(0, 4, lambda seed: wind(4, 320, seed), .05)"""
+    def add(s, t, y, level=-26, pan=0.0, to=None):
+        y = np.asarray(y, float)
+        y = y * 10 ** ((level - loud(y * 1.3)) / 20)
+        a = (np.linspace(pan, pan if to is None else to, len(y)) + 1) * math.pi / 4
+        s.put(t, y, 1.3 * np.stack([np.cos(a), np.sin(a)], 1))
+        s.log.append((t, y * 1.3, _who()))
+
+    def bed(s, t0, t1, make, level=-34, fade=0.6):
+        """a wide bed, a different noise in each ear: bed(0, 4, lambda seed: wind(4, 320, seed), -34)"""
+        k = None
         for c, sd in ((0, 1), (1, 31)):
-            y = make(sd)
-            y = y * np.minimum(1, np.minimum(np.arange(len(y)), np.arange(len(y))[::-1]) / (fade * SR))
-            i = int(t0 * SR)
-            n = min(len(y), N - i, int((t1 - t0) * SR))
-            s.x[i : i + n, c] += y[:n] * gain
+            y = np.asarray(make(sd), float)[: int((t1 - t0) * SR)]
+            k = k or 10 ** ((level - loud(y * 2**0.5)) / 20)
+            c or s.log.append((t0, y * k * 2**0.5, _who()))
+            y = y * k * np.minimum(1, np.minimum(np.arange(len(y)), np.arange(len(y))[::-1]) / (fade * SR))
+            s.put(t0, y, np.eye(2)[c])
 
     def out(s):
         return s.x if not s.room else s.x + room(s.x, s.room) * s.wet
@@ -449,8 +487,8 @@ def _limit(x, thr, look, rel):
     return o
 
 
-def lufs(x):
-    """integrated loudness, ITU-R BS.1770"""
+def _heard(x):
+    """what the ear makes of 0.4 s windows, ten a second (K weighting, ITU-R BS.1770)"""
     y = lfilter(
         [1.0, -2.0, 1.0],
         [1, -1.99004745483398, 0.99007225036621],
@@ -459,9 +497,28 @@ def lufs(x):
     )
     c = np.concatenate([[0], np.cumsum((y**2).sum(1))])
     w, h = int(0.4 * SR), int(0.1 * SR)
-    if len(x) < w:
-        return -99.0
-    p = (c[w::h] - c[:-w:h][: len(c[w::h])]) / w
+    return (c[w::h] - c[:-w:h][: len(c[w::h])]) / w if len(x) >= w else np.zeros(0)
+
+
+def loud(y):
+    """the loudest 0.4 s of a single sound"""
+    return float(-0.691 + 10 * np.log10(_heard(np.concatenate([y, np.zeros(SR // 2)])[:, None]).max() + 1e-10))
+
+
+def stands(t, y, x):
+    """how far a sound rises out of all the others (x: the whole mix), in dB, in the third of an octave where it does so most, at its loudest moment"""
+    w, i0 = int(0.4 * SR), int(t * SR)
+    y = np.concatenate([np.zeros(max(0, i0)), y[max(0, -i0) :], np.zeros(w)])[: len(x)]
+    i = min(int(_heard(y[:, None]).argmax()) * int(0.1 * SR), len(x) - w)
+    f, h = np.fft.rfftfreq(w, 1 / SR), np.hanning(w) / w * 2
+    power = lambda v: np.add.reduceat(abs(np.fft.rfft(v * h)) ** 2, np.searchsorted(f, 100 * 2 ** (np.arange(22) / 3)))[:-1]
+    a, b = power(y[i : i + w]), sum(power(x[i : i + w, c]) for c in (0, 1))
+    return float(10 * np.log10((a / (np.maximum(b - a, b * 0.01) + 1e-6)).max() + 1e-6))
+
+
+def lufs(x):
+    """integrated loudness"""
+    p = _heard(x)
     p = p[p > 10 ** ((-70 + 0.691) / 10)]
     if not len(p):
         return -99.0
@@ -469,7 +526,7 @@ def lufs(x):
     return float(-0.691 + 10 * np.log10(p.mean()))
 
 
-def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0, hall="hall", music_level=1.0):
+def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0, hall="hall", music_level=-16.0):
     """music: gain per stem (default 1), send: how much of a stem goes into the hall (default .42). duck and fx: (time, gain) curves over music and effects; let the music step back under a big blow, by a fifth, not more"""
     os.makedirs(f"{R}/look", exist_ok=True)
     tt = np.arange(N) / SR
@@ -484,7 +541,9 @@ def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0,
         a = a[:n] * (music or {}).get(k, 1.0)
         dry[:n] += a
         wet[:n] += a * (send or {}).get(k, 0.42)
-    m = (dry * 0.86 + room(wet, hall) * 0.92) * cur(duck) * 2.1 * music_level
+    m = (dry * 0.86 + room(wet, hall) * 0.92) * cur(duck)
+    if np.abs(m).max() > 1e-6:
+        m *= 10 ** ((music_level - lufs(m)) / 20)
     e = sum(b.out() for b in buses) * cur(fx)
     hz = butter(2, 24 / (SR / 2), "high", output="sos")
     m, e = (sosfilt(hz, v, axis=0) for v in (m, e))
@@ -501,6 +560,15 @@ def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0,
     for c, f0 in S0.items():
         a, b = int(f0 / FPS * SR), int((f0 + film.CUTS[c].n) / FPS * SR)
         print(f"  {c:6s}" + "".join(f"{lufs(v[a:b]):7.1f}" for v in (x, m * gain, e * gain)))
+    rows = [
+        (t, stands(t, y, m + e), loud(y), who) for t, y, who in sorted((q for b in buses for q in b.log), key=lambda q: q[0]) if t < DUR
+    ]
+    lost = sum(r[1] < -6 for r in rows)
+    print(f"\n{lost} of {len(rows)} sounds are lost under the others" + (": python sound.py each" if lost else ""))
+    if "each" in sys.argv:
+        print("   time  level  stands out by (dB; over 6 clear, under 0 faint, under -6 lost)   line of sound.py")
+        for t, o, v, who in rows:
+            print(f"{t:7.2f}{v:7.1f}{o:7.1f} {'lost ' if o < -6 else 'faint' if o < 0 else '     '}  {who}")
     picture(x)
 
 

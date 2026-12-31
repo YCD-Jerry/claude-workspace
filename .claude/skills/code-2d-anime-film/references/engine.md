@@ -3,7 +3,8 @@
 建角色和写 `cuts.py` 之前读。函数的参数写在各文件的注释里，这里只讲怎么选、怎么不出错。
 
 - **你来写**：`briefs.py` 画稿，`cast.py` 角色，`cuts.py` 镜头，`score.py` 音乐，`sound.py` 音效。现有内容是蜗牛样片，读懂再换掉。
-- **引擎，一般不动**：geo 造型，rig 关节，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，fx 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley 声音，build 打包。
+- **另外两个样例**，要跑就把里面的文件盖到 `studio/` 上：`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手。
+- **引擎，一般不动**：geo 造型，rig 关节，animals / birds 动物，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley 声音，build 打包。
 
 ## 最小的一镜
 
@@ -33,7 +34,7 @@ from film import cut, cel, bg
 from stage import Stage
 from cast import fish
 from cel import LIGHT
-from comp import over, view, bloom
+from comp import W, H, over, view, bloom
 TITLE, LANG, POSTER = "Fish", "en", ("a1", 24)
 
 @cut("a1", 48)
@@ -46,17 +47,19 @@ class A1:
             if f >= 0 and f % 2 == 0: h.draw(st, "fish", f // 2, LIGHT["noon"])
 
     def shoot(s, f):                                                           # 拍一帧：0..1 的 RGB
-        a = view(bg("valley"), 960 + 2 * f, 520, 1.12); return bloom(over(a, *cel("a1", "fish", f // 2)), .86, .2)
+        a = view(bg("valley"), W / 2 + f, H * .48, 1.12); return bloom(over(a, *cel("a1", "fish", f // 2)), .86, .2)
 ```
 
-`./py film.py sheet fish` → `./py film.py cel a1` → `./py film.py look a1 24`，不到半分钟看到第一张。全片用 `./py run.py`。
+`./py film.py sheet fish` 看设计 → `./py film.py still a1 24` 看一帧 → `./py run.py` 画全片。只改了 `shoot` 就用 `film.py look`，不重画角色。
 
 ## 方向和单位
 
 - Z 向上；角色建模时脸朝 **-Y**，它的左手是 +X；相机从 -Y 往 +Y 看。单位默认 1 = 1 米，巨物用 1 = 2 米并设 `Stage(unit=2)`。
 - `turn=(0, 0, 90)` 向画面右走，这时镜头看到的是它的**右侧**（-X）。门、花纹、把手要做在朝镜头那一侧。
+- 光的预设 `cel.LIGHT`：dawn、ray、gold、noon、cloudy、dusk、night，用 `dict(LIGHT["noon"], key=…)` 微调，全片一份。
 - 转角色，不转相机：`LIGHT` 的太阳是按这台相机放在左上方的，转相机影子就和画对不上。
 - 飞的、游的东西头要朝着去的方向。画反了自己很难发现，专门看一次。
+- 离开的镜头给 3/4 背面：正后方看，什么角色都只剩一个圆盘。
 
 ## 用什么造
 
@@ -66,20 +69,38 @@ class A1:
 | 管、绳、枝、螺旋 | `tube` 沿点走，粗细可变 |
 | 门、翅、齿轮、招牌 | `plate` 按轮廓切板 |
 | 箱、砖 | `rbox` 圆角方块 |
-| 会弯会挤的身体 | `soft(ball, limb …)`，每张画重新熔成一体，关节像肉，不用蒙皮。放进 `live` |
+| 会弯会挤的身体 | `soft(ball, limb …)`，每张画重新熔成一体，关节像肉，不用蒙皮。放进 `live={名: f(W, pose) -> M}`：`W[关节]` 是世界矩阵，返回的网格、`skin` 和 `brush` 收到的点都是**世界坐标** |
 | 布、旗、鳍、薄翼 | 点阵 + `Hang` + `sheet` |
-| 尾巴、须、触角 | 一串点 + `Hang` + `tube` |
+| 尾巴、须、触角 | 一串点 + `Hang` + `tube`；点阵写成姿势的函数，尾巴就能绕着身子睡 |
 | 大片花纹 | `m.skin` 按位置分色 |
 | 眼、嘴、字 | `m.brush` + `dab` / `pen`，按像素画，放多大都不锯齿 |
 
 - **`pid` 换号就多一条墨线**。接缝、面板、花瓣靠它；`smooth=True` 的材质折起来也不出线（皮肤、布）。
 - 描线用深一档的同色，不用黑：`ink=`。
 - `kind`：`flat` 平涂，`enamel` 旧漆，`iron` 锈铁，`metal` 一道硬高光，`leaf` 三四种绿，`inside` 永远在暗里（嘴、管内），`glow` 自己发光。
+- `glow` 就是一块不受光的纯色，只有它会很呆。灯笼、灯泡要做亮、中、暗三种 `glow` 材质，在 `m.skin` 里按离火远近分三档：`np.select([b > .5, b > .02], [HOT, MID], EDGE)`。
 - 旧痕迹由引擎沿接缝和朝天的面生成。自己撒随机斑点会变成迷彩。
 
 ## 角色怎么才好看
 
-先看剪影：涂黑了还认得出才往下做。三个大形就够，一个地方复杂，其余干净。颜色三四种，主色要和背景大面积的颜色对着来（绿野配橙壳）。眼睛要有一大一小两个高光。大小靠零件说话：门、梯级、铆钉越小，它越大。设计在 `sheet` 里改，改一次几秒；进了镜头再改，一次几分钟。
+先看剪影：涂黑了还认得出才往下做。三个大形就够，一个地方复杂，其余干净。颜色三四种，主色要和背景大面积的颜色对着来（绿野配橙壳）。眼睛要有一大一小两个高光。大小靠零件说话：门、梯级、铆钉越小，它越大。设计在 `sheet` 里改，改一次几秒；进了镜头再改，一次几分钟。夜戏用 `film.py sheet 名 night` 看；给角色写 `p.poses = [dict(..), ..]`，动起来的样子也会画出来：静止时好好的鲸尾，游起来可能像鱼尾。
+
+## 动物（`animals.py`、`birds.py`，样子见 `animals.jpg`）
+
+狐狸、猫、狗、鹿、羊和五种小鸟现成可用。要别的，拿最像的一种改数字：`beast("wolf", **dict(FOX, size=.75, coat=(128, 132, 146)))`，在 `sheet` 里调。
+
+```python
+a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
+p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，正好停在 to。.42 是体型
+if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie curl graze stalk leap：脚一只一只迈过去，不会滑
+p["head"] = tuple(np.add(p["head"], (0, 0, -40 * ease((t - 4) / .3))))  # 头、脖子、耳朵、眼睛、尾巴，在姿势上另外加戏
+st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪
+st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着的鸟；飞用 wings(f)，蹦用 hop(f, 起跳帧, 从, 到)
+```
+
+- 步子的快慢由体型算好了，嫌慢就换 `trot`、`run`，别给 `walk` 加速。
+- 戏的顺序：耳朵 → 头 → 身子，各差 2–4 帧。吃惊是先定住 6 帧，不是先跳。
+- 小鸟飞一拍一，扇一阵、收翅滑一阵。落地：身子立起来，尾巴张开，脚先到，被踩的东西沉一下。
 
 ## 会摆的东西（`Hang`，试出来的数）
 
@@ -97,6 +118,7 @@ class A1:
 
 - 地面线先用 `film.py grid` 量，再让相机迁就它：调相机高度，使世界原点落在那条线上。
 - 近景特写：背景放大裁一块，`GaussianBlur` 3 左右。
+- 横摇、跟拍：画要宽（见 painter.md），取用时 `bg(名, 2592, H)`，默认尺寸会把两边裁掉。跟拍的速度感靠 `recipes.flight` 的碎雾掠过镜头，别用虚焦的树枝。
 - 推拉摇放在 `shoot` 里做，角色和背景用同一个 `view`；想要纵深就让背景走得慢一点。镜头在动时，画角色用更大的画布 `Stage(res=(2400, 1350))`。
 - `cels()` 里算出的位置（烟囱口、手、脚）用 `h.keep(名, 列表)` 存，`shoot` 里 `kept(镜, 名)` 取。
 - 颗粒不要烤进画面，播放器里实时加：省一成码率。
@@ -106,6 +128,9 @@ class A1:
 - 角色一拍二，远的慢的一拍三，飞快的一拍一；相机永远一拍一。物理每帧都算。
 - 两个姿势之间必须有快慢：`ease`，大重量用 `"heave"`，弹一下用 `"over"`。到位以后停住，至少 6 帧。
 - 晚到：头比身子晚，尾比头晚（正弦里减相位，或 `motion.at(..., lag=)`）。
+- 眨眼、张嘴、看向哪里：`path([(帧, 值), ..], f)` 平滑走过关键帧，不会冲过头；`snap` 直接跳过去。
+- 循环的动作（游、飞、走）先挑最后一帧的姿势，再倒推相位：定格的那张要最好看。
+- 道具换手：道具自己是一个 `Puppet`，交接的四五帧里让它的位置从一个挂点滑到另一个，交完给绳子一阵短风，自然有余摆（`assets/lantern-whale/cuts.py` 的 `C03`）。
 - 全身同时停就死了。停的时候留一样东西在动：布、须、草、烟。
 - 抖动分开写：角度用度，位置用米。两段骨头的手臂会把 2 厘米放大成 20 度的甩动。
 

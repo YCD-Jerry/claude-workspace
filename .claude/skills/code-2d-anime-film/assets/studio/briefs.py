@@ -1,9 +1,9 @@
-"""What the background painter is asked for.  python briefs.py hill valley   puts these briefs in its queue (no names: all of them).
+"""What the background painter is asked for.  python briefs.py hill valley   queues these (no names: all of them) and starts the painter in the background.
 
 One brief = view + what stands where, near to far + light and its direction + palette + mood. STYLE is added to every one,
 so the whole film looks painted by one hand. Leave room where the character will stand: say "open and empty"."""
 
-import json, os, sys
+import sys
 
 STYLE = " Hand-painted background art from a 1990s Japanese animated feature film, opaque poster colour on paper, no outlines, no characters, no people, no animals. Foliage built from many small brush dabs, visible brushwork, natural colour variation, soft misty depth."
 
@@ -24,17 +24,7 @@ BRIEFS = {
 }
 
 
-def send(*names):
-    from comp import R, PAINT
-
-    os.makedirs(f"{R}/queue", exist_ok=True)
-    for n in names or BRIEFS:
-        j = dict(BRIEFS[n], name=n)
-        if "init" in j and not os.path.isabs(j["init"]):
-            j["init"] = f"{PAINT}/{j['init']}"
-        json.dump(j, open(f"{R}/queue/{n}.json", "w"))
-        print("queued", n)
-
-
 if __name__ == "__main__":
-    send(*sys.argv[1:])
+    from run import paint
+
+    paint(BRIEFS, *sys.argv[1:])

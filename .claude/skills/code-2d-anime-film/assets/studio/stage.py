@@ -56,12 +56,13 @@ def _relax(P, I, L, K, w, it, A, B, R):
 
 class Hang:
     """points on strings that hang from a joint: a chain (n, 3) for hair, tails, vines, ribbons, or a grid (rows, columns, 3) for cloth.
-    P in joint space. pin: how many nodes or rows are sewn on. stiff: 0 limp .. 1 rigid, fades to zero at the free end.
+    P in joint space, or a function of the pose that returns it (a tail that wraps round the sleeper). pin: how many nodes or rows are sewn on. stiff: 0 limp .. 1 rigid, fades to zero at the free end.
     air: how much the wind takes it. fall: its weight, 0 for feelers that stand up. skin(points) -> M. hits: [(joint, a, b, radius)] bodies it may not pass through.
     While animating, h = st.hanging("sheet"); h.cut = True lets it fly, h.wind = (..) gives it a wind of its own, h.short = .3 draws a feeler in"""
 
     def __init__(s, name, pup, joint, P, skin, pin=1, wrap=False, stiff=0.0, air=2.0, hits=(), loose=0.92, fall=1.0):
-        P = np.asarray(P, float)
+        s.form = P if callable(P) else None
+        P = np.asarray(P({}) if callable(P) else P, float)
         s.name, s.pup, s.joint, s.skin, s.air, s.hits, s.shape, s.loose, s.fall, s.cut = (
             name,
             pup,
@@ -105,11 +106,14 @@ class Hang:
         s.P = s.Q = None
         s.grid = c > 1
         s.wrap = wrap
-        s.o = s.wind = None
+        s.o = s.wind = s.W = None
         s.short = 1.0
 
     def step(s, W, h, g, wind, t, sub, unit_):
+        if s.form:
+            s.X = np.asarray(s.form(s.pup.now or {}), float).reshape(-1, 3)
         X = (s.X[0] + (s.X - s.X[0]) * s.short) @ W[:3, :3].T + W[:3, 3]
+        size = np.linalg.norm(W[:3, 0])  # of a puppet whose joints are drawn larger or smaller
         if s.P is None:
             s.P, s.Q = X.copy(), X.copy()
         v = (s.P - s.Q) * (1 - (1 - s.loose) * h * 24)
@@ -133,9 +137,9 @@ class Hang:
         A, B, R = (
             np.array([(M_ @ np.append(q, 1))[:3] for M_, q in ((s.pup.W[j], p) for j, p, _, _ in s.hits)]).reshape(-1, 3),
             np.array([(s.pup.W[j] @ np.append(q, 1))[:3] for j, _, q, _ in s.hits]).reshape(-1, 3),
-            np.array([r for *_, r in s.hits], float),
+            np.array([r * np.linalg.norm(s.pup.W[j][:3, 0]) for j, _, _, r in s.hits], float),
         )
-        _relax(P, s.I, s.L * s.short, s.K, np.ones_like(s.w) if s.cut else s.w, 6, A, B, R)
+        _relax(P, s.I, s.L * s.short * size, s.K, np.ones_like(s.w) if s.cut else s.w, 6, A, B, R)
         s.Q, s.P = s.P, P
 
     def mesh(s):
@@ -270,13 +274,15 @@ class Stage:
 
     def step(s, dt=1 / 24, wind=(0, 0, 0), sub=3):
         """cloth, hair and debris, one frame on"""
-        for _ in range(sub):
+        old = [q.pup.W[q.joint] if q.W is None else q.W for q in s.hangs]
+        for i in range(sub):
             h = dt / sub
             for b in s.free:
                 if b.live:
                     b.step(h, s.floor)
-            for q in s.hangs:
-                q.step(q.pup.W[q.joint], h, s.g, wind if q.wind is None else q.wind, s.t, sub, s.unit)
+            for q, W0 in zip(s.hangs, old):  # the joint glides to its new place: a jump would crack the string like a whip
+                q.W = W0 + (q.pup.W[q.joint] - W0) * (i + 1) / sub
+                q.step(q.W, h, s.g, wind if q.wind is None else q.wind, s.t, sub, s.unit)
             s.t += h
 
     def settle(s, n=40, wind=(0, 0, 0)):

@@ -72,12 +72,16 @@ def snap(keys, f):
 
 
 def path(keys, f):
-    """smooth way through [(frame, point), ..]"""
-    t = [k[0] for k in keys]
+    """smooth way through [(frame, point or number), ..], never past its keys: what goes from 1 to 1 stays 1"""
+    t = np.array([k[0] for k in keys], float)
     P = np.array([k[1] for k in keys], float)
+    if len(t) == 1:
+        return P[0]
     f = min(max(f, t[0]), t[-1])
     i = min(max(np.searchsorted(t, f) - 1, 0), len(t) - 2)
-    m = np.gradient(P, np.array(t, float), axis=0) if len(t) > 1 else P * 0
+    d = np.diff(P, axis=0) / np.diff(t).reshape(-1, *[1] * (P.ndim - 1))
+    a, b = np.concatenate([d[:1], d]), np.concatenate([d, d[-1:]])  # how steep before and after each key
+    m = np.where(a * b > 0, np.sign(b) * np.minimum(np.abs(np.gradient(P, t, axis=0)), 3 * np.minimum(np.abs(a), np.abs(b))), 0)
     h = t[i + 1] - t[i]
     u = (f - t[i]) / h
     return (

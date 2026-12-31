@@ -363,7 +363,10 @@ class C11:
         def flame(w):
             nonlocal a
             if pw < .03: return
-            i, m, e, r = q[w]; dx, dy = e[0] - m[0], e[1] - m[1]; L = math.hypot(dx, dy) * (.45 + 1.0 * pw) * (2.4 if f > 66 else 1.0); C, A = fx.jet(i[0] * .35 + m[0] * .65, i[1] * .35 + m[1] * .65, dx, dy, L, r * .72, r * (1.0 + .34 * pw), t, 3 if w == "L" else 8, ((.98, .50, .17), (1., .80, .38), (1., .985, .90))); a = a * (1 - A[..., None]) + C
+            i, m, e, r = q[w]; i, m, e = (np.float32(v[:2]) for v in (i, m, e)); L = float(np.hypot(*(e - m))) * (.45 + 1.0 * pw) * (2.4 if f > 66 else 1.0); u = (e - m) / np.hypot(*(e - m))
+            # it is born deep in the throat: seen through the mouth (an ellipse), then in front of the lower lip
+            o = m + (i - m) * 1.5; dp = float(np.hypot(*(o - m))); C, A = fx.jet(*o, *u, L + dp, r * .66, r * (1.0 + .34 * pw), t, 3 if w == "L" else 8, ((.98, .50, .17), (1., .80, .38), (1., .985, .90)), hot=dp * .75)
+            al, ac = (X - m[0]) * u[0] + (Y - m[1]) * u[1], (Y - m[1]) * u[0] - (X - m[0]) * u[1]; mn = math.sqrt(max(.04, 1 - min(1.0, float(np.hypot(*(m - i))) / (.75 * r)) ** 2)); M = np.where(al > 0, 1, sm(1.02, .98, np.hypot(al / (mn * r * .93), ac / (r * .93)))); A = A * M; a = a * (1 - A[..., None]) + C * M[..., None]
         flame("L"); C, A = cel("c11", "robot", d // 2); a = over(a, C, A)
         # firelight on whatever is near the mouths
         if hot > .02:

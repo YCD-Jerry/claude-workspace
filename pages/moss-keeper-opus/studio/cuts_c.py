@@ -124,9 +124,9 @@ class C13:
         s.J = pts_load("c13", "pts"); bl.camera(*s.cam); s.fpx = W * s.cam[2] / 36; T_ = fx.Cloud3(3); g = np.random.default_rng(5); s.fr = []
         for f in range(-30, s.n):
             t = f / 24; q = s.J[str(min(max(f, 0), 61))]; b = f - s.jump
-            # jets hit the ground and the dust runs out low and flat; at lift-off the whole floor bursts outward
+            # jets hit the ground and the dust rolls out low, curling up here and there; at lift-off the whole floor bursts outward
             if b < 0:
-                for _ in range(5): a = g.uniform(0, 6.283); v = 10.5 * (1 - .45 * max(0, math.sin(a))) * g.uniform(.45, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .02), (math.cos(a) * v, math.sin(a) * v, 0), (.16, .46), (.7, 1.5), (.5, .5, .03), (.12, .12, .0), 2.3, 1.7, .02, .04, t, flat=(.42, .70))
+                for _ in range(5): a = g.uniform(0, 6.283); v = 10.5 * (1 - .45 * max(0, math.sin(a))) * g.uniform(.45, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(0, .5) + 1.5 * (g.random() < .18)), (.15, .50), (.8, 1.7), (.5, .5, .05), (.12, .12, .05), 2.3, 1.7, .14, .05, t, flat=(.60, .92))
             else:
                 for _ in range(26 if b < 5 else (9 if b < 16 else (3 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 27 * g.uniform(.25, 1.2) * math.exp(-max(b - 4, 0) / 12) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(.3, 2.2)), (.55, 1.35), (2.2, 4.0), (.5, .5, .10), (.14, .14, .05), 2.1, 1.7, .26, .06, t)
             # the column it climbs on: one thick plume along its axis, formed past the tips of the flames, so never in front of the body
@@ -136,8 +136,16 @@ class C13:
                     u = (i + g.random()) / n; a, r = g.uniform(0, 6.283), 1.9 * g.random() ** .5; P = M0 + (M1 - M0) * u + [math.cos(a) * r, math.sin(a) * r, 0]; P[2] = l0 + (l1 - l0) * u - 2.7 - 1.0 * g.random()
                     if P[2] < 30: h_ = max(P[2], 0); T_.emit(1, P, (g.normal() * 1.3 - .13 * h_, g.normal() * 1.1, -4), (.7, 1.7), (1.8, 3.9), (.2, .2, .2), .35, 2.0, 1.5, .3, .0, t)      # it leans off with the morning air
             T_.step(1 / 24, (.25, .1, .10))
-            if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=4.2, far=d + .5, dis=.5)))
-        s.b = bg("bg13", 2208, 1242); s.lv = fx.Leaves(90, 31, (0, -200, W, H), (10, 28), (60, 190), (-60, 60), swirl=100); s.lu = fx.Leaves(120, 33, (300, 500, 1600, 1100), (8, 26), (-1500, -300), (-1100, 1100), swirl=80)
+            if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=8.5, far=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=4.2, far=8.5, dis=.5)))
+        s.b = bg("bg13", 2208, 1242); s.m = s.front(s.b); s.lv = fx.Leaves(90, 31, (0, -200, W, H), (10, 28), (60, 190), (-60, 60), swirl=100); s.lu = fx.Leaves(120, 33, (300, 500, 1600, 1100), (8, 26), (-1500, -300), (-1100, 1100), swirl=80)
+
+    def front(s, b):
+        """the great trunks on both sides and the plants at their feet, cut out of the painting: the dust passes behind them"""
+        m = np.zeros(b.shape[:2], np.uint8); k = lambda n: np.ones((n, n), np.uint8); y0 = 560; img = (b[y0:, :, ::-1] * 255).clip(0, 255).astype(np.uint8)
+        for p in ([(-144, 440), (470, 440), (440, 560), (408, 660), (385, 800), (352, 930), (330, 1180), (-144, 1180)], [(296, 905), (360, 888), (414, 945), (405, 964), (330, 960)], [(1372, 825), (1440, 785), (1500, 770), (1520, 850), (1500, 850), (1450, 800), (1385, 822)],
+                  [(1440, 440), (1462, 660), (1505, 760), (1552, 860), (1560, 930), (1502, 985), (1530, 1010), (1470, 1050), (1460, 1180), (2070, 1180), (2070, 440)]): cv2.fillPoly(m, [np.int32(p) + np.int32([144, 101])], 1)
+        g = np.where(m > 0, 3, 2).astype(np.uint8); g[cv2.erode(m, k(61)) > 0] = 1; g[cv2.dilate(m, k(45)) == 0] = 0; g = g[y0:]; cv2.setRNGSeed(1); cv2.grabCut(img, g, None, np.zeros((1, 65)), np.zeros((1, 65)), 3, cv2.GC_INIT_WITH_MASK)
+        m[y0:] = np.isin(g, (1, 3)); m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_OPEN, k(5)), cv2.MORPH_CLOSE, k(9)); return cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.4)
 
     def pan(s, f): return 150 * float(sm(s.jump + 5, s.jump + 24, f)) - 60 * float(sm(s.jump + 30, 100, f))
 
@@ -145,9 +153,9 @@ class C13:
         if s.J is None: s.still()
         d = f - f % 2; t = d / 24; i = min(f if f > 44 else d, 61); q = s.J[str(i)]; b_ = f - s.jump; bw = .22 + (0 if b_ < 0 else .9 * math.exp(-b_ / 26)); py = s.pan(f)
         n1 = field(60, 60, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1073, yy - 440; r = np.hypot(dx, dy) + 1; k = n1 * 22 * bw * sm(120, 420, r) + (14 * bw * np.exp(-((r - 560) / 420) ** 2) if b_ > 0 else 0)
-        a = cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); a = view(a, 1104, 621 + 20 - py * .54, 1.0); ox, oy = 933 * 1.0, 372 + py * .54
+        a = cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); m = view(cv2.remap(s.m, xx - k * dx / r, yy - k * dy / r, cv2.INTER_LINEAR), 1104, 621 + 20 - py * .54, 1.0)[..., None].clip(0, 1); a = view(a, 1104, 621 + 20 - py * .54, 1.0); ox, oy = 933 * 1.0, 372 + py * .54
         gl = np.exp(-(((X - ox) / 1.0) ** 2 + ((Y - oy) / 1.25) ** 2) ** .5 / 330); a = screen(a, np.float32([.86, .66, .34]) * (gl * (.42 + .30 * float(sm(s.jump, s.jump + 20, f))))[..., None])
-        Fa, Ne = s.fr[d]; mv = lambda L: [(x, y + py, *k_) for x, y, *k_ in L]; C, A = fx.smoke(mv(Fa), SMOKE, light=(.35, -.75, .15), soft=2.2); a = a * (1 - A[..., None] * .95) + C * .95
+        near = a; Fa, Ne, Fr = s.fr[d]; mv = lambda L: [(x, y + py, *k_) for x, y, *k_ in L]; C, A = fx.smoke(mv(Fa), SMOKE, light=(.35, -.75, .15), soft=2.2); a = a * (1 - A[..., None] * .95) + C * .95
         seed = dict(beL=1, beR=5, ftL=9, ftR=13); J = [[j[0], j[1] + py, j[2], j[3], j[4] + py, *j[5:]] for j in q["jets"]]; pw = 1.0 + .35 * float(b_ > -2) - .25 * on(f, 34, 40, 4, 2)
         if f < 62:
             C, A = cel("c13", "robot", i); A = A if not py else cv2.warpAffine(A, np.float32([[1, 0, 0], [0, 1, py]]), (W, H)); C = C if not py else cv2.warpAffine(C, np.float32([[1, 0, 0], [0, 1, py]]), (W, H)); hz = (.10 + .10 * float(sm(6, 30, s.lift(f)))) * np.clip(1.4 - Y / 900, .3, 1)[..., None]; a = over(a, C * (1 - hz) + np.float32([1.0, .84, .56]) * hz, A)
@@ -155,13 +163,21 @@ class C13:
             for j in J:
                 L = max(math.hypot(j[3] - j[0], j[4] - j[1]), j[6] * 2.6) * pw; C2, A2 = fx.jet(j[0], j[1], j[3] - j[0], j[4] - j[1] + 1e-3, L, j[6] * .80, j[6] * 1.0, t, seed[j[8]], FLAME); a = a * (1 - A2[..., None]) + C2
             l = sum(np.exp(-(((X - j[0]) ** 2 + (Y - j[1] - j[6]) ** 2) ** .5) / (j[6] * 2.4 + 10)) for j in J); a = screen(a, np.float32([1.0, .62, .26]) * np.clip(l * .46, 0, 1)[..., None])
-        C, A = fx.smoke(mv(Ne), SMOKE, light=(.35, -.80, .05), soft=2.6); a = a * (1 - A[..., None] * .95) + C * .95
+        C, A = fx.smoke(mv(Ne), SMOKE, light=(.35, -.80, .05), soft=2.0); a = a * (1 - A[..., None] * .95) + C * .95; a = a * (1 - m) + near * m
+        C, A = fx.smoke(mv(Fr), SMOKE, light=(.35, -.80, .05), soft=2.6); a = a * (1 - A[..., None] * .95) + C * .95
         # light pours through the hole it leaves behind
         bm = beams((ox + 60, oy - 420), 96, 46, 2 + t * .4, 9, reach=2100, soft=16); a = screen(a, np.float32([.86, .66, .34]) * bm[..., None] * (.22 + .50 * float(sm(s.jump + 8, s.jump + 34, f))))
         for L, o, u in ((s.lv, float(sm(s.jump + 12, s.jump + 30, f)), t), (s.lu, float(b_ >= 1) * (1 - float(sm(20, 34, b_))), max(d - s.jump, 0) / 24)):
             if o > 0: C, A = L.draw(u, 1.0, (1.05, .98, .74), wrap=L is s.lv); a = a * (1 - A[..., None] * o) + C * A[..., None] * o
         if b_ in (0, 1): a = screen(a, np.float32([1.0, .90, .66]) * (.5 if b_ == 0 else .22))
         e = 1.1 + .9 * on(f, 28, 42, 8, 2) + (8.0 * math.exp(-b_ / 11) if b_ >= 0 else 0); sh = np.random.default_rng(f if b_ >= 0 and b_ < 18 else d).normal(size=2) * e * np.array([1.2, 1.8]); a = view(a, 960 + sh[0], 540 + sh[1], 1.024 + .012 * (b_ >= 0)); return finish(a, f, .78, .36, con=1.03)
+
+
+def burnt(a, x, y, reach=520):
+    """a drawing for one flash: too much light for the film, only the darkest shapes still hold colour"""
+    q = cv2.GaussianBlur(a, (0, 0), 1.3) @ np.float32([.3, .59, .11]); lit = np.exp(-np.hypot(X - x, Y - y) / reach); o = np.ones_like(a) * np.float32([1.0, .985, .90])
+    for k, c in ((.46, (1.0, .925, .66)), (.27, (1.0, .79, .43)), (.15, (.90, .56, .29))): m = sm(k * (1 - lit) + .02, k * (1 - lit) - .02, q)[..., None]; o = o * (1 - m) + np.float32(c) * m
+    return o
 
 
 @cut("c13b", 48)
@@ -195,7 +211,7 @@ class C13b:
 
     def shoot(s, f):
         if s.J is None: s.still()
-        d = f - f % 2; t = d / 24; q = s.J[str(d)]; J = q["jets"]; vx, vy = 960, 540 - s.fpx * math.tan(math.radians(7)); n1 = field(46, 46, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1035, yy - 456; r = np.hypot(dx, dy) + 1; k = n1 * 22 * math.exp(-f / 40) * sm(150, 420, r)
+        d = max(f - f % 2, 2); t = d / 24; q = s.J[str(d)]; J = q["jets"]; vx, vy = 960, 540 - s.fpx * math.tan(math.radians(7)); n1 = field(46, 46, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1035, yy - 456; r = np.hypot(dx, dy) + 1; k = n1 * 22 * math.exp(-f / 40) * sm(150, 420, r)
         a = view(cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 1035, 600, 1.0); a = screen(a, np.float32([.86, .66, .34]) * (np.exp(-(((X - vx) ** 2 + (Y - vy) ** 2) ** .5) / 260) * .55)[..., None])
         C, A = fx.smoke(s.fr[d], SMOKE, light=(.45, -.45, .45), soft=1.8); a = a * (1 - A[..., None] * .95) + C * .95; C, A = cel("c13b", "robot", d // 2); a = over(a, C, A); seed = dict(beL=1, beR=5, ftL=9, ftR=13)
         for j in J: C2, A2 = fx.jet(j[0], j[1], j[3] - j[0], j[4] - j[1] + 1e-3, max(math.hypot(j[3] - j[0], j[4] - j[1]), j[6] * 2.4) * 1.1, j[6] * .8, max(j[7], j[6]) * .9, t, seed[j[8]], FLAME); a = a * (1 - A2[..., None]) + C2
@@ -203,6 +219,7 @@ class C13b:
         # leaves come spiralling down out of the light
         g = np.random.default_rng(8); n = 70; u = ((t * g.uniform(.16, .40, n) + g.random(n)) % 1.0); an = g.uniform(0, 6.283, n) + u * 2.2 + t * .5; rr = 70 + 1250 * u ** 2.0; L = fx.Leaves(n, 31, (0, 0, W, H), (3, 5), (0, 1), (0, 1)); L.x[:], L.y[:], L.z[:] = vx + np.cos(an) * rr, vy + np.sin(an) * rr * .8, 3 + 38 * u ** 2; L.vx[:] = 0; L.vy[:] = 0; L.sw[:] = 0
         C, A = L.draw(t, 1.0, (1.0, .95, .70)); a = a * (1 - A[..., None]) + C * A[..., None]; bm = beams((vx, vy), 90, 400, 3 + t * .3, 12, reach=1500, soft=14); a = screen(a, np.float32([.80, .60, .30]) * bm[..., None] * .35)
+        if f < 2: a = burnt(a, 960, 1000)
         e = 2.2 * math.exp(-f / 16); sh = np.random.default_rng(d).normal(size=2) * e; a = view(a, 960 + sh[0], 540 + sh[1], 1.01 + .02 * f / s.n); return finish(a, f, .78, .36, con=1.03)
 
 
@@ -274,7 +291,7 @@ class C14b:
     cam = ((0, 0, 0), (0, 10, 0), 35)
     PATH = [(-10, (230, 1160, 62)), (6, (330, 960, 72)), (22, (520, 760, 92)), (42, (900, 610, 132)), (62, (1270, 560, 195)), (80, (1420, 420, 285)), (96, (1270, 285, 380)), (112, (1040, 262, 470)), (132, (1090, 170, 600)), (156, (1360, 88, 860)), (192, (1640, 30, 1500))]
 
-    BANK = [(0, 34), (24, 22), (48, 30), (66, 62), (90, 104), (108, 140), (124, 196), (150, 180)]                  # chest to the lens at first, then it rolls away through the turns
+    BANK = [(0, 20), (24, 8), (48, 16), (66, 50), (90, 100), (108, 140), (124, 196), (150, 180)]                  # chest to the lens at first, then it rolls away through the turns
 
     def P(s, f): return hermite([(k, aim_px(s.cam, *v)) for k, v in s.PATH], f)
 
@@ -284,7 +301,8 @@ class C14b:
 
     def cels(s, h):
         import stage, bl
-        st = after(fine=2.6, floor=-9999, density=.7); K = dict(flypose(1.0), pel=(0, 0, 0)); st.pose(K); W0 = {k: v.copy() for k, v in st.W.items()}
+        # chin down in this pose, so that the eyes show under the hat from below
+        st = after(fine=2.6, floor=-9999, density=.7); K = dict(flypose(1.0), pel=(0, 0, 0), neck=(2, 0, 0), head=(6, 0, 0)); st.pose(K); W0 = {k: v.copy() for k, v in st.W.items()}
         for v in st.vines: v.o.hide_render = True
         from types import SimpleNamespace; J = {}; fire = dict(engine=(1.0, [st.obj(k).pass_index for k in ("beL", "beR", "ftL", "ftR")]))
         for f in range(0, 150, 2):

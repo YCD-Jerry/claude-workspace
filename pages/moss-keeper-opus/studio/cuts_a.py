@@ -58,23 +58,22 @@ class C02:
 
     def cels(s, h):
         import stage, robot
-        fl = stage.flora([(-2.6, -2.6, 2.0, .5), (-1.0, -3.4, 1.6, .5), (1.3, -2.2, 1.5, .5), (-4.6, -3.9, 1.7, .42), (-6.0, -2.0, 1.7, .42), (-4.4, -6.0, 1.6, .34), (-6.6, -5.6, 1.4, .3)], 3, fs=.72).join(stage.turf(-13, -9, 7, 9))
+        fl = stage.flora([(-2.6, -2.6, 2.0, .5), (-1.0, -3.4, 1.6, .5), (1.3, -2.2, 1.5, .5), (-4.6, -3.9, 1.7, .42), (-6.0, -2.0, 1.7, .42), (-4.4, -6.0, 1.6, .34), (-6.6, -5.6, 1.4, .3), (-3.5, .5, 1.3, .5), (-2.7, 2.0, 1.5, .5), (-1.7, 4.3, 1.8, .42), (-.6, 6.7, 2.0, .36)], 3, fs=.72).join(stage.turf(-13, -9, 7, 9))
         st = stage.Stage(fl, res=(s.w, s.h), pct=135, fine=.72, trees=False, only=("thR", "snR", "ftR", "faR", "haR", "torso", "snL", "ftL", "thL", "haL", "faL", "pelvis") + tuple(f"f{i}{j}{k}" for i in range(3) for j in "abc" for k in "LR"))
         st.pose(robot.KNEEL); st.settle(20); st.camera((-8.0, -9.6, 1.55), (-2.62, -2.75, .82), 66)
         for f in range(-24, s.n):
             st.step(1 / 24, wind(f / 24, 3.0))
             if f >= 0 and f % 3 == 0: st.sway(f / 24, .055); h.draw(st, "hand", f // 3, s.sc, 0)
 
-    def rest(s):
-        """the shade under the hand, where it has pressed the grass for centuries; its edge is broken by the blades"""
+    def rest(s, C):
+        """the shade under the hand, where it has pressed the grass for centuries. blades standing in front of it stay lit, so its edge is grass"""
         P = np.array([(585, 676), (700, 713), (800, 735), (880, 742), (960, 733), (1060, 730), (1110, 724), (1180, 747), (1290, 759), (1330, 780), (1400, 810), (1440, 814), (1490, 793), (1512, 764), (1540, 777), (1590, 780), (1640, 752), (1720, 752), (1757, 722)], float) + [89, 58]
-        x = np.arange(s.w); g = np.random.default_rng(3); n, m = ((lambda v: (v - v.mean()) / v.std())(cv2.GaussianBlur(g.random((1, s.w)).astype(np.float32), (0, 0), k)[0]) for k in (2.4, 15)); a, b = P[0, 0], P[-1, 0]
-        top = np.interp(x, P[:, 0], P[:, 1]); d = np.clip(46 + 13 * n + 10 * m, 8, 110) * sm(a - 20, a + 90, x) * (1 - sm(b - 70, b, x)); bot = np.interp(x + 24, P[:, 0], P[:, 1]) + d
-        y = np.arange(s.h)[:, None]; return cv2.GaussianBlur(((y > top[None] + 1) & (y < bot[None]) & (x[None] > a - 20) & (x[None] < b)).astype(np.float32), (0, 0), .9)
+        x = np.arange(s.w); y = np.arange(s.h)[:, None]; a, b = P[0, 0], P[-1, 0]; top = np.interp(x, P[:, 0], P[:, 1]); d = (62 + 22 * np.sin(x / 71 + 1) + 13 * np.sin(x / 29)) * sm(a - 20, a + 90, x) * (1 - sm(b - 70, b, x))
+        L = C @ np.float32([.3, .59, .11]); lit = np.clip(cv2.GaussianBlur(L, (0, 0), 1.0) - cv2.GaussianBlur(L, (0, 0), 16), -.06, .06) * 900; dep = y - np.interp(x + 24, P[:, 0], P[:, 1])[None]
+        return cv2.GaussianBlur(((y > top[None] + 1) & (dep + lit * np.clip(dep / 40, 0, 1) < d[None]) & (x[None] > a - 20) & (x[None] < b)).astype(np.float32), (0, 0), .9)
 
     def shoot(s, f):
-        if not hasattr(s, "sh"): s.sh = s.rest()[..., None] * np.float32([.56, .46, .40])
-        t = f / 24; C, A = cel("c02", "hand", f // 3, None); C = C * (1 - s.sh); p = f / s.n; q = np.dstack([C * A[..., None], A]); cx, cy = 960 + 160 * p, s.h - 540 - 14 - 40 * (1 - p)
+        t = f / 24; C, A = cel("c02", "hand", f // 3, None); C = C * (1 - s.rest(C)[..., None] * np.float32([.56, .46, .40])); p = f / s.n; q = np.dstack([C * A[..., None], A]); cx, cy = 960 + 160 * p, s.h - 540 - 14 - 40 * (1 - p)
         q = view(q, cx, cy, 1.0); C, A = q[..., :3], q[..., 3]; b = bg("bg02", 2112, 1188); a = view(b, 1000 + 70 * p, 600 - 20 * (1 - p), 1.0)
         a = over(a, np.float32([.42, .57, .62]), .25 * sm(700, 300, Y)); a = a * (1 - A[..., None]) + C
         for sx, sy, v, y0, y1, op, sd in ((800, 150, 26, 150, 620, .50, 3), (600, 90, 44, 420, 900, .26, 9)):

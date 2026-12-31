@@ -302,7 +302,7 @@ def strokes(paths, w=W, h=H):
 
 # jets ------------------------------------------------------------------------------------------
 @njit(cache=True, parallel=True, fastmath=True)
-def _jet(h, w, x0, y0, dx, dy, L, R0, R1, t, sd, k):
+def _jet(h, w, x0, y0, dx, dy, L, R0, R1, t, sd, hot):
     """0 outside, 1 outer flame, 2 middle, 3 core. long tongues drawn along the blast, torn at the end"""
     o = np.zeros((h, w), np.float32); m = math.hypot(dx, dy); dx /= m; dy /= m
     for y in prange(h):
@@ -315,12 +315,13 @@ def _jet(h, w, x0, y0, dx, dy, L, R0, R1, t, sd, k):
             n = .46 * _vn(c * 3.0 + 7, D * .52 - t * 8.5, sd, 3) + .33 * _vn(c * 7.5, D * .95 - t * 14.0, sd + 3, 4) + .21 * _vn(c * 17., D * 1.6 - t * 21., sd + 5, 5)
             q = abs(c) + (n - .5) * (.55 + 1.15 * min(1.0, D * .22)) + max(0.0, U - .55) * 2.0
             if a < 0: q += (a / (R0 * .25)) ** 2
-            o[y, x] = 0 if q > .92 else (1 if q > .70 else (2 if q > .44 else 3))
+            v = min(1.0, max(0.0, 1.2 - (a - hot) / (R0 * .9))) if hot > 0 else 0.0      # white-hot for its first `hot` px
+            o[y, x] = 0 if q > .92 else (1 if q > .70 + .215 * v else (2 if q > .44 + .46 * v else 3))
     return o
 
 
-def jet(x, y, dx, dy, L, R0, R1, t, seed=0, cols=((1., .62, .22), (1., .86, .46), (1., .99, .90)), w=W, h=H):
-    o = _jet(h, w, float(x), float(y), float(dx), float(dy), float(L), float(R0), float(R1), float(t), float(seed), 1.0)
+def jet(x, y, dx, dy, L, R0, R1, t, seed=0, cols=((1., .62, .22), (1., .86, .46), (1., .99, .90)), w=W, h=H, hot=0.0):
+    o = _jet(h, w, float(x), float(y), float(dx), float(dy), float(L), float(R0), float(R1), float(t), float(seed), float(hot))
     o2 = cv2.GaussianBlur(o, (0, 0), 1.0); c = np.zeros((h, w, 3), np.float32); A = np.clip(o2 * 1.6, 0, 1)
     a2, a3 = sm(1.2, 1.7, o2)[..., None], sm(2.2, 2.7, o2)[..., None]; C = np.float32(cols[0]) * (1 - a2) + np.float32(cols[1]) * a2; C = C * (1 - a3) + np.float32(cols[2]) * a3
     return C * A[..., None], A

@@ -149,11 +149,18 @@ class Cloud3:
 def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     """is there mist at height z above this spot? also the distance behind the front"""
     gy = (y0 + z * up) / q; r = (abs(x) ** 2.4 + abs(gy) ** 2.4) ** (1 / 2.4) + 1e-6; p = r - R      # a little fuller than an ellipse, or its ends look like an eye's
-    if p > wf * 2.2 or p < -lb * 3.4: return False, p
-    a, b = x / r, gy / r; K = 7.5; am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12); e = a * a * a * a; p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0 * (1 - .85 * e) - R * .02 * e * e
+    br = min(1.0, max(0.0, (t - .7) * .62))
+    if p > wf * (2.2 + 3.2 * br) or p < -lb * 3.4 - wf * 3 * br: return False, p
+    a, b = x / r, gy / r; K = 7.5      # br: the tired wall wears through where it is thin, and the wind combs the rest into streaks
+    am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12) 
+    if br > 0: am += br * (1.0 * (_vn(a * K * 1.25 + 60, b * K * 1.25 + 60, t * .30 + 5, sd + 11) - .5) - .22); p -= br * (_vn(a * K * .95 + 70, b * K * .95 + 70, t * .22 + 5, sd + 12) - .5) * wf * 4.0
+    e = a * a * a * a; p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0 * (1 - .85 * e) - R * .02 * e * e
+    if am <= 0: return False, p
     c0, _, _, _ = _cell(a * K + 40, b * K + 40, z / (hh * 1.5) + t * .7 + 40, sd); c1, _, _, _ = _cell(a * K * 2.4 + 40, b * K * 2.4 + 40, z / (hh * .62) + t * 1.2 + 40, sd + 1); b0, b1 = 1 - min(c0, 1.0), 1 - min(c1, 1.0); F = am * (.42 + .85 * b0 + .42 * b1)
-    if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
     s = .58 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 1.3) + t * .8, sd + 3) + .42 * _vn(a * K * 6.0, b * K * 6.0, p / (lb * .8) + t * 1.3, sd + 4)
+    if br > 0: F *= 1 - br + br * min(1.25, max(0.0, (.45 * s + .55 * _vn(a * K * 9.0, b * K * 9.0, p / (lb * .9) + t * 1.1, sd + 6) - .33 - .16 * br) * 6.5))
+    if F <= 0: return False, p
+    if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
     e = hh * 1.35 * F * math.exp(p / lb) * min(1.2, max(0.0, (s - .33 - tear * .35 + p / lb * .10) * 4.5 + max(0.0, 1 + p / (wf * 1.2)))); return e > z + .4, p
 
 
@@ -165,7 +172,7 @@ def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
     for j in prange(Z.shape[0]):
         for i in range(Z.shape[1]):
             x = float(i * st - cx); y0 = float(j * st - cy); g0 = y0 / q; g1 = (y0 + top * up) / q; r0 = math.sqrt(x * x + min(g0 * g0, g1 * g1) * (0.0 if g0 * g1 < 0 else 1.0)); r1 = math.sqrt(x * x + max(g0 * g0, g1 * g1))
-            if r0 * .94 > R + wf * 2.2 or r1 < R - lb * 3.4: continue
+            if r0 * .94 > R + wf * 5.4 or r1 < R - lb * 3.4 - wf * 3: continue
             for k in range(n + 1):
                 z = top * (1 - k / n); ok, p = _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd)
                 if ok:
@@ -182,7 +189,7 @@ def ring(cx, cy, q, R, hh, wf, lb, t, tear=0.0, seed=3, tones=((1.0, .965, .86),
     """flat-toned mist wall: premultiplied colour, alpha"""
     Z, D = _ring(h, w, st, float(cx), float(cy), q, float(R), hh, wf, lb, t, tear, seed); A = (Z > 0).astype(np.float32); V = cv2.GaussianBlur(A, (0, 0), 1.7) + 1e-4; B = cv2.GaussianBlur(Z, (0, 0), 1.7) / V; gx = cv2.Sobel(B, cv2.CV_32F, 1, 0, ksize=5) / 128; gy = cv2.Sobel(B, cv2.CV_32F, 0, 1, ksize=5) / 128
     m = np.sqrt(gx * gx + gy * gy + .5); l = (-gx * .90 + gy * .10) / m + B / (hh * 1.5) * .62 - .30; l = cv2.GaussianBlur(l * A, (0, 0), 1.4) / V; T = np.asarray(tones, np.float32); C = np.where((l > .42)[..., None], T[0], np.where((l > .05)[..., None], T[1], np.where((l > -.42)[..., None], T[2], T[3])))
-    a = A * np.where(D < -lb * .9, .50, np.where(D < -lb * .35, .74, .93)).astype(np.float32); C, a = cv2.GaussianBlur(C * a[..., None], (0, 0), .8), cv2.GaussianBlur(a, (0, 0), .8); return cv2.resize(C, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1), cv2.resize(a, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
+    a = A * np.where(D < -lb * 1.1, .70, np.where(D < -lb * .5, .88, 1.0)).astype(np.float32); C, a = cv2.GaussianBlur(C * a[..., None], (0, 0), .8), cv2.GaussianBlur(a, (0, 0), .8); return cv2.resize(C, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1), cv2.resize(a, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
 # pouring soil --------------------------------------------------------------------------

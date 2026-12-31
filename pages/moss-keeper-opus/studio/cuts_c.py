@@ -52,9 +52,10 @@ class C12:
         for f in range(s.n):
             t = f / 24
             if f >= s.f0 - 3:
-                T_.emit(4, cx, cy - 2, g.normal() * 22, -120 - 90 * g.random() * math.exp(-max(f - s.f0, 0) / 40), (4, 12), (.9, 2.3), 9, 5, 3.5, .75, 10, .16, t, .45)
-                if f % 2: T_.emit(3, cx, cy + 6, (-1) ** (f // 2) * 60, -10, (5, 12), (.8, 1.6), 22, 4, 2.4, 1.6, 4, .10, t, .6, flat=(.5, .8))
-            T_.step(1 / 24, 92); s.fr.append(T_.draw(t))            # the breeze takes it to the right
+                # a low heap that boils out of the clearing and spills between the trees
+                b = max(f - s.f0, 0); T_.emit(3 if b < 34 else 2, cx, cy - 4, g.normal() * 46, -40 - 78 * g.random() * math.exp(-b / 46), (11, 23), (1.1, 2.4), 34, 7, 2.5, 1.1, 14, .12, t, .4)
+                T_.emit(3 if b < 20 else 2, cx, cy + 9, (-1) ** f * g.uniform(50, 215) * math.exp(-b / 60), g.uniform(-14, 6), (8, 17), (.9, 2.0), 40, 6, 2.2, 1.5, 4, .06, t, .35, flat=(.62, .9))
+            T_.step(1 / 24, 40); s.fr.append(T_.draw(t))            # the breeze takes it to the right
         s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
 
     def shoot(s, f):
@@ -64,18 +65,17 @@ class C12:
         z = 1.10 - .10 * io(0, 96, f); e = 0 if not on else 6 * math.exp(-(f - s.f0) / 9); sh = np.random.default_rng(d).normal(size=2) * e; zx, zy = (cx - 960) * z + 960 - sh[0], (cy - 540) * z + 540 - sh[1] - 30 * (z - 1) * z
         if on:
             yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; p = (np.abs(dx) ** 2.4 + np.abs(dy) ** 2.4) ** (1 / 2.4) - R_; w = 40 + R_ * .10; fade = math.exp(-t * .30)
-            G = np.stack([(dx / r * 7).ravel(), (dy / r * 7).ravel(), (p / (90 + R_ * .22) + t * 1.2).ravel()], 1).astype(np.float64); n1 = fbm(G, 1.0, 3, 4).reshape(r.shape).astype(np.float32) - .5; n2 = field(22, 15, 0, 0, d * 1.9, 2, 9, 2208, 1242) - .5
+            G = np.stack([(dx / r * 3.4).ravel(), (dy / r * 3.4).ravel(), (p / (90 + R_ * .22) + t * 1.2).ravel()], 1).astype(np.float64); n1 = fbm(G, 1.0, 3, 4).reshape(r.shape).astype(np.float32) - .5; n2 = field(22, 15, 0, 0, d * 1.9, 2, 9, 2208, 1242) - .5
             # the crowns bow outward under the front, spring back, and shiver after it has gone by
             wave = np.where(p > 0, np.exp(-(p / (w * .8)) ** 2), np.exp(p / (w * 2.6)) * np.cos(p / (w * .72))); shiver = np.exp(-np.clip(-p, 0, None) / (180 + R_ * .5)) * (p < 0)
-            D = (wave * (12 + 17 * fade) * (1 + 1.2 * n1) + shiver * (n1 * 16 + n2 * 10) * fade); a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); lit = cv2.remap(s.lit, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            D = (wave * (12 + 17 * fade) * (1 + .7 * n1) + shiver * (n1 * 12 + n2 * 3) * fade); a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); lit = cv2.remap(s.lit, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             # leaves turned over show pale undersides on the lit crowns; the hollow of the wave lies in shade
-            pale = np.clip((np.exp(-((p - w * .15) / (w * .85)) ** 2) * 1.25 + shiver * np.clip(n2 * 2.2 + n1 * 1.6, 0, 1) * .75) * (.35 + 1.1 * lit) + n1 * .3 * wave, 0, 1); pale = np.where(pale > .62, 1, np.where(pale > .34, .55, 0)).astype(np.float32); pale = cv2.GaussianBlur(pale, (0, 0), 1.1) * fade
+            pale = np.clip((np.exp(-((p + w * .30) / (w * .70)) ** 2) * 1.1 + shiver * np.clip(n2 * 2.4 + n1 * 1.6, 0, 1)) * np.clip((lit - .40) * 2.4, 0, 1), 0, 1); pale = np.where(pale > .62, 1, np.where(pale > .34, .55, 0)).astype(np.float32); pale = cv2.GaussianBlur(pale, (0, 0), 1.1) * fade
             low = np.exp(-((p + w * 2.2) / (w * 1.0)) ** 2) * .30 * fade; a = a * (1 - low[..., None] * np.float32([1, .82, .62])); a = a * (1 - pale[..., None] * .58) + np.float32([.93, .97, .74]) * (pale[..., None] * .58)
         a = view(a, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z)
         if on:
-            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5); o = .93 - .24 * float(sm(1.0, 3.4, t))
-            # thick billows here, only a veil there
-            an = np.arctan2((Y[::4, ::4] - zy) / s.q, X[::4, ::4] - zx); G = np.stack([(np.cos(an) * 1.9 + 9).ravel(), (np.sin(an) * 1.9 + 9).ravel(), np.full(an.size, t * .5)], 1).astype(np.float64); V = cv2.resize((.40 + .60 * sm(.40, .58, fbm(G, 1.0, 3, 14).reshape(an.shape))).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR); A = A * V; C = C * V[..., None]
+            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5); o = .97; ev = float(sm(1.75, 3.6, t))
+            if ev > 0: C, A = (cv2.GaussianBlur(v, (0, 0), .4 + 5 * ev) * (1 - .92 * ev) for v in (C, A))          # what is left goes up as thin haze
             Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
             for m, c in s.spray(d, zx, zy, z): a = a * (1 - m[..., None]) + c * m[..., None]
         T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z, *k_) for x, y, r_, *k_ in s.fr[d]]

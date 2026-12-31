@@ -15,6 +15,18 @@ class Morning(Scene):
         return flakes(a, f, n=36, wind=-14, op=0.6, tone=(1.0, 0.97, 0.94))
 
 
+class Beside:
+    """the shadow of the lamb falls on the snow, not in a band across whoever lies behind it"""
+
+    def plant(s, a, C, A, y, f, name=""):
+        b = super().plant(a, C, A, y, f, name)
+        if name != "lamb":
+            return b
+        F = np.max([s.layer(n, f, k[0] if k else 1)[1] for n, _, _, *k in s.ROWS if n != name], 0)
+        m = (F * (1 - A))[..., None]
+        return b * (1 - m) + a * m
+
+
 def askew(x, y, heading, f, seed, side=0.0, hood=0.0, base="sleep", **k):
     return dict(asleep(stay(base, x, y, heading), f, seed), coat=1.0, hood=hood, slip=(side, 0.0), **{"out": 1.0, **k})
 
@@ -56,7 +68,7 @@ class C902(Morning):
 
 
 @cut("c903", 132)
-class C903(Morning):
+class C903(Beside, Morning):
     """the lamb. It pulls the hood over the bear's face, as if it did so every morning"""
 
     AT, M, DOWN = (860, 930), 860, 5
@@ -81,7 +93,7 @@ class C903(Morning):
 
 
 @cut("c904", 156)
-class C904(Morning):
+class C904(Beside, Morning):
     """the old wolf's tail. The lynx's ears. It knows them all"""
 
     AT, M, DOWN = (960, 940), 820, 5
@@ -129,7 +141,7 @@ class C905(Morning):
 
 
 @cut("c906", 216)
-class C906(Tail):
+class C906(Beside, Tail):
     """the red tail. It tucks it in, and pats it. The fox is asleep, of course"""
 
     PIC, SUN, SNOWY = "treedawn", DAWN, True

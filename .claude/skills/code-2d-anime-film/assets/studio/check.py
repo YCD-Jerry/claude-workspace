@@ -7,7 +7,7 @@ python check.py stills 7 6         names six frames of the film by chance (seed,
 python check.py strip c02 20 6 [2 [x,y,w,h]]   six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here; with a box, only that part
                                    of the picture, large: feet, a hand over, a face
 python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
-python check.py count              frames on disk against the length of every cut"""
+python check.py count              frames on disk against the length of every cut, and the cuts that are out of date"""
 
 import glob, os, random, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -89,6 +89,10 @@ def count():
         if [os.path.basename(f) for f in files(c)] != [f"{i:04d}.jpg" for i in range(k.n)]
     ]
     print("frames", sum(len(files(c)) for c in film.CUTS), "of", sum(k.n for k in film.CUTS.values()), "  wrong:", bad or "none")
+    for c in film.CUTS:
+        p = f"{R}/cels/{c}/recipe"
+        if (os.path.exists(p) and open(p).read() != film.fingerprint(film.CUTS[c], "cels")) or film.stale(c):
+            print(f"{c} is out of date: run.py {c}")
 
 
 if __name__ == "__main__":

@@ -533,7 +533,7 @@ def lufs(x):
 
 def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0, hall="hall", music_level=-16.0):
     """music: gain per stem (default 1), send: how much of a stem goes into the hall (default .42). duck and fx: (time, gain) curves over music and effects; let the music step back under a big blow, by a fifth, not more"""
-    os.makedirs(f"{R}/look", exist_ok=True)
+    [os.makedirs(f"{R}/{d}", exist_ok=True) for d in ("look", "snd")]
     tt = np.arange(N) / SR
     dry, wet = np.zeros((N, 2)), np.zeros((N, 2))
     cur = lambda c: np.interp(tt, [p[0] for p in c], [p[1] for p in c])[:, None]
@@ -549,6 +549,8 @@ def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0,
     m = (dry * 0.86 + room(wet, hall) * 0.92) * cur(duck)
     if np.abs(m).max() > 1e-6:
         m *= 10 ** ((music_level - lufs(m)) / 20)
+    else:
+        print("no music yet: python score.py writes it")
     e = sum(b.out() for b in buses) * cur(fx)
     hz = butter(2, 24 / (SR / 2), "high", output="sos")
     m, e = (sosfilt(hz, v, axis=0) for v in (m, e))

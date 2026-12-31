@@ -1,6 +1,6 @@
 """Camera stand: multiplane moves, mist, beams, glow, grade, grain. Float RGB 0..1."""
 
-import functools, os, subprocess
+import functools, math, os, subprocess
 import numpy as np, cv2
 from numba import njit, prange
 from geo import _vn
@@ -48,8 +48,24 @@ def view(a, cx, cy, z, rot=0.0, w=W, h=H, border=cv2.BORDER_REPLICATE):
     return cv2.warpAffine(a, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=border)
 
 
+@njit("void(f4[:,:,:], f4[:,:,:], f4[:,:], f4, f4[:,:,::1])", cache=True, parallel=True, fastmath=True)
+def _over(bg, rgb, a, op, out):
+    for y in prange(bg.shape[0]):
+        for x in range(bg.shape[1]):
+            k = a[y, x] * op
+            for i in range(3):
+                out[y, x, i] = bg[y, x, i] * (1 - k) + rgb[y, x, i] * k
+
+
 def over(bg, rgb, a, op=1.0):
-    a = a[..., None] * op if a.ndim == 2 else a * op
+    """layer rgb, or one colour, with mask a over bg"""
+    m = a[..., 0] if np.ndim(a) == 3 and a.shape[2] == 1 else a
+    c = np.lib.stride_tricks.as_strided(np.array(rgb, np.float32), (*np.shape(m), 3), (0, 0, 4)) if np.shape(rgb) == (3,) else rgb
+    if np.ndim(op) == 0 and np.shape(bg) == np.shape(c) == (*np.shape(m), 3) and all(q.dtype == np.float32 and q.flags.writeable for q in (bg, c, m)):
+        out = np.empty(bg.shape, np.float32)
+        _over(bg, c, m, op, out)
+        return out
+    a = m[..., None] * op if np.ndim(m) == 2 else a * op
     return bg * (1 - a) + rgb * a
 
 
@@ -169,12 +185,33 @@ def beams(src, ang, spread, t=0.0, seed=1, n=34, reach=2200, w=W, h=H, soft=9):
     return cv2.resize(b, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
+@njit("void(f4[:,:,:], f4, f4[:,:,::1])", cache=True, parallel=True, fastmath=True)
+def _bright(a, thr, out):
+    for y in prange(a.shape[0]):
+        for x in range(a.shape[1]):
+            t = min(max((max(a[y, x, 0], a[y, x, 1], a[y, x, 2]) - thr) / (1 - thr + 1e-9), 0.0), 1.0)
+            t = t * t * (3 - 2 * t)
+            for i in range(3):
+                out[y, x, i] = a[y, x, i] * t
+
+
+@njit("void(f4[:,:,:], f4[:,:,:], f4, f4[:,:,::1])", cache=True, parallel=True, fastmath=True)
+def _screen(a, l, k, out):
+    for y in prange(a.shape[0]):
+        for x in range(a.shape[1]):
+            for i in range(3):
+                out[y, x, i] = 1 - (1 - a[y, x, i]) * (1 - min(max(l[y, x, i] * k, 0.0), 1.0))
+
+
 def bloom(a, thr=0.78, amt=0.35, s=(6, 22, 60)):
-    l = a.max(-1, keepdims=True)
-    hi = a * sm(thr, 1.0, l)
-    sm_ = cv2.resize(hi, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
-    g = sum(cv2.GaussianBlur(sm_, (0, 0), q / 4) * w for q, w in zip(s, (0.5, 0.3, 0.2)))
-    return screen(a, cv2.resize(g, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR) * amt)
+    """what is brighter than thr spills over"""
+    a = np.require(a, np.float32, "W")
+    hi, out = np.empty(a.shape, np.float32), np.empty(a.shape, np.float32)
+    _bright(a, thr, hi)
+    q = cv2.resize(hi, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
+    g = sum(cv2.GaussianBlur(q, (0, 0), r / 4) * w for r, w in zip(s, (0.5, 0.3, 0.2)))
+    _screen(a, cv2.resize(g, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR), amt, out)
+    return out
 
 
 _G = None
@@ -205,14 +242,14 @@ def grade(a, lift=(0, 0, 0), gain=(1, 1, 1), sat=1.0, con=1.0, piv=0.45):
     return a
 
 
-def below(g, xs, ys, margin=24):
+def below(g, xs, ys, margin=24, top=0, end=None):
     """painted ground whose edge runs along xs, ys, with the sky above the edge filled by the ground mirrored upwards. Lay this through grassline() to put
-    grass back in front of a foot: blades that take their colour from the painting itself come out sky blue"""
-    X, Y = np.meshgrid(np.arange(g.shape[1], dtype=np.float32), np.arange(g.shape[0], dtype=np.float32))
+    grass back in front of a foot: blades that take their colour from the painting itself come out sky blue. top, end: only these rows are made"""
+    end = g.shape[0] if end is None else end
+    X, Y = np.meshgrid(np.arange(g.shape[1], dtype=np.float32), np.arange(top, end, dtype=np.float32))
     e = np.interp(X[0], xs, ys).astype(np.float32) + margin
-    m = cv2.remap(g, X + 53, 2 * (e + 16) - Y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-    k = sm(-14, 10, e - Y)[..., None]
-    return (g * (1 - k) + m * k).astype(np.float32)  # 53 px aside, or the mirror shows
+    m = cv2.remap(g, X + 53, 2 * (e + 16) - Y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)  # 53 px aside, or the mirror shows
+    return over(np.asarray(g[top:end], np.float32), np.asarray(m, np.float32), sm(-14, 10, e - Y))
 
 
 def grassline(xs, ys, seed=1, blade=46, dens=1.0, w=W, h=H, lean=0.25, thick=5.0):
@@ -248,16 +285,40 @@ def _blades(xs, ys, *a, **k):
     return grassline(np.frombuffer(xs), np.frombuffer(ys), *a, **k)
 
 
-def stand(g, C, A, xs, ys, foot=None, blade=26, sink=7, dark=0.42, lean=0.6, squash=0.2, seed=3):
+def bend(m, xs, ys, t, blade=46, to=1, far=0.34):
+    """the blades of a grassline(xs, ys, .., blade) bowed by the wind of gusts(), each from its root. Drawn on twos"""
+    t, w = math.floor(t * 12 + 1e-6) / 12, m.shape[1]
+    a, b = max(int(min(ys) - 4.5 * blade) // 4 * 4, 0), min(int(max(ys) + blade), len(m))
+    if b <= a:
+        return m
+    x = np.arange(w, dtype=np.float32)
+    y = np.interp(x, xs, ys).astype(np.float32)
+    k = field(460, 90, 9000 * (to > 0) - to * t * 420, a, t * 0.4, 3, 4, w=w, h=b - a)[np.clip(y - a, 0, b - a - 1).astype(int), np.arange(w)]  # one wind for a whole blade
+    k = np.clip(k * 1.9 - 0.95, -0.35, 1) + 0.3 + 0.2 * np.sin(x / 83 - to * t * 5.2)
+    X, Y = np.meshgrid(x, np.arange(a, b, dtype=np.float32))
+    up = cv2.pow(np.clip((y + blade * 0.35 - Y) / blade, 0, 2.2), 1.6)
+    m = m.copy()
+    m[a:b] = cv2.remap(m[a:b].copy(), X - up * (to * far * blade * k).astype(np.float32), Y - a, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return m
+
+
+def stand(g, C, A, xs, ys, foot=None, blade=26, sink=7, dark=0.42, lean=0.6, squash=0.2, seed=3, t=None, to=1):
     """a character set down in a meadow that is painted: its shadow on the ground and the dark round its feet, the cel, and the painted grass, as dark as
     the shadow made it, back in front of the feet. g: the painting as it is seen, C, A: the cel. xs, ys: where the ground ends, off film.py grid.
-    foot: how far below that edge it stands, one height or one for each of xs; left out, it walks on the edge itself, a crest"""
+    foot: how far below that edge it stands, one height or one for each of xs; left out, it walks on the edge itself, a crest.
+    t: the second, and the grass in front of it bends in the wind, to the right (to=1) or the left (-1)"""
     xs, ys = np.asarray(xs, float), np.asarray(ys, float)
     y = ys + sink if foot is None else np.broadcast_to(np.asarray(foot, float), ys.shape)
     land = _blades(xs.tobytes(), (ys - 4).tobytes(), seed + 2, 20, 0.2)
     s = np.maximum(shadow(A, y, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7)) * land
-    g = g * (1 - dark * s[..., None])
-    return over(over(g, C, A), below(g, xs, ys) if foot is None else g, _blades(xs.tobytes(), (y if foot is not None else ys + sink).tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12))
+    g = (g * (1 - dark * s[..., None])).astype(np.float32)
+    turf = g
+    if foot is None:  # its edge is the sky's edge
+        a, b = max(int(ys.min()) - 3 * blade - 40, 0), min(int(ys.max()) + 60, len(g))
+        turf = g.copy()
+        turf[a:b] = below(g, xs, ys, top=a, end=b)
+    m = _blades(xs.tobytes(), y.tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12)
+    return over(over(g, C, A), turf, m if t is None else bend(m, xs, y, t, blade, to))
 
 
 def lay(a, C, A, dx=0.0, dy=0.0, op=1.0):
@@ -269,6 +330,19 @@ def lay(a, C, A, dx=0.0, dy=0.0, op=1.0):
 def gusts(t, amt=0.15, to=1, w=W, h=H):
     """wind runs over painted grass as light: g * gusts(f / 24), on the ground only. to: 1 to the right, -1 to the left"""
     return 1 + amt * np.clip(field(460, 90, 9000 * (to > 0) - to * t * 420, 0, t * 0.4, 3, 4, w=w, h=h) * 1.9 - 0.95, -0.35, 1)[..., None]
+
+
+def sway(g, t, mask, amp=7.0, to=1):
+    """painted leaves in the wind, instead of a tree that stands like a photograph: gusts pass through the crown and bend it, every tuft shivers a little by itself.
+    mask: 1 where the leaves hang free, 0 at the trunk and on what stands firm, with a broad soft edge: patch((x, y), .., soft=50). amp: pixels. Drawn on twos.
+    g = sway(bg("maple"), f / 24, crown), before anything is laid on it"""
+    t, (h, w) = math.floor(t * 12 + 1e-6) / 12, g.shape[:2]
+    gust = field(520, 380, 9000 * (to > 0) - to * t * 330, 0, t * 0.4, 2, 7, w=w, h=h) * 2.6 - 0.8
+    a, b = (field(64, 52, o, 0, t * 1.5, 2, 9, w=w, h=h) - 0.5 for o in (0, 700))
+    X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    k = amp * mask
+    dx, dy = k * (to * gust + 1.5 * a * (0.5 + np.abs(gust))), k * (1.3 * b * (0.5 + np.abs(gust)) - 0.35 * gust)
+    return cv2.remap(np.asarray(g, np.float32), X - dx.astype(np.float32), Y - dy.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT).clip(0, 1)
 
 
 class Track:

@@ -4,7 +4,7 @@
 
 - **你来写**：`briefs.py` 画稿，`cast.py` 角色，`cuts.py` 镜头，`score.py` 音乐，`sound.py` 音效。现有内容是蜗牛样片，读懂再换掉。
 - **另外两个样例**，要跑就把里面的文件盖到 `studio/` 上：`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手。
-- **引擎，一般不动**：geo 造型，rig 关节，animals / birds 动物，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley 声音，build 打包。
+- **引擎，一般不动**：geo 造型，rig 关节，animals / birds 动物，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx 特效，plants 植物，motion 节奏，film / run 画和拍（fingerprint 记着什么变了），check 检查，midi / foley 声音，build 打包。
 
 ## 最小的一镜
 
@@ -52,6 +52,8 @@ class A1:
 
 `./py film.py sheet fish` 看设计 → `./py film.py still a1 24` 看一帧 → `./py run.py` 画全片。只改了 `shoot` 就用 `film.py look`，不重画角色。
 
+`run.py` 只做变了的：改了 `cels()` 或角色就重画那一镜，改了 `shoot()` 或换了画就只重拍。所以放心边跑边改，改完再跑一遍就补齐；`check.py count` 会点名过期的镜头。
+
 ## 方向和单位
 
 - Z 向上；角色建模时脸朝 **-Y**，它的左手是 +X；相机从 -Y 往 +Y 看。单位默认 1 = 1 米，巨物用 1 = 2 米并设 `Stage(unit=2)`。
@@ -93,15 +95,16 @@ fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackb
 ```python
 a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
 p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，前脚踩实，正好停在 to。.42 是体型
-if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl tuck graze stalk leap：脚一只一只迈过去，不会滑
+if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl tuck graze stalk leap，howl 嚎 snarl 凶 cower 怕 bow 邀玩：脚一只一只迈过去，不会滑
 p = add(p, head=(0, 0, -40 * ease((t - 4) / .3)), ears=.3)              # 在姿势上另外加戏
 st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪；叼东西 a.mouth，驮东西 a.back，挂在鹿角上 a.crook
 st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着的鸟；飞用 wings(f)，蹦用 hop(f, 起跳帧, 从, 到)
 ```
 
-- 姿势是字典，能加戏的有：`neck` `head` `mid` `chest` `hips` `tail`＝（低头，歪，转向自己左边），单位度；`z` 身子高低；`ears` 0 竖 1 贴；`eyes` 0 闭 1 睁；`bend` 身子弯；`wrap` 尾巴绕身；`wag` 摆尾。左右反了用 `mirror`。
+- 姿势是字典，能加戏的有：`neck` `head` `mid` `chest` `hips` `tail`＝（低头，歪，转向自己左边；`tail` 相反，正数往右），单位度；`z` 身子高低；`ears` 0 竖 1 贴；`eyes` 0 闭 1 睁；`jaw` 张嘴，.3 吠，1 打哈欠；`bend` 身子弯；`wrap` 尾巴绕身，1 绕左 -1 绕右；`wag` 摆尾。左右反了用 `mirror`。
 - 睡着：`sleep` 下巴搁在爪上，都能用；`curl` 团成一圈，给狗、猫、狐狸、熊；`tuck` 头搁在肋上，给鹿和羊。呼吸：`add(p, z=.012 * breath(t))`，别的都不动。
-- 步子的快慢由体型算好了，嫌慢就换 `trot`、`run`，别给 `walk` 加速。
+- 步子的快慢由体型算好了，嫌慢就换 `trot`、`run`，别给 `walk` 加速。兔子用 `hop`，不会像狗那样走。
+- 跳：站着起跳用 `jump(t, 从, 到, 体型)`，跳远、扑、上墙都行，下蹲、腾空、落地缓冲都带着；`jump(None, 从, 到, 体型)` 给出蹬地、离地、着地的秒数，配音对着它放。跑着跃过去用 `gait(t, "run", .., leap=(第几秒, 多高))`。
 - 戏的顺序：耳朵 → 头 → 身子，各差 2–4 帧。吃惊是先定住 6 帧，不是先跳。
 - 小鸟飞一拍一，扇一阵、收翅滑一阵。落地：身子立起来，尾巴张开，脚先到，被踩的东西沉一下。
 
@@ -119,7 +122,7 @@ st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着
 
 背景 `view(bg(..))` → 远处的烟 → `stand(画, *cel(..), xs, ys)` 把角色种进草地 → 近景虚化的草 → 光晕 `screen` → `bloom`。
 
-- `stand` 一次做三件事：影子沿着坡压暗地面，放角色，再把画里的草（连同影子）盖回脚前。`xs, ys` 是画里地面的上沿，用 `film.py grid` 量；站在草地中间就给 `foot=`。不是草地就自己来：先乘 `1 - .4 * shadow(..)`，再 `over` 角色。
+- `stand` 一次做三件事：影子沿着坡压暗地面，放角色，再把画里的草（连同影子）盖回脚前。`xs, ys` 是画里地面的上沿，用 `film.py grid` 量；站在草地中间就给 `foot=`；加 `t=f / 24`，脚前的草就随风弯。不是草地就自己来：先乘 `1 - .4 * shadow(..)`，再 `over` 角色。
 - 让相机迁就画：调相机高度，使世界原点落在脚该踩的那条线上。
 - 近景特写：背景放大裁一块，`GaussianBlur` 3 左右。
 - 横摇、跟拍：画要宽（见 painter.md），取用时 `bg(名, 2592, H)`，默认尺寸会把两边裁掉。跟拍：在天上靠 `recipes.flight` 的碎雾掠过镜头，在地上跑用 `recipes.alongside`；别用虚焦的树枝。角色横穿一张宽画用 `lay(画, *cel(..), dx, dy)`。

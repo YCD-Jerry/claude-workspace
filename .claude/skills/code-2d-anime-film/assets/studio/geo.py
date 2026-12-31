@@ -528,34 +528,88 @@ def limb(a, b, ra, rb, cls, k=None, pid=0, cut=False):
     return dict(t=1, a=np.asarray(a, float), b=np.asarray(b, float), r=(ra, rb), cls=cls, k=k, pid=pid, cut=cut)
 
 
-def _dist(q, P):
-    if q["t"]:
-        ab = q["b"] - q["a"]
-        t = np.clip(((P - q["a"]) @ ab) / max(ab @ ab, 1e-12), 0, 1)
-        return np.linalg.norm(P - q["a"] - t[..., None] * ab, axis=-1) - (q["r"][0] + (q["r"][1] - q["r"][0]) * t)
-    p = P - q["c"]
-    p = p if q["ax"] is None else p @ q["ax"]
-    a = np.linalg.norm(p / q["r"], axis=-1)
-    b = np.linalg.norm(p / q["r"] ** 2, axis=-1)
-    return np.where(b > 1e-9, a * (a - 1) / np.maximum(b, 1e-9), -q["r"].min())
+def _pack(shapes, k):
+    """one row a shape: limb?, cut?, melt, centre, then a bar from it with its two radii, or three radii and the axes"""
+    A = np.zeros((len(shapes), 18))
+    for a, q in zip(A, shapes):
+        a[:3] = q["t"], q["cut"], k if q["k"] is None else q["k"]
+        if q["t"]:
+            a[3:6], a[6:9], a[9:11] = q["a"], q["b"] - q["a"], q["r"]
+        else:
+            a[3:6], a[6:9], a[9:] = q["c"], q["r"], np.eye(3).ravel() if q["ax"] is None else np.asarray(q["ax"]).ravel()
+    return A
+
+
+@njit(cache=True)
+def _dist(a, x, y, z):
+    x, y, z = x - a[3], y - a[4], z - a[5]
+    if a[0]:
+        t = min(max((x * a[6] + y * a[7] + z * a[8]) / max(a[6] * a[6] + a[7] * a[7] + a[8] * a[8], 1e-12), 0.0), 1.0)
+        return math.sqrt((x - t * a[6]) ** 2 + (y - t * a[7]) ** 2 + (z - t * a[8]) ** 2) - (a[9] + (a[10] - a[9]) * t)
+    x, y, z = (x * a[9] + y * a[12] + z * a[15]) / a[6], (x * a[10] + y * a[13] + z * a[16]) / a[7], (x * a[11] + y * a[14] + z * a[17]) / a[8]
+    m = math.sqrt(x * x + y * y + z * z)
+    n = math.sqrt((x / a[6]) ** 2 + (y / a[7]) ** 2 + (z / a[8]) ** 2)
+    return m * (m - 1) / n if n > 1e-9 else -min(a[6], a[7], a[8])
+
+
+@njit(cache=True, parallel=True)
+def _melt(A, P, out):
+    for i in prange(len(P)):
+        d = 0.0
+        for j in range(len(A)):
+            e, w = _dist(A[j], P[i, 0], P[i, 1], P[i, 2]), A[j, 2]
+            if j == 0:
+                d = e
+            elif A[j, 1]:
+                h = min(max(0.5 - 0.5 * (d + e) / w, 0.0), 1.0)
+                d = d * (1 - h) - e * h + w * h * (1 - h)
+            else:
+                h = min(max(0.5 + 0.5 * (d - e) / w, 0.0), 1.0)
+                d = d * (1 - h) + e * h - w * h * (1 - h)
+        out[i] = d
+
+
+@njit(cache=True, parallel=True)
+def _near(A, P, out):
+    for i in prange(len(P)):
+        b, k = 1e30, 0
+        for j in range(len(A)):
+            e = _dist(A[j], P[i, 0], P[i, 1], P[i, 2])
+            if e < b:
+                b, k = e, j
+        out[i] = k
+
+
+@njit(cache=True)
+def close(P, c, r):
+    """numbers of the points within r of c"""
+    f = np.empty(len(P), np.bool_)
+    for i in range(len(P)):
+        f[i] = (P[i, 0] - c[0]) ** 2 + (P[i, 1] - c[1]) ** 2 + (P[i, 2] - c[2]) ** 2 < r * r
+    return np.flatnonzero(f)
+
+
+@njit(cache=True, parallel=True)
+def string(P, L):
+    """distance of the points P to the line through the points L"""
+    out = np.empty(len(P))
+    for i in prange(len(P)):
+        m = 1e30
+        for j in range(len(L) - 1):
+            a, b, c = L[j + 1, 0] - L[j, 0], L[j + 1, 1] - L[j, 1], L[j + 1, 2] - L[j, 2]
+            x, y, z = P[i, 0] - L[j, 0], P[i, 1] - L[j, 1], P[i, 2] - L[j, 2]
+            t = min(max((x * a + y * b + z * c) / (a * a + b * b + c * c + 1e-12), 0.0), 1.0)
+            m = min(m, (x - t * a) ** 2 + (y - t * b) ** 2 + (z - t * c) ** 2)
+        out[i] = math.sqrt(m)
+    return out
 
 
 def sdf(shapes, P, k=0.05):
     """distance to the melted body"""
-    d = None
-    for q in shapes:
-        e = _dist(q, P)
-        w = k if q["k"] is None else q["k"]
-        if d is None:
-            d = e
-            continue
-        if q["cut"]:
-            h = np.clip(0.5 - 0.5 * (d + e) / w, 0, 1)
-            d = d * (1 - h) - e * h + w * h * (1 - h)
-        else:
-            h = np.clip(0.5 + 0.5 * (d - e) / w, 0, 1)
-            d = d * (1 - h) + e * h - w * h * (1 - h)
-    return d
+    P = np.asarray(P, float)
+    out = np.empty(P[..., 0].size)
+    _melt(_pack(shapes, k), np.ascontiguousarray(P.reshape(-1, 3)), out)
+    return out.reshape(P.shape[:-1])
 
 
 def soft(shapes, k=0.05, h=0.012, lean=0.35, centre=None, pad=None):
@@ -586,8 +640,12 @@ def soft(shapes, k=0.05, h=0.012, lean=0.35, centre=None, pad=None):
     own = [q for q in shapes if not q["cut"]]
     C, I = np.array([q["cls"] for q in own]), np.array([q["pid"] for q in own])
 
+    own = _pack(own, k)
+
     def nearest(P):
-        return np.argmin(np.stack([_dist(q, P) for q in own], -1), -1)
+        out = np.empty(len(P), np.int64)
+        _near(own, np.ascontiguousarray(P, float), out)
+        return out
 
     m = M()
     j = nearest(V[F].mean(1))

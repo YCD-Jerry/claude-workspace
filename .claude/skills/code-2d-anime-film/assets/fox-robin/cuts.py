@@ -66,7 +66,7 @@ class A1:
 
     def shoot(s, f):
         xs, ys = s.CREST.T
-        a = stand(bg("hill"), *cel("a1", "fox", f // 2), xs, ys)
+        a = stand(bg("hill"), *cel("a1", "fox", f // 2), xs, ys, t=f / 24)
         if 70 <= f < s.DOWN:
             a = over(a, *cel("a1", "robin", f))
         z = 1.0 + 0.10 * ease((f - 60) / 60)

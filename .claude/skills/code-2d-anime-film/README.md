@@ -11,9 +11,11 @@
 
 > 做一个十几秒的手绘动画：一头纸灯笼做的鲸鱼，夜里游过雪山小镇，把一盏小灯留在一户人家窗外。
 
-这一句的结果就是[《灯鲸》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/lantern-whale)：一个没见过这套东西的 agent 只读这个 skill，87 分钟独立做完。
+这一句的结果就是[《灯鲸》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/lantern-whale)：一个没见过这套东西的 agent 只读这个 skill，87 分钟独立做完。另一个 agent 用同样的办法，78 分钟做完了下面这部[《红叶》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/fox-red-leaf)：
 
-动物是现成的，会走、跑、停、坐、趴、睡、飞、落：
+![《红叶》的四张静帧](https://raw.githubusercontent.com/YCD-Jerry/claude-workspace/main/pages/fox-red-leaf/stills.jpg)
+
+动物是现成的，会走、跑、跳、坐、睡、嚎、害怕、撒欢、飞、落：
 
 ![现成的动物](references/animals.jpg)
 

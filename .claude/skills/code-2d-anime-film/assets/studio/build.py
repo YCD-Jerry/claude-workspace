@@ -2,9 +2,9 @@
 
   python build.py film [crf] [preset]     for release: crf 21 under a minute, 23.5 above (about 4 Mbit/s), veryslow. For a quick look: 20 veryfast
   python build.py html [out.html]         default: ../index.html. Title, description, language and poster frame come from TITLE, ALT, LANG, POSTER in cuts*.py
-A page is a third larger than its film and GitHub takes no file over 100 MB: 70 MB of film is the end, about two minutes."""
+GitHub takes no file over 100 MB: a film of more than about two minutes is laid beside its page, in index.1.js, index.2.js ... Keep them together."""
 
-import base64, html as H_, os, subprocess, sys
+import base64, glob, html as H_, os, subprocess, sys
 import cv2
 import film as F
 from comp import R, HERE, W, H, FPS
@@ -58,10 +58,23 @@ def film(crf=None, preset="veryslow", out=f"{R}/film.mp4"):
     print(f"\n{out}  {os.path.getsize(out) / 1e6:.1f} MB")
 
 
-def html(out=os.path.join(HERE, "..", "index.html"), src=f"{R}/film.mp4"):
+def html(out=os.path.join(HERE, "..", "index.html"), src=f"{R}/film.mp4", room=95):
+    """room: MB that one file may have"""
     b = base64.b64encode(open(src, "rb").read()).decode()
     n = 4 << 20
-    r = "\n".join(f'<script type="text/reel">{b[k : k + n]}</script>' for k in range(0, len(b), n))
+    b = [b[k : k + n] for k in range(0, len(b), n)]
+    stem, beside = os.path.splitext(os.path.abspath(out))[0], []
+    for p in glob.glob(f"{glob.escape(stem)}.[0-9]*.js"):  # of an earlier, longer version
+        if open(p).read(6) == 'reel("':
+            os.remove(p)
+    if len(b) * n < float(room) * 1e6:
+        r = "\n".join(f'<script type="text/reel">{x}</script>' for x in b)
+    else:
+        q = max(int(min(float(room), 45) * 1e6 // n), 1)
+        for i in range(0, len(b), q):
+            beside.append(f"{stem}.{i // q + 1}.js")
+            open(beside[-1], "w").write("\n".join(f'reel("{x}")' for x in b[i : i + q]))
+        r = "<script>window.REEL = []; const reel = s => REEL.push(s)</script>\n" + "\n".join(f'<script src="{os.path.basename(p)}"></script>' for p in beside)
     c, f = info("POSTER", (next(iter(F.CUTS)), 24))
     p = cv2.resize(cv2.imread(f"{R}/frames/{c}/{f:04d}.jpg"), (W // 2, H // 2), interpolation=cv2.INTER_AREA)
     p = base64.b64encode(cv2.imencode(".jpg", p, [cv2.IMWRITE_JPEG_QUALITY, 82])[1].tobytes()).decode()
@@ -76,8 +89,7 @@ def html(out=os.path.join(HERE, "..", "index.html"), src=f"{R}/film.mp4"):
         t = t.replace("{{%s}}" % k, H_.escape(v))
     t = t.replace("{{POSTER}}", p).replace("{{FILM}}", r)
     open(out, "w", encoding="utf-8").write(t)
-    m = len(t) / 1e6
-    print(f"{os.path.abspath(out)}  {m:.1f} MB" + ("  TOO LARGE for GitHub: raise crf by 1.5" if m > 98 else ""))
+    print(f"{os.path.abspath(out)}  {len(t) / 1e6:.1f} MB" + (f", and beside it, to be kept with it: {', '.join(map(os.path.basename, beside))}" if beside else ""))
 
 
 if __name__ == "__main__":

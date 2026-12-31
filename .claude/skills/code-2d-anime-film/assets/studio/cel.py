@@ -482,14 +482,24 @@ def ink(E, d, scale, weight=1.0, boil=0, light2d=(0.6, -0.8), minlen=7, wob=0.45
 
 
 # marks painted on a model ------------------------------------------------------------------
+@njit(cache=True, parallel=True)
+def _pen(x, z, P, W, out):
+    for i in prange(len(x)):
+        m = 9e9
+        for j in range(len(P) - 1):
+            a, b = P[j + 1, 0] - P[j, 0], P[j + 1, 1] - P[j, 1]
+            u, v = x[i] - P[j, 0], z[i] - P[j, 1]
+            t = min(max((u * a + v * b) / (a * a + b * b + 1e-12), 0.0), 1.0)
+            m = min(m, math.sqrt((u - t * a) ** 2 + (v - t * b) ** 2) - (W[j] + (W[j + 1] - W[j]) * t) * 0.5)
+        out[i] = m
+
+
 def pen(x, z, P, W):
     """signed distance to a line through the points P whose width changes along W: negative inside. For M.brush: mouths, seams, emblems, writing"""
-    d = np.full(x.shape, 9e9, np.float32)
-    for (a, b), (c, e), w0, w1 in zip(P[:-1], P[1:], W[:-1], W[1:]):
-        ux, uz = c - a, e - b
-        t = np.clip(((x - a) * ux + (z - b) * uz) / (ux * ux + uz * uz + 1e-12), 0, 1)
-        d = np.minimum(d, np.hypot(x - a - t * ux, z - b - t * uz) - (w0 + (w1 - w0) * t) * 0.5)
-    return d
+    x, z = (np.ascontiguousarray(q, float) for q in np.broadcast_arrays(x, z))
+    out = np.empty(x.size)
+    _pen(x.ravel(), z.ravel(), np.asarray(P, float), np.broadcast_to(np.asarray(W, float), (len(P),)).copy(), out)
+    return out.reshape(x.shape)
 
 
 def dab(C, d, px, col, lum=1.0, op=1.0):
@@ -505,6 +515,21 @@ def nblur(m, v, s):
     a = cv2.GaussianBlur(m * v, k, s)
     b = cv2.GaussianBlur(v, k, s)
     return a / np.maximum(b, 1e-4)
+
+
+def calm(m, v, a):
+    """a mask without its small islands, light or dark: a painter would not stop for them. Those at the edge of the figure stay. v: the figure, a: smallest area that counts"""
+    out = m.copy()
+    for on in (m & v, ~m & v):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(on.astype(np.uint8), connectivity=4)
+        for i in np.flatnonzero(st[1:, 4] < a) + 1:
+            x, y, w, h = st[i, :4]
+            q = np.s_[max(y - 1, 0) : y + h + 1, max(x - 1, 0) : x + w + 1]
+            isle = lab[q] == i
+            ring = (cv2.dilate(isle.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~isle
+            if v[q][ring].mean() > 0.7:
+                out[q] ^= isle
+    return out
 
 
 @njit(cache=True, parallel=True, fastmath=True)
@@ -630,8 +655,9 @@ def paint(d, scene, scale, boil=0):
     wv = wv.reshape(h, w)
     s = scene.get("soft", 3.2) * scale
     key = ((ndl + wv * scene.get("wander", 0.22)) > scene.get("term", 0.12)) & (d["lit"] > 1e-4)
-    key = np.where(fol, key, nblur(key.astype(np.float32), v, s) > 0.5)
-    deep = nblur(((ndl + wv * 0.25) < scene.get("deep", -0.62)).astype(np.float32), v, s) > 0.5
+    B, isle = A & ~fol, min((scene.get("isle", 6.0) * s) ** 2, 0.01 * v.sum())
+    key = np.where(fol, key, calm(nblur(key.astype(np.float32), v, s) > 0.5, B, isle))
+    deep = calm(nblur(((ndl + wv * 0.25) < scene.get("deep", -0.62)).astype(np.float32), v, s) > 0.5, B, isle)
     # colour patches: wear, and materials that lie on others. Borders come out round, as a loaded brush leaves them
     base = np.where(ON[cls] > 0, ON[cls], cls)
     wear = np.zeros(cls.shape, np.int32)
@@ -655,7 +681,9 @@ def paint(d, scene, scale, boil=0):
         t, wins = tidy(cc, ids, r)
         worn = np.isin(cc, ids)
         cc = np.where(~fol & wins & (cv2.GaussianBlur(worn.astype(np.float32), (0, 0), r) > 0.5), t, np.where(worn, base, cc))
-    C = np.where((cc >= RUST)[..., None], RGB[base] * WMUL[cc][..., None] + WADD[cc], RGB[cc]).astype(np.float32)
+    C, worn = RGB[cc], cc >= RUST
+    if worn.any():
+        C[worn] = RGB[base[worn]] * WMUL[cc[worn]][:, None] + WADD[cc[worn]]
     flat = C.copy()
     if fol.any():  # leaves: three or four tones by form and luck
         r, lr = d["rnd"], scene.get("leafrnd", 0.75)
@@ -676,10 +704,12 @@ def paint(d, scene, scale, boil=0):
         q = -np.asarray(scene["skydir"], np.float32)
         q /= np.linalg.norm(q)
         up = nblur(((sn @ q + wv * 0.22) > scene.get("skyterm", 0.30)).astype(np.float32), v, s) > 0.5
+        up = np.where(key, up, calm(up & ~key, B & ~key, 4 * isle))  # only broad patches
         S = np.where((up & ~deep)[..., None], np.float32(scene["sky"]), S)
     lum = np.where(key[..., None], K, np.where(deep[..., None], D, S) * SHADE[base])
     ins = kind == 6
-    lum = np.where(ins[..., None], np.where(key[..., None], S * 1.05, D), lum)
+    if ins.any():
+        lum = np.where(ins[..., None], np.where(key[..., None], S * 1.05, D), lum)
     glow = np.zeros((h, w), np.float32)
     for q in scene.get("lamps", ()):  # flat rings of lamplight with an uneven edge, only on what faces the lamp
         dv = np.float32(q["at"]) - d["wp"]

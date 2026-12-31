@@ -26,7 +26,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#efe7d3;fon
 <div id="hint"></div>
 </div>
 <noscript>This film is unpacked by a few lines of JavaScript. Please turn it on.</noscript>
-<!-- the whole film, picture and sound, is in this file -->
+<!-- the whole film, picture and sound -->
 {{FILM}}
 <script>
 (async () => {
@@ -37,16 +37,16 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#efe7d3;fon
   say(W[0]);
 
   // unpack
-  const reels = [...document.querySelectorAll('script[type="text/reel"]')], parts = [];
+  const reels = window.REEL || [...document.querySelectorAll('script[type="text/reel"]')].map(r => { const t = r.textContent.trim(); r.remove(); return t; }), parts = [];
   for (const r of reels) {
-    const s = atob(r.textContent.trim()), a = new Uint8Array(s.length);
+    const s = atob(r), a = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
     parts.push(a); await new Promise(f => setTimeout(f));
   }
   let tried = false;
-  v.addEventListener("error", () => { if (!tried) { tried = true; v.src = "data:video/mp4;base64," + reels.map(r => r.textContent.trim()).join(""); v.play().catch(() => {}); } });
+  v.addEventListener("error", () => { if (!tried) { tried = true; v.src = "data:video/mp4;base64," + reels.join(""); v.play().catch(() => {}); } });
   v.src = URL.createObjectURL(new Blob(parts, { type: "video/mp4" }));
-  v.addEventListener("loadeddata", () => { tried = true; parts.length = 0; for (const r of reels.splice(0)) r.remove(); }, { once: true });      // give the memory back
+  v.addEventListener("loadeddata", () => { tried = true; parts.length = reels.length = 0; }, { once: true });      // give the memory back
 
   // grain
   const g = document.createElement("canvas"); g.width = g.height = 256;

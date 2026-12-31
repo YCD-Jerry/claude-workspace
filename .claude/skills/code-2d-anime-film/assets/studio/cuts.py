@@ -112,7 +112,7 @@ class C01:
         d = f // 2
         a = bg("hill") * (1 + (gusts(f / 24, 0.15, -1) - 1) * s.low[..., None])  # wind runs over the painted grass as light
         a = over(a, *fx.smoke(s.fr[d], SMOKE, light=(-0.55, -0.70, 0.45)), 0.93)
-        a = stand(a, *cel("c01", "snail", d), *s.CREST.T)
+        a = stand(a, *cel("c01", "snail", d), *s.CREST.T, t=f / 24)
         C, A = cel("c01", "near", d)
         a = over(a, cv2.GaussianBlur(C, (0, 0), 1.6), cv2.GaussianBlur(A, (0, 0), 1.6))
         z = 1 + 0.045 * ease(f / s.n)

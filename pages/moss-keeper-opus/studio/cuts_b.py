@@ -177,8 +177,8 @@ class C07:
                 for m in o: m.hide_render = True
                 r = s.at(b, f)
                 if r is None: continue
-                p, v = r; m = o[(i + b["ph"]) % 6]; m.hide_render = False; z = b["z"]; x, y = (p[0] - W / 2) / fx_ * z, -(p[1] - H / 2) / fx_ * z; hd = math.degrees(math.atan2(-v[0], abs(v[1]) * .55 + 60)); up = math.degrees(math.atan2(-v[1], abs(v[0]) + 80))
-                m.W = T(x, z, y, rx=min(48, up * .62), rz=180 - hd * .92 if v[0] < 0 else 180 - hd, ry=hd * .25, s=.46 * b["s"])
+                p, v = r; m = o[(i + b["ph"]) % 6]; m.hide_render = False; z = b["z"]; x, y = (p[0] - W / 2) / fx_ * z, -(p[1] - H / 2) / fx_ * z; hd = math.degrees(math.atan2(v[0], abs(v[1]) * .55 + 60)); up = math.degrees(math.atan2(-v[1], abs(v[0]) + 80))      # beak is -Y
+                m.W = T(x, z, y, rx=-min(48, up * .62), rz=180 - hd, ry=hd * .25, s=.46 * b["s"])
             d = bl.render(); C, A, _ = cel.cel(d, dict(s.sc, zthr=.006, crease=-1), 1.5, i); z_ = cv2.erode(np.where(d["z"] > 1e6, 99, d["z"]).astype(np.float32), np.ones((5, 5), np.uint8)); q_ = (.62 * sm(17, 60, z_))[..., None]; C = C * (1 - q_) + np.float32([232, 214, 196]) * q_; c, a = cel.down(C, A, (W, H)); _o.makedirs(f"{R}/cels/c07", exist_ok=True); cv2.imwrite(film.cpath("c07", "birds", i) + ".png", np.dstack([c[..., ::-1], a * 255]).clip(0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 2]); print("c07 birds", i, flush=True)
 
     def shoot(s, f):

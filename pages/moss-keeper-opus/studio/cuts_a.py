@@ -1,9 +1,9 @@
 """Cuts 1-6: before dawn, the bird, the first ray, the light inside."""
-import numpy as np, math, cv2
+import numpy as np, math, cv2, os
 import film
-from film import cut, cel, glow, bg
+from film import cut, cel, glow, bg, R
 from comp import *
-import comp
+import comp, fx
 
 PRE = dict(sun=(-.8, .25, -.55), key=(.70, .80, .80), amb=(.43, .55, .61), dark=(.29, .40, .47), rim=(190, 204, 196), rimdir=(.85, -.5, 2.6),
            moss=.55, weight=.95, ink=(22, 30, 34), inklit=(44, 46, 46), inkgreen=(18, 40, 36), leafrnd=.5, leafrim=False, fol=(.80, .96, 1.12))
@@ -49,7 +49,23 @@ class C01:
         # low bushes and grass in front of it, cut from the painting itself
         s.g = grassline([0, 700, 760, 830, 900, 980, 1060, 1140, 1220, 1300, 1920], [812, 772, 776, 782, 792, 797, 794, 786, 773, 764, 812], seed=5, blade=20, thick=3.4, dens=1.3)
 
+    def plate(s, f):
+        """the sleeper painted into the forest: one picture, a slow push with real depth, mist passing in front"""
+        if s.b is None:
+            s.b = bg("bg01r"); s.low = cv2.remap(s.b, X, Y + 34 * (1 - sm(850, 1078, Y)), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            # how near each part of the picture is: framing trunks and bushes 1, the sleeper .45, sky 0
+            e = np.maximum(sm(330, 860, np.abs(X - 965)), sm(800, 1040, Y)); s.near = cv2.GaussianBlur(np.clip(.45 + .55 * e - .30 * (1 - sm(0, 420, Y)) * (1 - e), 0, 1).astype(np.float32), (0, 0), 60)
+            s.lv = fx.Leaves(5, 77, (300, -300, 1500, 300), (7, 13), (-26, -8), (34, 62), swirl=30)
+        t = f / 24; a = s.b
+        for sx, sy, v, y0, y1, y2, y3, op, sd in ((560, 90, 11, 470, 660, 800, 890, .50, 3), (430, 46, -7, 720, 800, 840, 910, .46, 12), (700, 120, 16, 250, 420, 560, 760, .20, 21)):
+            m = np.clip(field(sx, sy, 100 + t * v, 0, t * .12, seed=sd) * 1.7 - .52, 0, 1) * sm(y0, y1, Y) * (1 - sm(y2, y3, Y)) * sm(380, 640, X) * (1 - sm(1280, 1540, X)); a = over(a, np.float32([.52, .63, .68]), m * op)
+        a = screen(a, np.float32([.30, .17, .08]) * (np.exp(-((X - 880) / 420) ** 2 - ((Y - 90) / 170) ** 2) * (.06 + .34 * io(40, 216, f)))[..., None])
+        u = io(-30, 236, f); z = 1 + u * (.050 + .070 * s.near); a = cv2.remap(a, (960 + (X - 960) / z).astype(np.float32), (560 + (Y - 560) / z).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+        C, A = s.lv.draw((f - f % 2) / 24, 1.0, (.55, .68, .66)); q = io(30, 70, f); a = a * (1 - A[..., None] * q) + C * A[..., None] * q
+        a = finish(a, f, .62, .32, con=1.02); return a * io(4, 46, f)
+
     def shoot(s, f):
+        if os.path.exists(f"{R}/paint/bg01r.png"): return s.plate(f)
         if s.b is None: s.still()
         t = f / 24; x, y, w, h = s.crop; C, A = cel("c01", "robot", (f // 3) % s.N, (x - 28, y - 104, w, h)); a = s.b
         # it sits in the far mist: air over it, thickest near the ground

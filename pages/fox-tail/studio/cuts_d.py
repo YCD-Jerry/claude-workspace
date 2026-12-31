@@ -326,19 +326,32 @@ class C601(Cold):
 
     AT, M, DOWN = (960, 930), 900, 4
     LOOK, BLUR = (1536, 620, 1.5), 3.0
-    WHO = (hide, elder)
-    ROWS = (("legs", ("elder",), 0.18, 2), ("hide", ("hide",), 0.0))
+    WHO = (hide, elder, lank)
+    ROWS = (("wool", ("lank",), 0.18, 60), ("legs", ("elder",), 0.18, 2), ("hide", ("hide",), 0.0))
     LAND = 30
 
     def seen(s, name, f):
-        return name != "hide" or f >= s.LAND - 10
+        return dict(wool=f < s.LAND, legs=f >= s.LAND - 12, hide=f >= s.LAND - 12)[name]
+
+    def slide(s, f):
+        """the fleece goes back along it and off over its tail -> how far, where, how high"""
+        v = float(np.clip((f - s.LAND + 12) / 12, 0, 1))
+        return v, 0.95 - 1.37 * float(ease(v)), 0.60 * (1 - max(0.0, 2 * v - 1) ** 2) + 0.01
+
+    def plant(s, a, C, A, y, f, name=""):
+        if name != "hide":  # a sheep where it still lies, and before it what was under it
+            v, x, _ = s.slide(f // 2 * 2)
+            line = 960 + (x + 0.25 - 1.2 * v * v) * s.M
+            m = sm(line + 14, line - 14, X_ + 0.25 * (Y_ - 540)).astype(np.float32)
+            A = A * (m if name == "wool" else 1 - m)
+        return super().plant(a, C, A, y, f, name)
 
     def play(s, f):
-        u = np.clip((f - s.LAND + 10) / 10, 0, 1)
-        h = dict(at=(-0.42, 0.0, 1.15 * (1 - u * u) + 0.01), turn=(-40 * (1 - u), 20 * (1 - u), 70), flat=0.15 + 0.7 * float(ease((f - s.LAND + 2) / 9)), size=0.80)
+        v, x, z = s.slide(f)
+        h = dict(at=(x, 0.0, z), turn=(-30 * math.sin(math.pi * v), 26 * (1 - v), 70), flat=0.15 + 0.7 * float(ease((f - s.LAND + 2) / 9)), size=0.80)
         step = ease((f - s.LAND - 18) / 14)
         e = stay("stand", 0.30, 0.18, 90, paws=((0, -0.14 * step, 0.10 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
-        return dict(hide=h, elder=e)
+        return dict(hide=h, elder=e, lank=stay("stand", 0.30, 0.18, 90))
 
     def over(s, a, f):
         x, y = s.xy(-0.42, 0)
@@ -353,12 +366,28 @@ class C602(Cold):
     AT, M, DOWN = (960, 948), 1010, 5  # legs, no heads: who they are is not said yet
     LOOK, BLUR = (1536, 640, 1.7), 4.5
     SUN = dict(NIGHT, sun=(0.40, 0.55, -0.73))  # no odd shadow on that large belly
-    WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger)
-    ROWS = (("lynx", ("lynx",), 0.50, 2), ("badger", ("badger",), 0.40, 2), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
+    WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger, big, trim, low)
+    ROWS = (("trim", ("trim",), 0.50, 60), ("lynx", ("lynx",), 0.50, 2), ("low", ("low",), 0.40, 60), ("badger", ("badger",), 0.40, 2), ("big", ("big",), 0.35, 60), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
     A, B, C = 12, 34, 64
 
     def seen(s, name, f):
-        return dict(hide=f >= s.A - 9, hide2=f >= s.B - 9, hide3=f >= s.C - 9).get(name, True)
+        T = dict(hide=s.A, hide2=s.B, hide3=s.C)
+        if name in T:
+            return f >= T[name] - 9
+        b, wool = s.UNDER[name]
+        return f < b if wool else f >= b - 8
+
+    # a sheep below the edge of the falling fleece, and above it what was under it
+    UNDER = dict(trim=(A, 1), lynx=(A, 0), low=(B, 1), badger=(B, 0), big=(C, 1), bear=(C, 0))
+
+    def plant(s, a, C, A, y, f, name=""):
+        if name in s.UNDER:
+            b, wool = s.UNDER[name]
+            u = float(np.clip((f // 2 * 2 - b + 9) / 9, 0, 1))
+            line = s.AT[1] - (1.2 * (1 - u * u) + 0.22) * s.M + 30 * np.sin(X_ / 70) if u < 1 else H + 99.0
+            m = sm(-14, 14, Y_ - line).astype(np.float32)
+            A = A * (m if wool else 1 - m)
+        return super().plant(a, C, A, y, f, name)
 
     def play(s, f):
         q = {}
@@ -369,6 +398,9 @@ class C602(Cold):
         q["bear"] = stay("stand", 0.40 - 0.10 * step, 0.35, 88, paws=((0, -0.22 * step, 0.18 * math.sin(math.pi * step), 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
         q["lynx"] = stay("stand", -0.80, 0.50, 90)
         q["badger"] = stay("stand", 0.98, 0.36, 90)
+        for n, m in (("trim", "lynx"), ("low", "badger")):
+            q[n] = dict(q[m])
+        q["big"] = stay("stand", 0.40, 0.35, 88)
         return q
 
     def over(s, a, f):

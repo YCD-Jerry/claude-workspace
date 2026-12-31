@@ -70,7 +70,7 @@ class C402(Two):
 class C403(Tail):
     """another morning. Not slipped out this time either. And there goes the lamb"""
 
-    PIC, SUN, SNOWY, LOOK = "treedawn", SNOW, True, (1010, 700, 1.6)
+    PIC, SUN, SNOWY, LOOK = "treedawn", DAWN, True, (1010, 700, 1.6)
     WHO = (kid, lamb)
     ROWS = (("lamb", ("lamb",), 1.05), ("kid", ("kid",), -0.07))
 

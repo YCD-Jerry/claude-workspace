@@ -39,6 +39,12 @@ class C12:
 
     def __init__(s): s.fr = s.rk = None
 
+    def burst(s, x, y, r):
+        """the blast itself, two frames: a hard-edged star of light"""
+        g = np.random.default_rng(5); n = 88; th = np.arange(n) * 2 * math.pi / n + g.normal(size=n) * .02; e = np.where(np.arange(n) % 2 == 0, g.uniform(.80, 1.55, n), g.uniform(.46, .64, n)); C, A = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
+        for k, c in ((1.0, (1.0, .82, .46)), (.70, (1.0, .97, .86))): m = poly([(x + math.cos(a) * r * k * v, y - 6 + math.sin(a) * r * k * v * .56) for a, v in zip(th, e)], 1.0); C = C * (1 - m[..., None]) + np.float32(c) * m[..., None]; A = A + (1 - A) * m
+        return C, A
+
     def spray(s, d, zx, zy, z):
         """leaves torn off the crowns ride the front, lag behind it and drop"""
         g = np.random.default_rng(31); n = 900; T0, L, a, k, h, sz, w, ci = g.random(n) * 3.3, g.uniform(.45, 1.25, n), g.random(n) * 6.283, g.uniform(.45, 1.02, n), g.uniform(10, 46, n), g.uniform(1.5, 4.2, n), g.uniform(5, 16, n), g.integers(0, 3, n); t = (d - s.f0) / 24
@@ -86,9 +92,10 @@ class C12:
             k = math.exp(-t * .34); o = .97
             if s.rk != d: s.rg = fx.ring((cx - 960) * z + 960, (cy - 540) * z + 540, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5) if R_ < 2300 else (np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)); s.rk = d
             C, A = (cv2.warpAffine(v, np.float32([[1, 0, zx - (cx - 960) * z - 960], [0, 1, zy - (cy - 540) * z - 540]]), (W, H), borderMode=cv2.BORDER_REPLICATE) for v in s.rg)
+            if d == s.f0: C, A = s.burst(zx, zy, 120)
             Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
             for m, c in s.spray(d, zx, zy, z): a = a * (1 - m[..., None]) + c * m[..., None]
-        T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z, *k_) for x, y, r_, *k_ in s.fr[d]]
+        g_ = 1 + 1.0 * (1 - float(sm(14, 30, d))); T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z * g_, *k_) for x, y, r_, *k_ in s.fr[d]] if d > s.f0 else []          # born as one mass, not as single balls
         gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
         if on:                                                          # dust creeps out between the trunks and hangs there; it seats the heap in the forest
             b = f - s.f0; u = ((X - zx) / (150 + 3.6 * b)) ** 2 + ((Y - zy - 14) / (46 + .95 * b)) ** 2; n = field(300, 74, -d * 2.4, 0, d * .012, 4, 12)

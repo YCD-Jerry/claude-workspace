@@ -177,6 +177,20 @@ def _raster(P, T, base, zb, tb, ids, nb):
                         if ids: tb[y, x] = base + i
 
 
+@njit(cache=True, parallel=True, fastmath=True)
+def _hollow(zb, tb, z2, t2, fx, ox, oy, M, zs, rs):
+    """whatever stands inside a hollow body gives way to its inner wall. M: camera -> body, zs rs: its outline from the mouth up"""
+    h, w = zb.shape
+    for y in prange(h):
+        for x in range(w):
+            if t2[y, x] < 0 or tb[y, x] == t2[y, x]: continue
+            d = 1 / zb[y, x]; a, b = (x + .5 - ox) / fx * d, (oy - y - .5) / fx * d
+            u, v, z = M[0, 0] * a + M[0, 1] * b - M[0, 2] * d + M[0, 3], M[1, 0] * a + M[1, 1] * b - M[1, 2] * d + M[1, 3], M[2, 0] * a + M[2, 1] * b - M[2, 2] * d + M[2, 3]
+            if z < zs[0] or z > zs[-1]: continue
+            r = np.interp(z, zs, rs)
+            if u * u + v * v < r * r: zb[y, x] = z2[y, x]; tb[y, x] = t2[y, x]
+
+
 @njit(cache=True)
 def _bin(tb, off):
     """pixel lists per object"""
@@ -258,6 +272,9 @@ def render(path=None):
             t = (d * d - r * r) ** .5; m = r / t * fx * 1.5 + 2; x, y = ox + fx * q[0] / d, oy - fx * q[1] / d
             if x + m < 0 or y + m < 0 or x - m > w or y - m > h: continue
         P = o.P; _persp(o.V, C4 @ o.W, fx, ox, oy, P); _raster(P, o.T, off[n], zb, tb, True, nb); PP[n] = P
+    for n, o in enumerate(vis):
+        if n in PP and o.pass_index in _S.get("hollow", {}):
+            z2, t2 = np.zeros((h, w), np.float32), np.full((h, w), -1, np.int32); _raster(PP[n], o.T, off[n], z2, t2, True, nb); _hollow(zb, tb, z2, t2, fx, ox, oy, np.linalg.inv(C4 @ o.W), *_S["hollow"][o.pass_index])
     N = w * h; f3 = lambda: np.zeros((N, 3), np.float32); Z = np.full(N, 1e10, np.float32); NN, SN, OP, WP, NG = f3(), f3(), f3(), f3(), f3(); CL, PI, OI = (np.zeros(N, np.int32) for _ in range(3)); RD, ED, UP = (np.zeros(N, np.float32) for _ in range(3))
     st, L = _bin(tb, off); eye = -cam[:, :3].T @ cam[:, 3]; no = np.zeros((0, 3, 3), np.float32)
     for n, P in PP.items():

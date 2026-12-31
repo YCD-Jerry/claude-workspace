@@ -337,6 +337,7 @@ class C11:
     def cels(s, h):
         import stage, bl
         st = after(fine=1.0); key = s.key(); st.pose(stage.at(key, 0)); st.settle(24); st.camera(*s.cam); J = {}; rg = np.random.default_rng(3); BS = 1.0824; ids = [st.obj("beL").pass_index, st.obj("beR").pass_index]
+        z_, r_ = np.array([(-1.92, .90), (-1.70, .83), (-1.60, .84), (-1.46, .82), (-1.42, .76), (-1.25, .68), (-.9, .64), (-.42, .61), (-.26, .57), (-.08, .46), (0, .26)]).T * BS; bl._S["hollow"] = {i: (z_, r_) for i in ids}      # the back makes room for the bells
         for f in range(s.n):
             t = f / 24; pw = s.power(f - f % 2); p = stage.shake(stage.at(key, t), (f - f % 2) / 24, .25 * on(f, 6, 32, 4, 6) + .9 * pw * (f > 66) + .5 * pw, 0, ("torso", "head", "bells") if 0 else ("torso", "head")); st.pose(p)
             st.step(1 / 24, wind(t, 3.0, (.7, .3, 0)) + np.array([-3.5, 6.0, 3.0]) * pw * (f > 66) * (1 + .5 * math.sin(f * 1.9)))
@@ -346,16 +347,17 @@ class C11:
         pts_save(h, "pts", J)
 
     def still(s):
-        s.J = pts_load("c11", "pts"); D, S_ = fx.Plume(4), fx.Plume(9); s.fr = []; g = np.random.default_rng(2)
+        s.J = pts_load("c11", "pts"); D, S_ = fx.Plume(4), dict(L=fx.Plume(9), R=fx.Plume(12)); s.fr = []; g = np.random.default_rng(2)
         for f in range(s.n):
             q = s.J[str(f)]; t = f / 24; pw = s.power(f)
             for w in "LR":
                 a, m, e, r = q[w]; dx, dy = e[0] - m[0], e[1] - m[1]; n = math.hypot(dx, dy); dx, dy = dx / n, dy / n
-                if f in (40, 41, 55, 56, 57): S_.emit(7, m[0] + dx * 30, m[1] + dy * 30, dx * 460, dy * 460, (14, 40), (.35, .75), 30, 16, 2.4, 2.4, 30, .5, t, .4)
+                b = next((f - k0 for k0 in (44, 58) if 0 <= f - k0 < 8), None)              # as each cough of fire dies, soot rolls out of the mouth after it
+                if b is not None: k = 1 - b / 9; S_[w].emit(3 if f < 54 else 2, m[0] - dx * r * .05, m[1] - dy * r * .05, dx * 560 * k, dy * 560 * k, (.26 * r, .46 * r), (.42, .80), r * .24, r * .09, 1.9, 2.4, 60, .06, t, .35)
                 if f >= 68: D.emit(3, m[0] + dx * 640, 1200, g.normal() * 420 - 60, -120, (60, 120), (1.4, 2.6), 90, 30, 1.9, 1.5, 70, .30, t, .5)
             if f >= 68:                                                                      # one rolling bank, all along the lower edge
                 for i in range(7): D.emit(1, ((f * .618 + i / 7) % 1) * (W + 300) - 150, 1215, g.normal() * 90, -150 - 210 * g.random(), (80, 160), (1.6, 2.8), 50, 20, 1.8, 1.15, 60, .30, t, .3)
-            D.step(1 / 24, -60); S_.step(1 / 24, -30); s.fr.append((D.draw(t), S_.draw(t)))
+            D.step(1 / 24, -60); [v.step(1 / 24, -30) for v in S_.values()]; s.fr.append((D.draw(t), {w: v.draw(t) for w, v in S_.items()}))
         s.lv = fx.Leaves(70, 24, (0, -100, W, H + 100), (9, 24), (50, 120), (-50, 20), swirl=60); s.lb = fx.Leaves(54, 25, (300, 560, 1500, 1200), (9, 24), (-760, -160), (-1500, 900), swirl=80)
 
     def __init__(s): s.J = None
@@ -371,11 +373,15 @@ class C11:
             # it is born deep in the throat: seen through the mouth (an ellipse), then in front of the lower lip
             o = m + (i - m) * 1.5; dp = float(np.hypot(*(o - m))); C, A = fx.jet(*o, *u, L + dp, r * .66, r * (1.0 + .34 * pw), t, 3 if w == "L" else 8, ((.98, .50, .17), (1., .80, .38), (1., .985, .90)), hot=dp * .75)
             al, ac = (X - m[0]) * u[0] + (Y - m[1]) * u[1], (Y - m[1]) * u[0] - (X - m[0]) * u[1]; mn = math.sqrt(max(.04, 1 - min(1.0, float(np.hypot(*(m - i))) / (.75 * r)) ** 2)); M = np.where(al > 0, 1, sm(1.02, .98, np.hypot(al / (mn * r * .93), ac / (r * .93)))); A = A * M; a = a * (1 - A[..., None]) + C * M[..., None]
-        flame("L"); C, A = cel("c11", "robot", d // 2); a = over(a, C, A)
+        def soot(w):
+            nonlocal a
+            if Sb[w]: C, A = fx.smoke(Sb[w], [(.76, .69, .60), (.62, .56, .52), (.47, .43, .44), (.35, .33, .37)], soft=2.6, calm=.75); o = .93 * (1 - float(sm(67, 70, d))); a = a * (1 - A[..., None] * o) + C * o
+        soot("L"); flame("L"); C, A = cel("c11", "robot", d // 2)
+        a = over(a, C, A)
         # firelight on whatever is near the mouths
         if hot > .02:
             a = firelight(a, C @ np.float32([.3, .6, .1]), A, [(*q[w][1][:2], q[w][3]) for w in "LR"], min(hot, 1.2))
-        C, A = fx.smoke(Sb, [(.62, .54, .50), (.47, .41, .41), (.34, .30, .33), (.25, .22, .27)], soft=2.0); a = a * (1 - A[..., None] * .86) + C * .86; flame("R")
+        soot("R"); flame("R")
         if hot > .02:
             for w in "LR": m, r = q[w][1], q[w][3]; e = np.exp(-(((X - m[0]) ** 2 + (Y - m[1] - r) ** 2) ** .5) / (r * 1.7)); a = screen(a, np.float32([1.0, .56, .20]) * (e * min(hot, 1.3) * .40)[..., None])
         C, A = fx.smoke(Db, tone, soft=1.6, calm=.25); a = a * (1 - A[..., None] * .97) + C * .97

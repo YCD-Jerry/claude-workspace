@@ -155,7 +155,7 @@ def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     """is there mist at height z above this spot? also the distance behind the front"""
     gy = (y0 + z * up) / q; r = (abs(x) ** 2.4 + abs(gy) ** 2.4) ** (1 / 2.4) + 1e-6; p = r - R      # a little fuller than an ellipse, or its ends look like an eye's
     br = min(.52, max(0.0, (t - .7) * .52))
-    if p > wf * (2.2 + 3.2 * br) or p < -lb * 3.4 - wf * 3 * br: return False, p
+    if p > wf * (5.0 + 3.2 * br) or p < -lb * 3.4 - wf * 3 * br: return False, p
     a, b = x / r, gy / r; K = 7.5      # br: the tired wall wears through where it is thin, and the wind combs the rest into streaks
     am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12) 
     if br > 0: am += br * (1.0 * (_vn(a * K * 1.25 + 60, b * K * 1.25 + 60, t * .30 + 5, sd + 11) - .5) - .22); p -= br * (_vn(a * K * .95 + 70, b * K * .95 + 70, t * .22 + 5, sd + 12) - .5) * wf * 4.0
@@ -178,7 +178,7 @@ def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
     for j in prange(Z.shape[0]):
         for i in range(Z.shape[1]):
             x = float(i * st - cx); y0 = float(j * st - cy); g0 = y0 / q; g1 = (y0 + top * up) / q; r0 = math.sqrt(x * x + min(g0 * g0, g1 * g1) * (0.0 if g0 * g1 < 0 else 1.0)); r1 = math.sqrt(x * x + max(g0 * g0, g1 * g1))
-            if r0 * .94 > R + wf * 5.4 or r1 < R - lb * 3.4 - wf * 3: continue
+            if r0 * .94 > R + wf * 7.0 or r1 < R - lb * 3.4 - wf * 3: continue
             for k in range(n + 1):
                 z = top * (1 - k / n); ok, p = _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd)
                 if ok:
@@ -193,6 +193,9 @@ def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
 
 def ring(cx, cy, q, R, hh, wf, lb, t, tear=0.0, seed=3, tones=((1.0, .965, .86), (.93, .90, .82), (.74, .78, .79), (.58, .66, .72)), w=W, h=H):
     """flat-toned mist wall: premultiplied colour, alpha"""
+    if R < 520 and w == W:                                                  # a small ring is drawn large and reduced, like a small drawing under the camera
+        k = 3 if R < 260 else 2; S = int(R * 1.1 + wf * 8 + 40); x0, y0 = int(cx) - S, int(cy) - S; C, A = ring((cx - x0) * k, (cy - y0) * k, q, R * k * 1.0, hh * k, wf * k, lb * k, t, tear, seed, tones, 2 * S * k, 2 * S * k)
+        M = np.float32([[1, 0, x0], [0, 1, y0]]); return tuple(cv2.warpAffine(cv2.resize(v, (2 * S, 2 * S), interpolation=cv2.INTER_AREA), M, (w, h)) for v in (C, A))
     Z, D = _ring(h, w, 1, float(cx), float(cy), q, float(R), hh, wf, lb, t, tear, seed); a = (Z > 0).astype(np.float32); A, Z = (cv2.resize(v, (w // 2, h // 2), interpolation=cv2.INTER_AREA) for v in (a, Z))
     V = cv2.GaussianBlur(A, (0, 0), 1.7) + 1e-4; B = cv2.GaussianBlur(Z, (0, 0), 1.7) / V; gx = cv2.Sobel(B, cv2.CV_32F, 1, 0, ksize=5) / 128; gy = cv2.Sobel(B, cv2.CV_32F, 0, 1, ksize=5) / 128
     m = np.sqrt(gx * gx + gy * gy + .5); l = (-gx * .90 + gy * .10) / m + B / (hh * 1.5) * .62 - .30; l = cv2.GaussianBlur(l * A, (0, 0), 1.4) / V; l = cv2.resize(l, (w, h), interpolation=cv2.INTER_CUBIC); T = np.asarray(tones, np.float32); C = np.where((l > .42)[..., None], T[0], np.where((l > .05)[..., None], T[1], np.where((l > -.42)[..., None], T[2], T[3])))

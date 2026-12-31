@@ -38,7 +38,7 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
         x0, y0, r, sd, sq, rot, shd, dis, op, zc = P[i]
         if r < .8 or op <= 0: continue
         R = r * 1.30 + 2; ya, yb = int(max(0, y0 - R)), int(min(h - 1, y0 + R + 1)); xa, xb = int(max(0, x0 - R)), int(min(w - 1, x0 + R + 1))
-        c, s = math.cos(rot), math.sin(rot); s1 = int(sd * 1000) % 9973; s2 = int(sd * 7) % 9973; fr = 1.05 if r < 34 else (1.35 if r < 90 else (1.7 if r < 170 else 1.7 + .7 * min(1.0, (r - 170) / 200))); mo = (sd * 7) % 1.0 * .12
+        c, s = math.cos(rot), math.sin(rot); s1 = int(sd * 1000) % 9973; s2 = int(sd * 7) % 9973; fr = 1.05 if r < 34 else (1.35 if r < 90 else (1.7 if r < 170 else 1.7 + .7 * min(1.0, (r - 170) / 200))); mo = (sd * 7) % 1.0 * .12; k3 = min(1.0, max(0.0, (r - 200) / 160))      # big near puffs carry a third, finer crop of billows
         for y in prange(ya, yb + 1):
             for x in range(xa, xb + 1):
                 dx, dy = x - x0, y - y0; u, v = (dx * c + dy * s), (-dx * s + dy * c) / sq
@@ -48,6 +48,7 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
                 e0, _, _, _ = _cell(iu * fr + 40, iv * fr + 40, mo + 40, s2)
                 lob = 1.09 - .34 * min(e0, 1.0) + .07 * (_vn(iu * 3.6 + 9, iv * 3.6 + 9, sd, s1 + 1) - .5)
                 if r > 70: e1, _, _, _ = _cell(iu * fr * 2.4 + 40, iv * fr * 2.4 + 40, mo + 40, s2 + 1); lob += .05 - .12 * min(e1, 1.0)
+                if k3 > 0: e2, _, _, _ = _cell(iu * fr * 5.3 + 40, iv * fr * 5.3 + 40, mo + 40, s2 + 2); lob += k3 * (.020 - .05 * min(e2, 1.0))
                 e = (r * lob - q); a = e + .5
                 if a <= 0: continue
                 a = 1.0 if a > 1 else a
@@ -63,6 +64,7 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
                 X, Y = u / (r * lob), v / (r * lob)
                 _, bx, by, bz = _cell(X * fr + 40, Y * fr + 40, nz * fr + mo + 40, s2); mx, my, mz = X * .55 + bx * 1.05, Y * .55 + by * 1.05, nz * .55 + bz * 1.05
                 if r > 70: _, bx, by, bz = _cell(X * fr * 2.4 + 40, Y * fr * 2.4 + 40, nz * fr * 2.4 + mo + 40, s2 + 1); mx += bx * .34; my += by * .34; mz += bz * .34
+                if k3 > 0: _, bx, by, bz = _cell(X * fr * 5.3 + 40, Y * fr * 5.3 + 40, nz * fr * 5.3 + mo + 40, s2 + 2); mx += bx * .24 * k3; my += by * .24 * k3; mz += bz * .24 * k3
                 m = math.sqrt(mx * mx + my * my + mz * mz) + 1e-6; mx, my, mz = mx / m, my / m, mz / m
                 gx, gy = mx * c - my * sq * s, mx * s + my * sq * c               # back to the picture
                 l = gx * Lx + gy * Ly + mz * Lz + .26 * (X * c - Y * s) * Lx + .26 * (X * s + Y * c) * Ly - shd

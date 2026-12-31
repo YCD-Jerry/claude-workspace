@@ -44,6 +44,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#efe7d3;fon
   let tried = false;
   v.addEventListener("error", () => { if (!tried) { tried = true; v.src = "data:video/mp4;base64," + reels.map(r => r.textContent.trim()).join(""); v.play().catch(() => {}); } });
   v.src = URL.createObjectURL(new Blob(parts, { type: "video/mp4" }));
+  v.addEventListener("loadeddata", () => { tried = true; parts.length = 0; for (const r of reels.splice(0)) r.remove(); }, { once: true });      // give the memory back
 
   // grain
   const g = document.createElement("canvas"); g.width = g.height = 256;

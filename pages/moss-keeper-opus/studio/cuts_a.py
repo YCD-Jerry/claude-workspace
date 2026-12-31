@@ -235,9 +235,18 @@ class C05:
         k = [(0, 0), (30, 0), (32, .42), (34, .16), (36, .05), (38, 0), (50, 0), (52, .62), (54, .30), (56, .55), (58, .14), (62, .04), (70, 0), (74, .30), (76, .70), (80, .46), (84, .78), (92, .90), (104, 1.0), (119, .96)]
         return float(np.interp(f, [q[0] for q in k], [q[1] for q in k]))
 
+    def cushions(s, st):
+        """each creeper over the grille grows out of its own cushion of moss"""
+        import bl; from growth import sample, tufts, blades, flowers, rnddir; from geo import unit, LEAF
+        j, m = next((j, m) for n, j, m in st.parts if n == "torso"); V, _ = m.arr(); q, t, *_ = m.faces(); g = np.random.default_rng(31); P, N, _ = sample(V, q, t, 120000, g)
+        for i, (x, z, r) in enumerate(((-.78, 2.55, .20), (-.42, 2.83, .17), (.10, 2.92, .19), (.62, 2.72, .15))):
+            k = (np.hypot((P[:, 0] - x) * .72, P[:, 2] - z - .10) + .05 * g.normal(size=len(P)) < r) & (P[:, 1] < -1); p, n = P[k], N[k]; u = unit(n + [0, 0, .9]); mm = tufts(p + n * .035, u, g, .066, 5)
+            a = np.repeat(np.flatnonzero(g.random(len(p)) < .16), 5); d = unit(u[a] + rnddir(g, len(a)) * .6); mm.join(blades(p[a] + rnddir(g, len(a)) * .03, d, np.cross(d, rnddir(g, len(a), .3)), g.uniform(.10, .30, len(a)), .020, g.uniform(.1, .5, len(a)), LEAF, g.random(len(a)), u[a]))
+            a = g.choice(len(p), 3, replace=False); mm.join(flowers(p[a], u[a], g, (.08, .2), .05)); name = f"cushion{i}"; st.rigid.append((bl.add(name, mm, st._id()), j, "stay", name, mm.arr()[0].mean(0)))
+
     def cels(s, h):
         import stage, robot
-        st = stage.Stage(fine=.75, density=1.0, trees=False); st.pose(robot.KNEEL); st.settle(20); st.camera(*s.cam)
+        st = stage.Stage(fine=.75, density=1.0, trees=False); s.cushions(st); st.pose(robot.KNEEL); st.settle(20); st.camera(*s.cam)
         for f in range(-30, s.n):
             st.step(1 / 24, wind(f / 24, 3.0, (.8, .3, 0)))
             if f >= 0 and f % 2 == 0: h.draw(st, "robot", f // 2, dict(PRE, moss=.12, lamp=s.lamp(f), lampat=(0, -.8775, 1.844, 2, -1.62)), 0)

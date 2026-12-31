@@ -155,7 +155,7 @@ class C13:
         n1 = field(60, 60, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1073, yy - 440; r = np.hypot(dx, dy) + 1; k = n1 * 22 * bw * sm(120, 420, r) + (14 * bw * np.exp(-((r - 560) / 420) ** 2) if b_ > 0 else 0)
         a = cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); m = view(cv2.remap(s.m, xx - k * dx / r, yy - k * dy / r, cv2.INTER_LINEAR), 1104, 621 + 20 - py * .54, 1.0)[..., None].clip(0, 1); a = view(a, 1104, 621 + 20 - py * .54, 1.0); ox, oy = 933 * 1.0, 372 + py * .54
         gl = np.exp(-(((X - ox) / 1.0) ** 2 + ((Y - oy) / 1.25) ** 2) ** .5 / 330); a = screen(a, np.float32([.86, .66, .34]) * (gl * (.42 + .30 * float(sm(s.jump, s.jump + 20, f))))[..., None])
-        near = a; Fa, Ne, Fr = s.fr[d]; mv = lambda L: [(x, y + py, *k_) for x, y, *k_ in L]; C, A = fx.smoke(mv(Fa), SMOKE, light=(.35, -.75, .15), soft=2.2); a = a * (1 - A[..., None] * .95) + C * .95
+        near = a; Fa, Ne, Fr = s.fr[d]; mv = lambda L: [(x, y + py, *k_) for x, y, *k_ in L]; C, A = fx.smoke(mv(Fa), SMOKE, light=(.35, -.75, .15), soft=2.2); a = a * (1 - A[..., None]) + C
         seed = dict(beL=1, beR=5, ftL=9, ftR=13); J = [[j[0], j[1] + py, j[2], j[3], j[4] + py, *j[5:]] for j in q["jets"]]; pw = 1.0 + .35 * float(b_ > -2) - .25 * on(f, 34, 40, 4, 2)
         if f < 62:
             C, A = cel("c13", "robot", i); A = A if not py else cv2.warpAffine(A, np.float32([[1, 0, 0], [0, 1, py]]), (W, H)); C = C if not py else cv2.warpAffine(C, np.float32([[1, 0, 0], [0, 1, py]]), (W, H)); hz = (.10 + .10 * float(sm(6, 30, s.lift(f)))) * np.clip(1.4 - Y / 900, .3, 1)[..., None]; a = over(a, C * (1 - hz) + np.float32([1.0, .84, .56]) * hz, A)
@@ -163,8 +163,8 @@ class C13:
             for j in J:
                 L = max(math.hypot(j[3] - j[0], j[4] - j[1]), j[6] * 2.6) * pw; C2, A2 = fx.jet(j[0], j[1], j[3] - j[0], j[4] - j[1] + 1e-3, L, j[6] * .80, j[6] * 1.0, t, seed[j[8]], FLAME); a = a * (1 - A2[..., None]) + C2
             l = sum(np.exp(-(((X - j[0]) ** 2 + (Y - j[1] - j[6]) ** 2) ** .5) / (j[6] * 2.4 + 10)) for j in J); a = screen(a, np.float32([1.0, .62, .26]) * np.clip(l * .46, 0, 1)[..., None])
-        C, A = fx.smoke(mv(Ne), SMOKE, light=(.35, -.80, .05), soft=2.0); a = a * (1 - A[..., None] * .95) + C * .95; a = a * (1 - m) + near * m
-        C, A = fx.smoke(mv(Fr), SMOKE, light=(.35, -.80, .05), soft=2.6); a = a * (1 - A[..., None] * .95) + C * .95
+        C, A = fx.smoke(mv(Ne), SMOKE, light=(.35, -.80, .05), soft=2.0); a = a * (1 - A[..., None]) + C; a = a * (1 - m) + near * m
+        C, A = fx.smoke(mv(Fr), SMOKE, light=(.35, -.80, .05), soft=2.6); a = a * (1 - A[..., None]) + C
         # light pours through the hole it leaves behind
         bm = beams((ox + 60, oy - 420), 96, 46, 2 + t * .4, 9, reach=2100, soft=16); a = screen(a, np.float32([.86, .66, .34]) * bm[..., None] * (.22 + .50 * float(sm(s.jump + 8, s.jump + 34, f))))
         for L, o, u in ((s.lv, float(sm(s.jump + 12, s.jump + 30, f)), t), (s.lu, float(b_ >= 1) * (1 - float(sm(20, 34, b_))), max(d - s.jump, 0) / 24)):

@@ -4,10 +4,10 @@
 
 Pixels of a 1920 x 1080 frame, a is the picture so far, f the frame. A cut runs its simulation once and keeps p.draw(..) of every second frame."""
 
-import math, os, sys
+import functools, math, os, sys
 import cv2, numpy as np
 import fx
-from comp import R, beams, bloom, over, patch, screen, sm, streaks
+from comp import R, Track, beams, bloom, over, patch, screen, shadow, sm, streaks, view
 from film import bg
 from light import halo, lamplight, pool, strokes
 
@@ -195,6 +195,34 @@ def flight(a, f):
     return over(a, np.float32([0.98, 0.98, 1.0]) - S[..., None] * np.float32([0.20, 0.16, 0.08]), A, 0.92)
 
 
+@functools.lru_cache(4)
+def track(**k):
+    return Track(bg("hill"), *np.array(HILL[:7], float).T, **k)
+
+
+def alongside(a, f, C=None, A=None, foot=850, pace=2450, slope=0.05):
+    """the camera runs beside an animal: the land behind it drifts, the ground tears past under its feet, the grass at the lens faster still.
+    C, A: its cel, running on the spot: dict(gait(t, "run", size, heading=90), at=(0, 0, 0)). pace: its speed in units a second times the pixels of a unit"""
+    gone, edge = pace * f / 24, foot - 36 - slope * 960
+    a = cv2.GaussianBlur(view(a, 760 + 9 * f, 470, 1.5), (0, 0), 5, sigmaY=3)
+    a = track()(a, gone, edge, 1.5, slope)
+    if A is not None:
+        s = shadow(A, foot + 6, 1.0, 0.10, 6) * (np.arange(1080)[:, None] > edge + slope * np.arange(1920) + 8)
+        a = over(a * (1 - 0.42 * s[..., None]), C, A)
+        a = track(seed=8, blade=40)(a, gone + 700, edge + 34, 1.5, slope)
+    return track(blur=121, seed=11, blade=60, thick=6.0)(a, gone * 1.9, foot + 160, 3.0, slope)
+
+
+def lake(a, f, C=None, A=None, y=600, foot=886, sun=1450, rings=()):
+    """all below y becomes water and mirrors what is above it: any painting gets a lake. C, A: the cel of somebody standing in it, soles a little below foot.
+    rings: [(x, y, second, strength)], one for every step"""
+    t = f // 2 / 12
+    a = fx.water(a, y, t, sun=sun)
+    if A is not None:
+        a = over(over(a, *fx.mirror(C, A, foot, t)), C, A * np.clip((foot - np.arange(1080)[:, None]) / 2, 0, 1))
+    return over(a, *fx.ripples(t, list(rings))) if len(rings) else a
+
+
 ALL = dict(
     landing=("hill", 14),
     steam=("hill", 60),
@@ -208,6 +236,8 @@ ALL = dict(
     fireflies=("hill", 40),
     sunbeams=("valley", 20),
     flight=("valley", 20),
+    alongside=("hill", 20),
+    lake=("valley", 20),
 )
 if __name__ == "__main__":
     out = []

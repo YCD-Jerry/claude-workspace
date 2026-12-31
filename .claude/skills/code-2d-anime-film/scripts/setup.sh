@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (16 GB) in the background.
+# bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (15 GB) in the background.
 # Safe to run again: it only does what is missing, and says how far the models are. Linux or macOS; needs pypi.org, download.pytorch.org,
 # huggingface.co and 20 GB of disk. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
 set -euo pipefail
@@ -30,7 +30,7 @@ fetch() {                                              # the picture model, its 
 }
 if [ -z "${NO_PAINTER:-}" ] && [ ! -e "$C/painter.ok" ]; then
   if [ -e "$C/models.pid" ] && kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: $(du -shcL "$C/zimage-q8" "$C/zimage/split_files/vae" "$C/qwen3-4b" 2>/dev/null | awk 'END {print $1}') so far, of 15G"
-  else free=$(df -Pk "$C" | awk 'NR==2 {print int($4 / 1e6)}'); [ "$free" -ge 18 ] || say "only $free GB free, the models need 16"
+  else free=$(df -Pk "$C" | awk 'NR==2 {print int($4 / 1e6)}'); [ "$free" -ge 18 ] || say "only $free GB free, the models need 15 and some room to work"
     export -f fetch; export V C; nohup bash -c fetch >"$C/models.log" 2>&1 & echo $! >"$C/models.pid"; sleep 4; if kill -0 "$(cat "$C/models.pid")" 2>/dev/null; then say "models: fetching in the background, log in $C/models.log"; elif [ ! -e "$C/painter.ok" ]; then say "models: STOPPED, no new paintings without them (too many anonymous downloads from this address? set HF_TOKEN and run this again): $(tail -c 300 "$C/models.log")"; fi; fi
 fi
 

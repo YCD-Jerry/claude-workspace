@@ -5,11 +5,11 @@ import numpy as np
 from film import cut, cel, bg
 from stage import Stage
 from cast import fox, robin
-from animals import gait, change, POSES
+from animals import gait, change, add, POSES
 from birds import wings, perk
 from cel import LIGHT
 from motion import ease, path, lerp
-from comp import over, view, shadow, below, grassline, bloom
+from comp import over, view, stand, bloom
 
 TITLE, LANG, POSTER = "The Post", "en", ("a1", 118)
 ALT = "A fox sits on a hill. A robin lands on its head."
@@ -34,7 +34,7 @@ class A1:
         # it hears something, looks up, dips under the weight, keeps very still, then looks at us
         dip = path([(66, [0]), (76, [-8]), (92, [-6]), (95, [9]), (101, [2]), (110, [3])], f)[0]
         look = path([(64, [0, 0, 0]), (74, [-10, 0, -20]), (92, [-6, 0, -26]), (112, [-6, 0, -26]), (122, [4, 10, -52])], f)
-        p["neck"], p["head"] = tuple(np.add(p["neck"], (dip, 0, 0))), tuple(np.add(p["head"], look))
+        p = add(p, neck=(dip, 0, 0), head=look)
         p["ears"] = path([(88, [0]), (94, [0.7]), (106, [0.55]), (120, [0.15])], f)[0]
         p["eyes"] = 0.0 if s.DOWN < f < s.DOWN + 7 or 128 <= f < 132 else 1.0
         return p
@@ -66,11 +66,7 @@ class A1:
 
     def shoot(s, f):
         xs, ys = s.CREST.T
-        g = bg("hill")
-        C, A = cel("a1", "fox", f // 2)
-        a = g * (1 - 0.40 * (shadow(A, 860) * grassline(xs, ys + 60, 5, 30, 0.2))[..., None])
-        a = over(a, C, A)
-        a = over(a, below(g, xs, ys), grassline(xs, ys + 7, 3, 26, 1.2, lean=0.45, thick=3.2))
+        a = stand(bg("hill"), *cel("a1", "fox", f // 2), xs, ys)
         if 70 <= f < s.DOWN:
             a = over(a, *cel("a1", "robin", f))
         z = 1.0 + 0.10 * ease((f - 60) / 60)

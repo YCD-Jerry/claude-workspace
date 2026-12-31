@@ -3,7 +3,8 @@ embers and fireflies return light: add it. Colours 0..1, sizes in pixels, times 
 
   Plume, Cloud3 + smoke   smoke, dust, steam, cloud: few big overlapping puffs. Many small ones look like popcorn
   Soil, Leaves, jet       falling earth; leaves, petals, paper; flames
-  rain, snow, embers, motes, ripples, windlines, strokes"""
+  rain, snow, embers, motes, windlines, strokes
+  water, mirror, ripples  a painting's lower half as a lake; somebody's reflection in it; rings round the feet"""
 
 import numpy as np, cv2, math
 from numba import njit, prange
@@ -782,6 +783,72 @@ def fireflies(t, n=26, box=(0, 0, W, H), r=(2.0, 5.0), col=(1.0, 0.92, 0.48), se
     _stroke(A, np.stack([x, y, x + 0.1, y], 1)[m], np.stack([z * 2, z * 2], 1)[m], b[m])
     G = cv2.GaussianBlur(A, (0, 0), 14) * 5 + cv2.GaussianBlur(A, (0, 0), 40) * 9
     return np.float32(col) * G[..., None] * 0.55 + cv2.GaussianBlur(A, (0, 0), 0.8)[..., None] * np.float32([1.0, 1.0, 0.86])
+
+
+@njit(cache=True, parallel=True, fastmath=True)
+def _water(a, o, y, M, t, own, sky, keep, calm, sun, light, deep):
+    H, W = a.shape[:2]
+    for j in prange(H):
+        for i in range(W):
+            d = j - y[i]
+            m = M[j, i]
+            if d <= 0 or m <= 0:
+                continue
+            k = d / deep  # 0 at the far shore, 1 at our feet
+            v = 10.0 * math.log(k + 0.04)  # bands: narrow far off, broad near by
+            b = _vn(i / (300.0 * (k + 0.10)), v, t * 0.7, 3) - 0.5
+            c = _vn(i / (110.0 * (k + 0.10)), v * 2.3, t * 1.1, 4) - 0.5
+            x = i + calm * (3.0 + 70.0 * k) * (b + 0.5 * c)
+            q = y[i] - d + calm * (2.0 + 26.0 * k) * (c + 0.4 * b)
+            q = abs(q)
+            x = min(max(x, 0.0), W - 1.001)
+            q = min(max(q, 0.0), y[i] - 1.0)
+            x0, q0 = int(x), int(q)
+            fx, fq = x - x0, q - q0
+            x1, q1 = min(x0 + 1, W - 1), min(q0 + 1, H - 1)
+            r = keep * (1.0 - 0.45 * k)  # the farther, the more of a mirror
+            s = _vn(i / (430.0 * (k + 0.12)), v * 1.6 + 30.0, t * 0.5, 5)
+            up = min(max((s - 0.60) / 0.02, 0.0), 1.0) * 0.30
+            dn = 1.0 - min(max((0.36 - s) / 0.02, 0.0), 1.0) * 0.10
+            u = i / (64.0 * (k + 0.10)) + 0.35 * v  # glints: lens shapes, crowded only under the sun
+            g = 0.66 * _vn(u, v * 3.9, t * 1.7, 6) + 0.34 * _vn(u * 2.3 + 7.0, v * 6.1 - 0.4 * u, t * 2.1, 7)
+            w = (i - sun) / (50.0 + 380.0 * k)
+            g = g + 0.17 * math.exp(-w * w) - 0.03 * k
+            g = min(max((g - 0.79) / 0.03, 0.0), 1.0)
+            if d < 3.0:  # the far shore: a pale line, broken
+                g = max(g, 0.7 * min(max((s - 0.45) / 0.05, 0.0), 1.0))
+            for n in range(3):
+                p = (a[q0, x0, n] * (1 - fx) + a[q0, x1, n] * fx) * (1 - fq) + (a[q1, x0, n] * (1 - fx) + a[q1, x1, n] * fx) * fq
+                p = (p * r + own[n] * (1 - r)) * dn
+                p = p + (sky[n] - p) * up
+                p = p + (light[n] - p) * g
+                o[j, i, n] = a[j, i, n] + (p - a[j, i, n]) * m
+
+
+def water(a, y, t, M=None, own=(0.20, 0.36, 0.48), sky=None, keep=0.80, calm=1.0, sun=None, light=(1.0, 0.98, 0.90)):
+    """all below the far shore y (a number, or (xs, ys)) turns into water that mirrors what is above it: any painting gets a lake, a sea, a flooded road.
+    t on twos: f // 2 / 12. M: only where this mask is 1. own: its colour near by. calm: .2 a pond at dawn, 1 a breeze, 2 rough. sun: where it glitters, in pixels"""
+    h, w = a.shape[:2]
+    e = np.full(w, float(y)) if np.isscalar(y) else np.interp(np.arange(w), *y)
+    a = np.ascontiguousarray(a, np.float32)
+    sky = a[: h // 8].mean((0, 1)) if sky is None else sky
+    o = a.copy()
+    M = np.ones((h, w), np.float32) if M is None else np.ascontiguousarray(M, np.float32)
+    _water(a, o, e.astype(np.float32), M, float(t), np.float32(own), np.float32(sky), keep, calm, -1e9 if sun is None else float(sun), np.float32(light), float(h - e.min()))
+    return o
+
+
+def mirror(C, A, foot, t, calm=1.0, squash=0.92, op=0.62, fade=420.0):
+    """the reflection of a cel that stands in water, foot: height of its soles. a = over(a, *mirror(C, A, foot, t)) before the cel itself; rings round its feet: ripples()"""
+    h, w = A.shape
+    X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    d = np.maximum(Y - foot, 0)
+    b = cv2.resize(np.float32([[_vn(i / 5.0, 7.0 * math.log(j * 4 / 300.0 + 0.10), t * 1.1, 4) - 0.5 for i in range(w // 64 + 2)] for j in range(h // 4 + 1)]), (w, h), interpolation=cv2.INTER_CUBIC)
+    b = np.vstack([np.zeros((int(foot), w), np.float32), b])[:h]
+    k = calm * (2 + 0.11 * d) * b * 2
+    q = cv2.remap(np.dstack([C * A[..., None], A]), X + k, foot - d / squash + 0.3 * k, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+    q *= (op * np.clip(1 - d / fade, 0, 1) * (Y >= foot))[..., None]
+    return q[..., :3] / np.maximum(q[..., 3:], 1e-4), q[..., 3]
 
 
 def ripples(t, hits, squash=0.28, speed=70.0, life=1.6, col=(0.95, 0.98, 1.0), wd=2.4, w=W, h=H):

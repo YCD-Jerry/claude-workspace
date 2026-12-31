@@ -1,6 +1,7 @@
 """Camera stand: multiplane moves, mist, beams, glow, grade, grain. Float RGB 0..1."""
 
-import numpy as np, cv2, os, subprocess
+import functools, os, subprocess
+import numpy as np, cv2
 from numba import njit, prange
 from geo import _vn
 
@@ -52,11 +53,17 @@ def over(bg, rgb, a, op=1.0):
     return bg * (1 - a) + rgb * a
 
 
-def shadow(A, y0, lean=0.7, squash=0.12, soft=4.0):
+def shadow(A, y0, lean=0.7, squash=0.12, soft=4.0, xs=None):
     """the shadow a cel throws on painted ground: its own outline laid down flat behind the foot line y0. lean > 0: sun from the left.
-    a = a * (1 - .4 * shadow(A, 960)[..., None]), before the cel goes on. Without it everything floats"""
+    On a slope y0 are heights at xs, and the shadow runs along it. a = a * (1 - .4 * shadow(A, 960)[..., None]), before the cel goes on. Without it everything floats"""
+    if xs is not None:  # the slope is levelled column by column, and put back afterwards
+        X, Y = np.meshgrid(np.arange(A.shape[1], dtype=np.float32), np.arange(A.shape[0], dtype=np.float32))
+        d = np.interp(X[0], xs, y0).astype(np.float32)
+        y0 = float(d.mean())
+        A = cv2.remap(A, X, Y + d - y0, cv2.INTER_LINEAR)
     M = np.float32([[1, -lean, lean * y0], [0, squash, y0 * (1 - squash)]])
-    return cv2.GaussianBlur(cv2.warpAffine(A, M, A.shape[::-1], flags=cv2.INTER_LINEAR), (0, 0), soft)
+    S = cv2.GaussianBlur(cv2.warpAffine(A, M, A.shape[::-1], flags=cv2.INTER_LINEAR), (0, 0), soft)
+    return S if xs is None else cv2.remap(S, X, Y - d + y0, cv2.INTER_LINEAR)
 
 
 def painting():
@@ -234,3 +241,49 @@ def grassline(xs, ys, seed=1, blade=46, dens=1.0, w=W, h=H, lean=0.25, thick=5.0
         poly = np.concatenate([np.stack([px - ww, py], 1), np.stack([px + ww, py], 1)[::-1]])
         cv2.fillPoly(m, [(poly * s * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
     return cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+
+@functools.lru_cache(24)
+def _blades(xs, ys, *a, **k):
+    return grassline(np.frombuffer(xs), np.frombuffer(ys), *a, **k)
+
+
+def stand(g, C, A, xs, ys, foot=None, blade=26, sink=7, dark=0.42, lean=0.6, squash=0.2, seed=3):
+    """a character set down in a meadow that is painted: its shadow on the ground and the dark round its feet, the cel, and the painted grass, as dark as
+    the shadow made it, back in front of the feet. g: the painting as it is seen, C, A: the cel. xs, ys: where the ground ends, off film.py grid.
+    foot: how far below that edge it stands, one height or one for each of xs; left out, it walks on the edge itself, a crest"""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    y = ys + sink if foot is None else np.broadcast_to(np.asarray(foot, float), ys.shape)
+    land = _blades(xs.tobytes(), (ys - 4).tobytes(), seed + 2, 20, 0.2)
+    s = np.maximum(shadow(A, y, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7)) * land
+    g = g * (1 - dark * s[..., None])
+    return over(over(g, C, A), below(g, xs, ys) if foot is None else g, _blades(xs.tobytes(), (y if foot is not None else ys + sink).tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12))
+
+
+def lay(a, C, A, dx=0.0, dy=0.0, op=1.0):
+    """a cel on a picture of any width, moved by dx, dy: a character that crosses a painting wider than the frame. Parts of a pixel count, or a slow slide stutters"""
+    q = cv2.warpAffine(np.dstack([C * A[..., None], A]), np.float32([[1, 0, dx], [0, 1, dy]]), a.shape[1::-1], flags=cv2.INTER_LINEAR)
+    return a * (1 - op * q[..., 3:]) + op * q[..., :3]
+
+
+def gusts(t, amt=0.15, to=1, w=W, h=H):
+    """wind runs over painted grass as light: g * gusts(f / 24), on the ground only. to: 1 to the right, -1 to the left"""
+    return 1 + amt * np.clip(field(460, 90, 9000 * (to > 0) - to * t * 420, 0, t * 0.4, 3, 4, w=w, h=h) * 1.9 - 0.95, -0.35, 1)[..., None]
+
+
+class Track:
+    """the painting's own ground as a strip without end, for a camera that runs beside an animal: laid flat along its edge xs, ys, mirrored so that it closes,
+    smeared by its speed. track = Track(g, xs, ys); a = track(a, gone, y0): gone pixels have passed, the edge is at height y0 and falls by slope, z times enlarged"""
+
+    def __init__(s, g, xs, ys, blur=61, blade=34, thick=5.0, seed=5):
+        w = g.shape[1]
+        X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(760, dtype=np.float32))
+        t = cv2.remap(below(g, xs, ys), X, Y + np.interp(X[0], xs, ys).astype(np.float32) - 300, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        t = np.dstack([t, grassline([0, w], [300, 300], seed, blade, 1.2, w=w, h=760, lean=0.5, thick=thick)])
+        t = np.concatenate([t, t[:, ::-1]], 1)
+        s.t = cv2.blur(np.concatenate([t[:, -blur:], t, t[:, :blur]], 1), (blur, 1))[:, blur:-blur] if blur > 1 else t
+
+    def __call__(s, a, gone, y0, z=1.5, slope=0.0):
+        X, Y = np.meshgrid(np.arange(a.shape[1], dtype=np.float32), np.arange(a.shape[0], dtype=np.float32))
+        q = cv2.remap(s.t, ((X + gone) / z) % (s.t.shape[1] - 1), 300 + (Y - y0 - slope * X) / z, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return over(a, q[..., :3], q[..., 3])

@@ -116,6 +116,11 @@ def wind(t, T=3.0, a=(1.3, 0.5, 0)):
     return np.array(a, float) * (math.sin(w * t) + 0.5 * math.sin(2 * w * t + 1))
 
 
+def breath(t, T=2.6):
+    """asleep, 0..1: in, out, a rest. z of the body + .012 * breath(t), and the head a degree with it"""
+    return math.sin(math.pi * min(t / T % 1 / 0.8, 1)) ** 2
+
+
 def flutter(t, a, b, T, swings=None, wide=0.35, face=40, tilt=46, spin=70, rest=(4, 0, 0), curl=0.3):
     """a leaf, a petal, a feather coming down from a to b in T seconds: it swings from side to side like a cradle, hangs at the end of every swing and
     dives in between; from T on it lies at b, turned as rest says. b may move meanwhile: st.at(*deer.crown, deer). swings: how many, wide: how far,

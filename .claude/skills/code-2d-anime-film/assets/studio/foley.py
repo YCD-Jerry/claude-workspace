@@ -451,6 +451,9 @@ class Bus:
             s.x[i : i + n] += (y[:, None] * g)[j : j + n]
 
     def add(s, t, y, level=-26, pan=0.0, to=None):
+        """a sound at second t. pan: -1 left .. 1 right, and where it has moved to by its end"""
+        if level > -6 or abs(pan) > 1:
+            raise ValueError(f"add(second, sound, level in LUFS, about -34 .. -13, pan -1 .. 1): got level {level}, pan {pan}")
         y = np.asarray(y, float)
         y = y * 10 ** ((level - loud(y * 1.3)) / 20)
         a = (np.linspace(pan, pan if to is None else to, len(y)) + 1) * math.pi / 4
@@ -458,7 +461,9 @@ class Bus:
         s.log.append((t, y * 1.3, _who()))
 
     def bed(s, t0, t1, make, level=-34, fade=0.6):
-        """a wide bed, a different noise in each ear: bed(0, 4, lambda seed: wind(4, 320, seed), -34)"""
+        """a wide bed, a different noise in each ear: bed(0, 4, lambda seed: wind(4, 320, seed), -34). fade: seconds, in and out; a bed has no pan"""
+        if level > -6 or fade <= 0:
+            raise ValueError(f"bed(from, to, make, level in LUFS, fade in seconds): got level {level}, fade {fade}")
         k = None
         for c, sd in ((0, 1), (1, 31)):
             y = np.asarray(make(sd), float)[: int((t1 - t0) * SR)]

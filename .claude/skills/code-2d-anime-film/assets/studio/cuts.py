@@ -8,7 +8,7 @@ from cast import snail
 from cel import LIGHT
 from motion import ease, path
 from plants import meadow
-from comp import W, H, over, view, field, grassline, below, shadow, bloom
+from comp import W, H, over, view, stand, gusts, grassline, below, shadow, bloom
 
 TITLE, LANG, POSTER = "The Washing", "en", ("c01", 60)
 ALT = "A snail as large as a cart carries its house over a hill. A gust takes the washing."
@@ -108,18 +108,11 @@ class C01:
         if s.fr is None:
             s.smoke()
             xs, ys = s.CREST.T
-            s.grass = grassline(xs, ys + 6, 3, 30, 1.3, lean=0.45, thick=3.4)
             s.low = grassline(xs, ys - 4, 5, 20, 0.2)
-            s.turf = below(bg("hill"), xs, ys)
-        d, t = f // 2, f / 24
-        q = 1 + 0.15 * np.clip(field(460, 90, t * 420, 0, t * 0.4, 3, 4) * 1.9 - 0.95, -0.35, 1)[..., None]
-        g = bg("hill") * (1 + (q - 1) * s.low[..., None])  # wind runs over the painted grass as light
-        a = over(g, *fx.smoke(s.fr[d], SMOKE, light=(-0.55, -0.70, 0.45)), 0.93)
-        C, A = cel("c01", "snail", d)
-        foot = np.maximum(cv2.GaussianBlur(np.roll(A, 10, 0) * s.low, (0, 0), 7), 0)
-        a = a * (1 - 0.42 * foot[..., None])
-        a = over(a, C, A)
-        a = over(a, s.turf * q * (1 - 0.10 * foot[..., None]), s.grass)  # and the painted blades in front of the foot again
+        d = f // 2
+        a = bg("hill") * (1 + (gusts(f / 24, 0.15, -1) - 1) * s.low[..., None])  # wind runs over the painted grass as light
+        a = over(a, *fx.smoke(s.fr[d], SMOKE, light=(-0.55, -0.70, 0.45)), 0.93)
+        a = stand(a, *cel("c01", "snail", d), *s.CREST.T)
         C, A = cel("c01", "near", d)
         a = over(a, cv2.GaussianBlur(C, (0, 0), 1.6), cv2.GaussianBlur(A, (0, 0), 1.6))
         z = 1 + 0.045 * ease(f / s.n)
@@ -222,7 +215,7 @@ class C03:
         a = view(bg("valley"), 985 - 50 * u, 548 - 26 * u, 1.10)
         a = over(a, *cel("c03", "sheet", d))
         C, A = cel("c03", "snail", d)
-        g = s.g * (1 + 0.13 * np.clip(field(460, 90, t * 420, 0, t * 0.4, 3, 4) * 1.9 - 0.95, -0.35, 1))[..., None]
+        g = s.g * gusts(t, 0.13, -1)
         a = over(a, g * (1 - 0.42 * shadow(A, 1010)[..., None]), s.m)
         if f < 40:
             a = over(a, *fx.windlines(d / 12, 9, 3, speed=-2400, length=(500, 1100), wd=4.2, op=0.85 * (1 - f / 40)))

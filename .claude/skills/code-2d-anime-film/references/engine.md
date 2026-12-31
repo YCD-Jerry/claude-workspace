@@ -93,13 +93,14 @@ fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackb
 ```python
 a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
 p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，正好停在 to。.42 是体型
-if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl graze stalk leap：脚一只一只迈过去，不会滑
-p["head"] = tuple(np.add(p["head"], (0, 0, -40 * ease((t - 4) / .3))))  # 头、脖子、耳朵、眼睛、尾巴，在姿势上另外加戏
-st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪；叼东西用 a.mouth，驮东西用 a.back
+if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl tuck graze stalk leap：脚一只一只迈过去，不会滑
+p = add(p, head=(0, 0, -40 * ease((t - 4) / .3)), ears=.3)              # 在姿势上另外加戏
+st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪；叼东西 a.mouth，驮东西 a.back，挂在鹿角上 a.crook
 st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着的鸟；飞用 wings(f)，蹦用 hop(f, 起跳帧, 从, 到)
 ```
 
-- 睡着：狗、猫、狐狸、熊用 `sleep`（下巴搁在爪上）或 `curl`（团成一圈），鹿用 `curl`（头折回肚子边）。
+- 姿势是字典，能加戏的有：`neck` `head` `mid` `chest` `hips` `tail`＝（低头，歪，转向自己左边），单位度；`z` 身子高低；`ears` 0 竖 1 贴；`eyes` 0 闭 1 睁；`bend` 身子弯；`wrap` 尾巴绕身；`wag` 摆尾。左右反了用 `mirror`。
+- 睡着：`sleep` 下巴搁在爪上，都能用；`curl` 团成一圈，给狗、猫、狐狸、熊；`tuck` 头搁在肋上，给鹿和羊。呼吸：`add(p, z=.012 * breath(t))`，别的都不动。
 - 步子的快慢由体型算好了，嫌慢就换 `trot`、`run`，别给 `walk` 加速。
 - 戏的顺序：耳朵 → 头 → 身子，各差 2–4 帧。吃惊是先定住 6 帧，不是先跳。
 - 小鸟飞一拍一，扇一阵、收翅滑一阵。落地：身子立起来，尾巴张开，脚先到，被踩的东西沉一下。
@@ -116,11 +117,12 @@ st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着
 
 ## 一帧怎么叠
 
-背景 `view(bg(..))` → 远处的烟 → `shadow()` 压暗地面 → 角色 → `below()` + `grassline()` 把画里的草盖回脚前 → 近景虚化的草 → 光晕 `screen` → `bloom`。
+背景 `view(bg(..))` → 远处的烟 → `stand(画, *cel(..), xs, ys)` 把角色种进草地 → 近景虚化的草 → 光晕 `screen` → `bloom`。
 
-- 地面线先用 `film.py grid` 量，再让相机迁就它：调相机高度，使世界原点落在那条线上。
+- `stand` 一次做三件事：影子沿着坡压暗地面，放角色，再把画里的草（连同影子）盖回脚前。`xs, ys` 是画里地面的上沿，用 `film.py grid` 量；站在草地中间就给 `foot=`。不是草地就自己来：先乘 `1 - .4 * shadow(..)`，再 `over` 角色。
+- 让相机迁就画：调相机高度，使世界原点落在脚该踩的那条线上。
 - 近景特写：背景放大裁一块，`GaussianBlur` 3 左右。
-- 横摇、跟拍：画要宽（见 painter.md），取用时 `bg(名, 2592, H)`，默认尺寸会把两边裁掉。跟拍的速度感靠 `recipes.flight` 的碎雾掠过镜头，别用虚焦的树枝。
+- 横摇、跟拍：画要宽（见 painter.md），取用时 `bg(名, 2592, H)`，默认尺寸会把两边裁掉。跟拍：在天上靠 `recipes.flight` 的碎雾掠过镜头，在地上跑用 `recipes.alongside`；别用虚焦的树枝。角色横穿一张宽画用 `lay(画, *cel(..), dx, dy)`。
 - 推拉摇放在 `shoot` 里做，角色和背景用同一个 `view`；想要纵深就让背景走得慢一点。镜头在动时，画角色用更大的画布 `Stage(res=(2400, 1350))`。
 - `cels()` 里算出的位置（烟囱口、手、脚）用 `h.keep(名, 列表)` 存，`shoot` 里 `kept(镜, 名)` 取。
 - 颗粒不要烤进画面，播放器里实时加：省一成码率。
@@ -141,7 +143,7 @@ st.pose(b, dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))              # 停着
 | 现象 | 原因 |
 | --- | --- |
 | 角色浮着 | 没有接触影，或地面线是目测的 |
-| 草尖发蓝 | 直接用原画盖草，改用 `below()` |
+| 草尖发蓝，或脚前一排草像梳子 | 直接用原画盖草，改用 `stand()` |
 | 看着还是 3D | 高光或影子是渐变，或者一拍一了；影子边界太碎就加大 `scene["soft"]` |
 | 线太密太黑 | `scene["weight"]=.8`；面板太多就合并 `pid` |
 | 东西穿进喇叭口、壶嘴 | 里面那层换 `inside` 材质，背板往里挪 |

@@ -34,11 +34,12 @@ class C501(Cold):
     """three shapes on the ridge, and six lights"""
 
     PIC, SKYLINE = "ridge", 640
-    AT, M, DOWN = (1140, 640), 215, 2
+    AT, M, DOWN = (1090, 560), 215, 2
+    CREST = ((0, 240, 480, 720, 960, 1200, 1440, 1680, 1920), (612, 588, 562, 543, 537, 547, 567, 590, 612))
     WHO = (wolf1, wolf2, wolf3)
     ROWS = (("w3", ("wolf3",), 0.4), ("w2", ("wolf2",), 0.2), ("w1", ("wolf1",), 0.0))
     LENSMOVE = [(0, (960, 540, 1.0)), (107, (1010, 560, 1.10))]
-    COME = dict(wolf1=(0.0, 44), wolf2=(1.35, 58), wolf3=(-1.25, 70))
+    COME = dict(wolf1=(0.0, 38), wolf2=(2.05, 56), wolf3=(-2.15, 68))  # where, and when it stands there
     SHAPE = dict(NIGHT, key=(0.20, 0.22, 0.34), amb=(0.10, 0.11, 0.20), dark=(0.06, 0.07, 0.14), rim=(190, 210, 240))
 
     def play(s, f):
@@ -46,6 +47,9 @@ class C501(Cold):
         for n, (x, b) in s.COME.items():
             p = gait(f / 24, "walk", 0.84, heading=-78, stop=b / 24, to=(x, dict(wolf1=0, wolf2=0.2, wolf3=0.4)[n], 0))
             u = ease((f - b) / 12)
+            # up from behind the hill
+            top = (s.AT[1] - np.interp(s.AT[0] + s.M * p["at"][0], *s.CREST)) / s.M
+            p = dict(p, at=tuple(np.add(p["at"], [0, 0, top - 1.25 * (1 - ease((f - b + 34) / 32))])))
             q[n] = add(p, neck=(20 - 6 * u, 0, 0), head=(-14 + 2 * u, 0, 34 * u))
         return q
 
@@ -65,15 +69,16 @@ class C501(Cold):
         h.keep("eyes", E)
 
     def plant(s, a, C, A, y, f, name=""):
-        # behind the crest they are lost to the knee
-        foot = s.foot(y) + 12
-        lip = sm(-2, 2, Y_ - (foot - 16 + 3 * np.sin(X_ / 41) + 2 * np.sin(X_ / 13))).astype(np.float32)
+        # the moon draws their backs; the hill hides what is behind it
+        lit = np.clip(A - np.roll(np.roll(A, 3, 1), 3, 0), 0, 1)
+        C = C + (0.55 * cv2.GaussianBlur(lit, (0, 0), 0.8) * A)[..., None] * np.float32([0.62, 0.72, 0.95])
+        lip = sm(-1.5, 1.5, Y_ - np.interp(X_, *s.CREST) - 5 - 2 * np.sin(X_ / 41) - 1.2 * np.sin(X_ / 13)).astype(np.float32)
         return over(over(a, C, A), a, lip)
 
     def over(s, a, f):
         e = kept(s.name, "eyes")[f // 2]
         k = ease((f - 60) / 16)
-        a = yellow(a, [(x, y) for x, y, w in e if w == 1.0], 3.0, float(k)) if k > 0 else a
+        a = yellow(a, [(x, y) for x, y, w in e if w == 1.0], 4.6, float(k)) if k > 0 else a
         return super().over(a, f)
 
 
@@ -147,7 +152,7 @@ class C505(Cold):
     WHO = (kid, hide, wolf1, wolf2, wolf3)
     ROWS = (("w3", ("wolf3",), 0.95), ("w1", ("wolf1",), 0.35), ("w2", ("wolf2",), -0.25), ("hide", ("hide",), 0.0), ("kid", ("kid",), 0.0))
     OFF = 58  # the fleece slides
-    LENSMOVE = [(0, (960, 560, 1.0)), (60, (960, 560, 1.0)), (143, (960, 575, 1.07))]
+    LENSMOVE = [(0, (960, 556, 1.04)), (60, (960, 556, 1.04)), (143, (960, 575, 1.07))]
 
     def play(s, f):
         t = f / 24

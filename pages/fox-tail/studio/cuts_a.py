@@ -37,7 +37,7 @@ class Wall(Scene):
     """inside the shed, along the wall"""
 
     PIC, WIDE, FLOOR = "wall", 2592, 968
-    PEGS, HIGH = (-3.02, -2.14, -1.26, -0.38, 0.50), 1.16  # five pegs. One fleece
+    PEGS, HIGH = (-2.42, -1.69, -0.96, -0.23, 0.50), 1.16  # five pegs. One fleece
     M, DOWN, SKYLINE = 640, 4, 880
     AIR = (0, 0, 0)
 
@@ -60,10 +60,12 @@ class C102(Wall):
             st.pose(p, dict(at=(x, 0.55, s.HIGH), s=1.15))
         for f in range(-24, s.n):
             st.pose(w, dict(at=(s.PEGS[4], 0.42, s.HIGH - 0.02), turn=(0, 1.2 * math.sin(f / 20), 0), hang=1, size=0.52))
-            # it has been standing there, looking up; its nose goes
-            sniff = 2.2 * (abs(math.sin(f * 0.55)) if (f // 18) % 2 else 0)
-            p = stay("stand", s.PEGS[4] - 0.62, 0.0, 66, neck=(-20 + sniff, 0, 0), head=(-20 - sniff, 0, 0), ribs=1.0, up=-20)
-            st.pose(k, alive(p, f))
+            # its nose goes along the wall, past what is not there any more. Then up
+            up = float(ease((f - 88) / 12))
+            sniff = 2.4 * abs(math.sin(f * 0.55)) * (0 <= (f - 6) % 40 < 24)
+            p = gait(f / 24, "walk", 0.42, speed=0.42, heading=90, stop=80 / 24, to=(s.PEGS[4] - 0.62, 0, 0))
+            p = add(p, neck=(18 - 38 * up + sniff, 0, -14 * up), head=(8 - 28 * up - sniff, 0, -12 * up))
+            st.pose(k, dict(alive(p, f), ribs=1.0, up=-20))
             st.step(1 / 24, (0.2, 0.1, 0))
             if f == 0:
                 st.show("peg")
@@ -72,7 +74,7 @@ class C102(Wall):
                 st.show("hide.")
                 (f // 2) % 6 == 0 and h.draw(st, "hide", f // 2, DAY)
                 st.show("kid.")
-                f >= 60 and h.draw(st, "kid", f // 2, DAY)
+                h.draw(st, "kid", f // 2, DAY)
             st.show()
 
     def empty(s):
@@ -94,12 +96,11 @@ class C102(Wall):
             C, A = cel(s.name, name, d, w, H)
             q = cv2.GaussianBlur(np.roll(np.roll(A, 16, 1), 14, 0), (0, 0), 5)
             a = over(a * (1 - sh * q[..., None]), C, A)
-        if f >= 60:
-            C, A = cel(s.name, "kid", f // 2, w, H)
-            sh = shadow(A, s.foot(0), 0.7, 0.14, 6) * sm(s.foot(0) - 60, s.foot(0) - 20, Y_)
-            a = over(a * (1 - 0.42 * sh[..., None]), C, A)
-        cx = path([(0, [960 - 250]), (14, [960 - 250]), (104, [1632]), (143, [1632])], f)[0]
-        return bloom(view(a, cx, 540, 1.0), 0.86, 0.2)
+        C, A = cel(s.name, "kid", f // 2, w, H)
+        sh = shadow(A, s.foot(0), 0.7, 0.14, 6) * sm(s.foot(0) - 60, s.foot(0) - 20, Y_)
+        a = over(a * (1 - 0.42 * sh[..., None]), C, A)
+        cx, z = path([(0, [924, 1.04]), (10, [924, 1.04]), (104, [1632, 1.0]), (143, [1632, 1.0])], f)
+        return bloom(view(a, cx, 540, z), 0.86, 0.2)
 
 
 @cut("c103", 84)
@@ -244,7 +245,7 @@ def floor(a, C, A, foot, dark=0.42, lean=0.7):
 class C107(Wall):
     """a sheep! But for the tail"""
 
-    PIC, LOOK, BLUR = "wall", (1632, 640, 1.18), 1.2
+    PIC, LOOK, BLUR = "wall", (1632, 622, 1.18), 1.2
     AT, M, DOWN, SKYLINE = (900, 995), 980, 4, 930
     WHO = (kid, hide)
     ROWS = (("kid", ("kid",), 0.0), ("heap", ("hide",), 0.0))

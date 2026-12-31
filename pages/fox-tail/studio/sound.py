@@ -106,8 +106,9 @@ def fold():  # 1
     walk(near, "c101", 2, 78, 8, 0.4, -33, (-0.7, -0.4), False)
     blow(at("c102"), at("c107", 143), -35, 460, 0.8)
     air.add(at("c102", 40), creak(2.0, 5, 12, 1.2, 5, 0.06), -31, -0.4)
-    for i, f in enumerate((92, 97, 102, 124, 129)):
-        near.add(at("c102", f), sniff(i), -30, 0.2)
+    walk(near, "c102", 2, 92, 8, 0.4, -34, (-0.4, 0.2), False, 10)
+    for i, f in enumerate((8, 14, 20, 48, 54, 60, 108, 113, 130)):
+        near.add(at("c102", f), sniff(i), -31, -0.3 + 0.06 * i)
     near.add(at("c103", 22), groan(0.95, 58, 88, 0.6, 3, 0.9), -21, -0.1)  # its belly speaks
     far.add(at("c103", 45), baa(0.5, 520, 1), -26, 0.6)
     far.add(at("c104", 16), baa(0.6, 500, 2), -26, 0.3)

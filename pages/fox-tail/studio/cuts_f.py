@@ -85,11 +85,11 @@ class C904(Morning):
     """the old wolf's tail. The lynx's ears. It knows them all"""
 
     AT, M, DOWN = (960, 940), 820, 5
-    LOOK, BLUR = (1010, 700, 1.4), 2.6
+    LOOK, BLUR = (1010, 694, 1.4), 2.6
     WHO = (elder, lynx, lamb)
     ROWS = (("elder", ("elder",), 0.30, 2), ("lynx", ("lynx",), 0.28, 2), ("lamb", ("lamb",), 0.0))
     TAIL, EAR = 30, 100
-    LENSMOVE = [(0, (820, 575, 1.16)), (52, (820, 575, 1.16)), (84, (1100, 575, 1.16)), (155, (1100, 575, 1.16))]
+    LENSMOVE = [(0, (828, 575, 1.16)), (52, (828, 575, 1.16)), (84, (1092, 575, 1.16)), (155, (1092, 575, 1.16))]
 
     def play(s, f):
         t0, e0 = s.TAIL, s.EAR
@@ -138,7 +138,7 @@ class C906(Tail):
     ROWS = (("kid", ("kid",), -0.07), ("lamb", ("lamb",), -0.10))
     PUSH = (66, 86, 106)
     PAT = (134, 146)
-    LENSMOVE = [(0, (960, 545, 1.0)), (215, (930, 560, 1.08))]
+    LENSMOVE = [(0, (960, 540, 1.0)), (215, (930, 560, 1.08))]
 
     def play(s, f):
         a, b, c = s.PUSH

@@ -4,6 +4,7 @@ Sizes are in units; the defaults suit plants seen from a few units away."""
 import numpy as np, math
 from geo import *
 from geo import grid_faces, nvec, fbm
+from cel import pen, dab
 
 
 def leafcards(B, D, N, L, W, cls, rnd, sn, fold=0.12, bend=0.18):
@@ -88,6 +89,100 @@ def sample(V, q, t, n, rng):
 def rnddir(rng, n, z=0.0):
     a = rng.random(n) * 2 * np.pi
     return np.stack([np.cos(a), np.sin(a), np.full(n, z)], 1)
+
+
+LEAVES = dict(  # lobes: (angle from the tip, length, width); teeth: size (below 0 round ones), number; fuller towards the foot below 1; notch at the tip; its colours
+    maple=([(0, 1.0, 0.15), (41, 0.93, 0.145), (82, 0.74, 0.125), (122, 0.44, 0.09)], (0.16, 6), 0.62, 0, (206, 62, 44), (236, 128, 58)),
+    plane=([(0, 1.0, 0.27), (52, 0.86, 0.23), (104, 0.52, 0.16)], (0.42, 3), 0.75, 0, (214, 120, 48), (240, 182, 84)),
+    oak=([(0, 1.0, 0.27)], (-0.24, 4), 1.2, 0, (168, 102, 58), (204, 146, 82)),
+    beech=([(0, 1.0, 0.30)], (0.06, 11), 0.9, 0, (134, 160, 78), (180, 188, 96)),
+    willow=([(0, 1.0, 0.09)], (0.0, 1), 1.0, 0, (160, 172, 90), None),
+    petal=([(0, 1.0, 0.42)], (0.0, 1), 1.5, 0.14, (248, 206, 214), (238, 158, 176)),
+    ginkgo=(None, None, None, None, (238, 192, 58), None),
+)
+
+
+def _outline(kind, n=220):
+    """how far the edge is from the middle, for n directions; angle 0 is the tip"""
+    th = np.linspace(-np.pi, np.pi, n, endpoint=False)
+    if kind == "ginkgo":  # a fan with a slit
+        w = np.clip((np.radians(74) - np.abs(th)) / 0.16, 0, 1)
+        r = 0.05 + 0.91 * w**0.7 * (1 - 0.10 * (np.abs(th) / 1.29) ** 2) * (1 + 0.022 * np.sin(th * 23)) - 0.34 * np.exp(-((th / 0.055) ** 2))
+        return th, r, 0.0, [(a, 0.80) for a in (-62, -48, -34, -20, -8, 8, 20, 34, 48, 62)]
+    lobes, (saw, teeth), full, notch, *_ = LEAVES[kind]
+    c = 0.45 if len(lobes) == 1 else 0.0  # a plain blade is measured from its middle
+    k = np.linspace(0, 1.05, 420)[None]
+    x, y = k * np.sin(th)[:, None], k * np.cos(th)[:, None] + c
+    inside = np.zeros((n, k.size), bool)
+    for a, l, w in [(s * a, l, w) for a, l, w in lobes for s in ((1, -1) if a else (1,))]:
+        t = (x * math.sin(math.radians(a)) + y * math.cos(math.radians(a))) / l
+        d = np.abs(x * math.cos(math.radians(a)) - y * math.sin(math.radians(a))) / l
+        q = np.clip(t, 0, 1)
+        edge = saw * (q * teeth % 1.0 - 0.6) * (q > 0.25) if saw >= 0 else saw * np.cos(2 * np.pi * q * teeth)
+        h = w * np.sin(np.pi * q**full) ** 0.85 * (1 + edge) + 0.02 * (q < 0.5)
+        inside |= (t > -0.02) & (t < 1 - notch * np.exp(-((d / 0.06) ** 2))) & (d < h)
+    r = np.where(inside.all(1), 1, np.argmin(inside, 1) / k.size * 1.05)
+    veins = [(s * a, l * 0.88) for a, l, _ in lobes for s in ((1, -1) if a else (1,))]
+    return th, np.maximum(r, 0.03), c, veins
+
+
+def leaf(name="leaf", kind="maple", size=0.10, coat=None, warm=None, back=None, vein=None, ink=None, stalk=0.55):
+    """one leaf that plays a part (the many in the wind are fx.Leaves): a Puppet that lies flat, face up, tip to -Y, turning about the foot of its blade.
+    size: from there to the tip. kinds: maple plane oak beech willow ginkgo petal. coat, and warm round the veins: its colours if not the usual ones.
+    pose: at, turn, curl (0 flat, .3 alive, 1 dry). Let it fall with motion.flutter"""
+    from rig import Puppet, T
+
+    dark = lambda c, k: tuple(int(v * k) for v in c)
+    coat, warm = (coat, warm) if coat else LEAVES[kind][-2:]
+    stalk = 0.04 if kind == "petal" else stalk
+    ink = ink or dark(coat, 0.46)
+    m = lambda n, c, **k: mat(f"{name} {n}", c, ink=ink, smooth=True, **k)
+    FACE, WARM = m("face", coat), m("warm", warm or coat)
+    BACK, STEM = m("back", back or tuple(int(v * 0.8 + 50) for v in coat)), m("stem", dark(coat, 0.72))
+    th, r, c, veins = _outline(kind)
+    k = np.linspace(0.002, 1, 9)[:, None]
+    X, Y = k * r * np.sin(th), k * r * np.cos(th) + c
+    vein = vein or dark(coat, 0.66)
+
+    def blade(W, pose):
+        A, u = W["root"], pose.get("curl", 0.3)
+        z = u * (0.55 * np.abs(X) ** 1.6 + 0.30 * (Y - 0.3) ** 2 - 0.10 + 0.05 * np.sin(5 * th) * k**2)
+        P = np.stack([X * (1 - 0.25 * u * np.abs(X)), -Y, z], -1) * size
+        g = sheet((P @ A[:3, :3].T + A[:3, 3])[:, ::-1], FACE, 0, BACK, wrap=True, per=1, th=0.012 * size)
+        inv = np.linalg.inv(A)
+        lp = lambda Q: (Q @ inv[:3, :3].T + inv[:3, 3]) / size
+        if warm:
+
+            def skin(Q, cls, pid):
+                q = lp(Q)
+                a, d = np.arctan2(q[:, 0], -q[:, 1] - c), np.hypot(q[:, 0], q[:, 1] + c)
+                near = d < np.interp(a, th, r) * (0.52 + 0.16 * (fbm(np.c_[q[:, :2], 0 * a] + 3, 5.0, 2, 11) - 0.5) * 2)
+                return np.where((cls == FACE) & near, WARM, cls), pid
+
+            g.skin = skin
+
+        def brush(Q, C, L, px, scene):
+            q = lp(Q)
+            x, y, px = q[:, 0], -q[:, 1], px / size
+            for a, l in veins:
+                s, e = math.sin(math.radians(a)), math.cos(math.radians(a))
+                C = dab(C, pen(x, y, [(0, 0), (s * l * 0.5, e * l * 0.5), (s * l, e * l)], (0.030, 0.020, 0.006)), px, vein, L, 0.85)
+            if len(veins) == 1 and kind != "petal":  # side veins of a plain blade
+                for y0 in np.arange(0.14, 0.82, 0.11):
+                    for s in (1, -1):
+                        w = 0.1 + 0.9 * np.interp(math.atan2(0.25, y0 + 0.10 - c), th, r)
+                        C = dab(C, pen(x, y, [(0, y0), (s * w * 0.55, y0 + w * 0.42)], (0.012, 0.004)), px, vein, L, 0.7)
+            return C
+
+        g.brush = brush
+        return g
+
+    v = np.linspace(0, 1, 9)
+    s = tube(np.stack([0.10 * v**2, stalk * v - 0.02, 0.10 * v**1.5], 1) * size, np.interp(v, (0, 1), (0.016, 0.024)) * size, STEM, 0, 8)
+    p = Puppet(name, {"root": (None, (0, 0, 0))}, [("stalk", "root", s)], {"blade": blade}, lambda q, pup: {"root": T(*q.get("at", (0, 0, 0)), *q.get("turn", (0, 0, 0)))})
+    p.rest = dict(turn=(48, 0, 0), curl=0.3)
+    p.poses = [dict(turn=(48, r, z), curl=q) for r, z, q in ((40, 20, 0.3), (-40, -30, 0.5), (0, 90, 0.2), (150, 0, 0.6))]
+    return p
 
 
 def tufts(P, N, rng, size=0.10, per=5, cls=MOSS, lush=1.0):

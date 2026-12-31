@@ -116,6 +116,26 @@ def wind(t, T=3.0, a=(1.3, 0.5, 0)):
     return np.array(a, float) * (math.sin(w * t) + 0.5 * math.sin(2 * w * t + 1))
 
 
+def flutter(t, a, b, T, swings=None, wide=0.35, face=40, tilt=46, spin=70, rest=(4, 0, 0), curl=0.3):
+    """a leaf, a petal, a feather coming down from a to b in T seconds: it swings from side to side like a cradle, hangs at the end of every swing and
+    dives in between; from T on it lies at b, turned as rest says. b may move meanwhile: st.at(*deer.crown, deer). swings: how many, wide: how far,
+    face: how much its upper side leans to the camera, spin: degrees a second about its own middle. A pose for plants.leaf: at, turn, curl"""
+    from rig import rot
+    from scipy.spatial.transform import Rotation as R
+
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    u = min(max(t / T, 0.0), 1.0)
+    n = swings or max(1, round(abs(a[2] - b[2]) / (1.7 * wide)))
+    f, w = 2 * math.pi * n * u, sm(0, 0.12, u) * (1 - sm(0.74, 1.0, u))
+    p = a + (b - a) * np.array([ease(u), ease(u), u + 0.92 * w * math.sin(2 * f) / (4 * math.pi * n)])
+    p[0] += wide * w * math.sin(f)
+    p[1] += 0.4 * wide * w * math.sin(0.5 * f + 0.8)
+    M = rot(face + 12 * math.sin(f + 1.1)) @ rot(0, -tilt * math.sin(f)) @ rot(0, 0, spin * (u - 0.5) * T + 14 * math.sin(f - 0.6))
+    q = R.from_matrix(M[:3, :3].T @ rot(*rest)[:3, :3]).as_rotvec() * sm(0.80, 1.0, u)
+    M = R.from_matrix(M[:3, :3]) * R.from_rotvec(q)
+    return dict(at=tuple(p), turn=tuple(M.as_euler("xyz", degrees=True)), curl=curl * (0.7 + 0.8 * abs(math.cos(f)) * w))
+
+
 def walk(t, speed=1.0, stride=0.62, width=0.09, lift=0.10, at=(0, 0, 0), toe=0.0, bob=0.022):
     """a walk along -Y whose feet stay where they land. Returns pel height and offset, feet and turns, to be merged into a pose.
     t: seconds, speed: units a second, stride: units per step, width: half the gap between the feet"""

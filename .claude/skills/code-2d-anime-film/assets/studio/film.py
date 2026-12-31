@@ -1,7 +1,7 @@
 """Runner: draws cels and shoots frames, cut by cut. The cuts live in cuts*.py, in the order they are written there.
 
 python film.py list                        the cuts and how far they are
-python film.py cel c03 [worker workers]    draw all cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py, cast*.py, animals.py or birds.py has changed; FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
+python film.py cel c03 [worker workers]    draw all cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py, cast*.py, animals, birds, plants or motion has changed; FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
 python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
 python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
 python film.py shoot c03 [from to step]    composite frames
@@ -39,9 +39,9 @@ def cpath(c, layer, i):
 
 
 def recipe(c):
-    """a fingerprint of all that the drawings of a cut are made from: cels(), and every function and value of cuts*.py, cast*.py, animals.py and birds.py it leads to. shoot() is not part of it"""
+    """a fingerprint of all that the drawings of a cut are made from: cels(), and every function and value of cuts*.py, cast*.py, animals, birds, plants and motion it leads to. shoot() is not part of it"""
     k, seen, out = CUTS[c], set(), []
-    own = lambda m: os.path.basename(getattr(sys.modules.get(m), "__file__", None) or "").startswith(("cuts", "cast", "animals", "birds"))
+    own = lambda m: os.path.basename(getattr(sys.modules.get(m), "__file__", None) or "").startswith(("cuts", "cast", "animals", "birds", "plants", "motion"))
     names = lambda q: {*q.co_names, *(n for x in q.co_consts if isinstance(x, types.CodeType) for n in names(x))}
 
     def walk(f, holder=None):

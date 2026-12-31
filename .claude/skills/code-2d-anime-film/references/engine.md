@@ -56,7 +56,7 @@ class A1:
 
 - Z 向上；角色建模时脸朝 **-Y**，它的左手是 +X；相机从 -Y 往 +Y 看。单位默认 1 = 1 米，巨物用 1 = 2 米并设 `Stage(unit=2)`。
 - `turn=(0, 0, 90)` 向画面右走，这时镜头看到的是它的**右侧**（-X）。门、花纹、把手要做在朝镜头那一侧。
-- 光的预设 `cel.LIGHT`：dawn、ray、gold、noon、cloudy、dusk、night，样子见 `animals.jpg` 最后一行。用 `dict(LIGHT["gold"], key=…)` 微调，全片一份。
+- 光的预设 `cel.LIGHT`：dawn、ray、gold、noon、cloudy、dusk、night，样子见 `animals.jpg` 末尾。用 `dict(LIGHT["gold"], key=…)` 微调，全片一份。
 - 转角色，不转相机：`LIGHT` 的太阳是按这台相机放在左上方的，转相机影子就和画对不上。
 - 飞的、游的东西头要朝着去的方向。画反了自己很难发现，专门看一次。
 - 离开的镜头给 3/4 背面：正后方看，什么角色都只剩一个圆盘。
@@ -71,6 +71,7 @@ class A1:
 | 箱、砖 | `rbox` 圆角方块 |
 | 会弯会挤的身体 | `soft(ball, limb …)`，每张画重新熔成一体，关节像肉，不用蒙皮。放进 `live={名: f(W, pose) -> M}`：`W[关节]` 是世界矩阵，返回的网格、`skin` 和 `brush` 收到的点都是**世界坐标** |
 | 布、旗、鳍、薄翼 | 点阵 + `Hang` + `sheet` |
+| 一片会演戏的叶子、花瓣 | `plants.leaf("leaf", "maple")`，还有 plane oak beech willow petal ginkgo；落下来用 `st.pose(a, flutter(t, 从, 到, 秒数))`，两头悬停、中间滑落，准时落在“到” |
 | 尾巴、须、触角 | 一串点 + `Hang` + `tube`；点阵写成姿势的函数，尾巴就能绕着身子睡 |
 | 大片花纹 | `m.skin` 按位置分色 |
 | 眼、嘴、字 | `m.brush` + `dab` / `pen`，按像素画，放多大都不锯齿 |

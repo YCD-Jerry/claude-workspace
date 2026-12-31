@@ -1,7 +1,7 @@
 """Repairs to a painting, spot by spot, instead of throwing it away. Spots are x,y,r as film.py grid shows them.
 
   python retouch.py cover valley 1580,112,24 1536,182,20     small stray dabs are closed from their edges, at once
-  python retouch.py clone valley 997,505,60 700,505        the stamp: a round piece copied from 700,505, its tone fitted. Water, sky, walls, leaves
+  python retouch.py clone valley 997,505,60 700,505        the stamp: a round piece copied from 700,505, its tone fitted. Water, sky, walls, leaves. Then the next pair
   python retouch.py redo valley 640,300,160                  larger mistakes: the painter fills only these spots, to fit what is around them ..
   python retouch.py paste valley                             .. and, when valley_redo.png is there, only the spots are pasted back
 The first version stays in paint/raw/."""
@@ -42,7 +42,7 @@ def cover(n, *spots):
     print("covered", len(spots), "spots on", n)
 
 
-def clone(n, spot, source):
+def clone(n, spot, source, *more):
     """the stamp: a round piece from elsewhere in the picture, its tone fitted to the new place"""
     a, to = load(n)
     (x, y, r), (u, v, _) = to([float(q) for q in spot.split(",")]), to([float(q) for q in (source + ",0").split(",")[:3]])
@@ -55,6 +55,8 @@ def clone(n, spot, source):
     out = cv2.seamlessClone(b.astype(np.uint8), a.astype(np.uint8), m, (X + bw // 2, Y + bh // 2), cv2.NORMAL_CLONE)
     cv2.imwrite(f"{PAINT}/{n}.png", out)
     print("stamped", spot, "with", source, "on", n)
+    if more:
+        clone(n, *more)
 
 
 def redo(n, *spots):

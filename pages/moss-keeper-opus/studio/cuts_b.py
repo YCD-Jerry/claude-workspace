@@ -95,6 +95,7 @@ class C09:
         s.J = pts_load("c09", "pts"); b = s.b = bg("bg09t", s.w, s.h); k = 1920 / 1088; g = np.mgrid[0:s.h, 0:s.w].astype(np.float32); s.Y, s.X = g
         P = lambda *q: poly([(x * k, y * k) for x, y in q], 1.0, s.w, s.h)
         s.m = np.clip(P((0, 0), (302, 0), (270, 140), (262, 330), (246, 520), (222, 720), (232, 860), (268, 960), (300, 985), (0, 1216)) + P((822, 0), (1088, 0), (1088, 1216), (760, 1216), (770, 985), (852, 950), (896, 860), (900, 700), (884, 520), (846, 270)), 0, 1)
+        n1, n2 = (field(13, 13, 0, 0, q, 2, 60 + q, s.w, s.h) - .5 for q in (0, 7)); s.m = cv2.remap(s.m, s.X + n1 * 22, s.Y + n2 * 22, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)      # mossy bark, not a cut
         s.g = grassline([0, 480, 620, 800, 960, 1120, 1300, 1480, 1700, 1920], [1740, 1712, 1742, 1770, 1792, 1764, 1752, 1722, 1700, 1690], seed=7, blade=40, thick=3.6, dens=1.2, w=s.w, h=s.h); s.low = np.concatenate([b[44:], b[-1:].repeat(44, 0)])
         # dust, simulated once
         D, F = fx.Plume(3), fx.Plume(8); E = [fx.Soil(20 + i) for i in range(2)]; s.dust = []; s.earth = []
@@ -118,8 +119,8 @@ class C09:
         if s.J is None: s.still()
         i = f // 2; d = f - f % 2; t = d / 24; q = s.J[str(d)]; w, h = s.w, s.h; a = s.b
         tone = [(.98, .88, .70), (.88, .77, .63), (.72, .63, .57), (.58, .51, .52)]
-        Db, Df = s.dust[d]; C, A = fx.smoke(Db, [tuple(v * .90 for v in q_) for q_ in tone], w=w, h=h, soft=3.0, calm=.75); a = a * (1 - A[..., None] * .84) + C * .84
-        C, A = cel("c09", "robot", i, "auto", w, h); k = 1 - s.m
+        Db, Df = s.dust[d]; C, A = fx.smoke(Db, [tuple(v * .90 for v in q_) for q_ in tone], w=w, h=h, soft=3.0, calm=.75); k = 1 - s.m; q_ = (.84 * k)[..., None]; a = a * (1 - A[..., None] * q_) + C * q_
+        C, A = cel("c09", "robot", i, "auto", w, h)
         # air between us and it, warm toward the gap in the leaves
         hz = np.clip(.03 + .20 * sm(1350, 1820, s.Y) + (field(560, 200, t * 14, 0, t * .15, seed=4, w=w, h=h) - .5) * .20, 0, .6)[..., None]; air = np.float32([.80, .71, .52]) * (1 - .22 * sm(900, 1700, s.Y))[..., None]
         a = over(a, C * (1 - hz) + air * hz, A * k)

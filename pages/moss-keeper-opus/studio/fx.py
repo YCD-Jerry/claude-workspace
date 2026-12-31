@@ -56,7 +56,7 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw, calm):
                 a = 1.0 if a > 1 else a
                 if dis > 0:
                     # breaks up into holes and shreds as it thins out
-                    n = .62 * _vn(u / r * 2.3 + 5, v / r * 2.3 + 5, sd + 3, s1 + 2) + .38 * _vn(u / r * 6.1, v / r * 6.1, sd + 5, s1 + 3)
+                    w6 = .38 * min(1.0, max(.25, r / 110)); n = (1 - w6) * _vn(u / r * 2.3 + 5, v / r * 2.3 + 5, sd + 3, s1 + 2) + w6 * _vn(u / r * 6.1, v / r * 6.1, sd + 5, s1 + 3)
                     if k3 > 0: n += k3 * .34 * (_vn(u / r * 14., v / r * 14., sd + 8, s1 + 6) - .5)
                     k = (n + (1 - q / (r * lob)) * .55 - dis * 1.25) * r * .5
                     if k <= 0: continue
@@ -80,12 +80,33 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw, calm):
                 A[y, x] = A[y, x] + (1 - A[y, x]) * a
 
 
+def _tidy(C, A, P):
+    """what nobody would ink: crumbs along the edge, cracks and pinholes in the body. a gap takes the colour next to it.
+    small is measured against the puffs around it, so the thin far end of a trail stays"""
+    def small(m, con, share, top):
+        n, L, S, c = cv2.connectedComponentsWithStats(m, connectivity=con); k = np.flatnonzero(S[:, 4] < top); k = k[k > 0]
+        if not len(k): return None
+        r = np.where(np.hypot(c[k, None, 0] - P[None, :, 0], c[k, None, 1] - P[None, :, 1]) < 1.4 * P[None, :, 2], P[None, :, 2], 0).max(1); k = k[S[k, 4] < share * math.pi * r * r]; t = np.zeros(n, bool); t[k] = True; return t[L] if len(k) else None
+    z = (A.size / 2073600) ** .5; m = (A > .5).astype(np.uint8); grow = np.ones((3, 3), np.uint8); k = small(m, 8, .16, 1500 * z)
+    if k is not None: q = (cv2.dilate(k.astype(np.uint8), grow) > 0) & ((m == 0) | k); A[q] = 0; C[q] = 0; m[k] = 0
+    e = int(min(5, .05 * np.median(P[:, 2]))); u = m
+    if e > 0: u = cv2.morphologyEx(cv2.copyMakeBorder(m, 9, 9, 9, 9, cv2.BORDER_REPLICATE), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * e + 1, 2 * e + 1)))[9:-9, 9:-9]
+    k = small(1 - u, 4, .30, 2600 * z); f = (u > 0) & (m == 0)
+    if k is not None: f |= k
+    if not f.any(): return
+    q = cv2.dilate(f.astype(np.uint8), grow); b = (q > 0) | (A <= .5); g = np.flatnonzero(~b)
+    if not len(g): return
+    _, N = cv2.distanceTransformWithLabels(b.astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); src = np.zeros(N.max() + 1, np.int64); src[N.ravel()[g]] = g      # nearest solid pixel
+    i = np.flatnonzero(f); j = src[N.ravel()[i]]; a_ = A.ravel()[j]; C.reshape(-1, 3)[i] = C.reshape(-1, 3)[j]; A.ravel()[i] = a_
+
+
 def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H, soft=0.0, calm=0.0):
     """returns premultiplied colour and alpha. soft: airbrushed edge in px"""
     C = np.zeros((h, w, 3), np.float32); A = np.zeros((h, w), np.float32)
     P = np.asarray(puffs, np.float64)
     if len(P) and P.shape[1] == 9: P = np.concatenate([P, ((P[:, 1] + P[:, 2] * .25) * .9)[:, None]], 1)
     if len(P): _puffs(C, A, np.full((h, w), -1e9, np.float32), P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw), float(calm))
+    if len(P): _tidy(C, A, P)
     if soft and len(P): C, A = cv2.GaussianBlur(C, (0, 0), soft), cv2.GaussianBlur(A, (0, 0), soft)
     return C, A
 

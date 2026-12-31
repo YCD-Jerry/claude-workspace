@@ -58,4 +58,8 @@ gold.
 - A trail should age, not tear: the edge softens, it spreads on the wind, then it takes on the colour of the sky.
 - Shake angles in degrees and places in metres. Mixed up, a hand jumps between two poses, and an average
   difference check does not see it. `check.py swing` does.
+- Smoke also needs an inker's eraser: no crumbs, no pinholes. Small is measured against the puffs around it,
+  so a thin far trail survives. A ring of wind must thin into mist before it leaves the frame, or it freezes into icicles.
+- A small bird needs the same care as the giant. One soft form for body and head, plumage painted by the pixel,
+  four wing drawings (up, coming down, down, wrists bent), and an angle where eye and beak stay in sight.
 - Look at stills full size. Contact sheets hide half of the faults.

@@ -60,10 +60,10 @@ class C12:
             t = f / 24
             if f >= s.f0 - 3:
                 # a low heap that boils out of the clearing and spills between the trees
-                b = max(f - s.f0, 0); T_.emit(3, cx, cy - 2, g.normal() * 60, -44 - 84 * g.random() * math.exp(-b / 80), (12, 26), (1.4, 2.8), 50, 9, 2.5, 1.0, 15, .12, t, .4)
-                T_.emit(4, cx, cy + 20, (-1) ** f * g.uniform(20, 215), g.uniform(-16, 12), (11, 22), (1.4, 2.8), 52, 12, 2.3, 1.2, 5, .06, t, .35, flat=(.62, .9))
-                for i, p in enumerate(T_.p[-7:]):                             # no puff strays off alone, and the quick ones do not outlive the heap
-                    k = 82 if i < 3 else 120; p[0] = cx + float(np.clip(p[0] - cx, -k, k)); p[2] = float(np.clip(p[2], -k * .7, k * 1.5 if i > 2 else k * .7)) if i < 3 or p[2] > 0 else max(p[2], -150.0); p[5] *= min(1.0, 1.32 - abs(p[3]) / 190)
+                b = max(f - s.f0, 0); n_ = 2 - f % 2; T_.emit(n_, cx, cy - 4, g.normal() * 60, -44 - 84 * g.random() * math.exp(-b / 80), (20, 40), (1.5, 2.9), 46, 9, 2.1, 1.0, 15, .10, t, .4)
+                T_.emit(2, cx, cy + 18, (-1) ** f * g.uniform(20, 205), g.uniform(-16, 12), (17, 32), (1.5, 2.9), 52, 12, 2.1, 1.2, 5, .06, t, .35, flat=(.66, .92))
+                for i, p in enumerate(T_.p[-n_ - 2:]):                             # no puff strays off alone, and the quick ones do not outlive the heap
+                    up = i < n_; k = 78 if up else 112; p[0] = cx + float(np.clip(p[0] - cx, -k, k)); p[2] = float(np.clip(p[2], -k * .7, k * .7 if up else k * 1.5)) if up or p[2] > 0 else max(p[2], -150.0); p[5] *= min(1.0, 1.32 - abs(p[3]) / 190)
             T_.step(1 / 24, 28); s.fr.append(T_.draw(t))            # the breeze takes it to the right
         s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
         # crowns that stand in front of the clearing hide the foot of the smoke (traced from the painting, x 2.2 from 640, 520)
@@ -89,14 +89,15 @@ class C12:
             low = np.exp(-((p + w * 2.2) / (w * 1.0)) ** 2) * .30 * fade; a = a * (1 - low[..., None] * np.float32([1, .82, .62])); a = a * (1 - pale[..., None] * .58) + np.float32([.93, .97, .74]) * (pale[..., None] * .58)
         a, fr = (view(v, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z) for v in (a, fr))
         if on:
-            k = math.exp(-t * .34); o = .97
+            k = math.exp(-t * .34); th = float(sm(38, 60, d)); o = .97 * (1 - .82 * th) * (1 - float(sm(58, 66, d)))      # air again: it thins into mist as it spreads
             if s.rk != d: s.rg = fx.ring((cx - 960) * z + 960, (cy - 540) * z + 540, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5) if R_ < 2300 else (np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)); s.rk = d
             C, A = (cv2.warpAffine(v, np.float32([[1, 0, zx - (cx - 960) * z - 960], [0, 1, zy - (cy - 540) * z - 540]]), (W, H), borderMode=cv2.BORDER_REPLICATE) for v in s.rg)
+            if th > .05: C, A = (cv2.GaussianBlur(v, (0, 0), 6 * th) for v in (C, A))
             if d == s.f0: C, A = s.burst(zx, zy, 120)
             Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
             for m, c in s.spray(d, zx, zy, z): a = a * (1 - m[..., None]) + c * m[..., None]
         g_ = 1 + 1.0 * (1 - float(sm(14, 30, d))); T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z * g_, *k_) for x, y, r_, *k_ in s.fr[d]] if d > s.f0 else []          # born as one mass, not as single balls
-        gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
+        gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f)) - .52 * float(sm(s.f0 + 6, s.f0 + 26, f))) * (1 + .1 * math.sin(d * 2.1))
         if on:                                                          # dust creeps out between the trunks and hangs there; it seats the heap in the forest
             b = f - s.f0; u = ((X - zx) / (150 + 3.6 * b)) ** 2 + ((Y - zy - 14) / (46 + .95 * b)) ** 2; n = field(300, 74, -d * 2.4, 0, d * .012, 4, 12)
             h_ = np.exp(-u) * np.clip((n - .30) * 2.6, 0, 1) * min(1.0, b / 14) * (1 - .55 * fr); a = a * (1 - h_[..., None] * .62) + np.float32([.80, .79, .74]) * (h_[..., None] * .62)

@@ -59,7 +59,7 @@ def shake(p, t, amp, seed=0, keys=("pel", "torso", "head")):
     """tremor on the drawings themselves"""
     r = np.random.default_rng(int(t * 24) * 7 + seed); q = dict(p)
     for k in keys:
-        if k in q: q[k] = tuple(np.array(q[k]) + r.normal(size=3) * amp * (.03 if k == "pel" else .5))
+        if k in q: q[k] = tuple(np.array(q[k]) + r.normal(size=3) * amp * (.5 if k in ("torso", "head", "neck", "bells") else .022))          # angles in degrees, places in units of 2 m
     return q
 
 

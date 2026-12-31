@@ -28,11 +28,13 @@ def _cell(x, y, z, s):
 
 
 @njit(cache=True, parallel=True, fastmath=True)
-def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
+def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw, calm):
     """billowing smoke, puff by puff, back to front. every puff is a ball grown over with smaller billows
     that scallop the outline and carry their own hard-edged shade.
     neighbours grow into each other through a depth buffer, so a plume reads as one body.
-    P rows: x y r seed squash rot shade dissolve alpha depth(px).  tones: 4 flat colours light->dark"""
+    P rows: x y r seed squash rot shade dissolve alpha depth(px).  tones: 4 flat colours light->dark.
+    calm 0-1: broad light and shade over each puff instead of many small flecks"""
+    big, sml, fin = .55 + .75 * calm, 1.05 - .40 * calm, 1 - .75 * calm
     h, w = A.shape
     for i in range(P.shape[0]):
         x0, y0, r, sd, sq, rot, shd, dis, op, zc = P[i]
@@ -63,8 +65,8 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
                 if zs < Zb[y, x]: continue
                 if a > .5: Zb[y, x] = zs
                 X, Y = u / (r * lob), v / (r * lob)
-                _, bx, by, bz = _cell(X * fr + 40, Y * fr + 40, nz * fr + mo + 40, s2); mx, my, mz = X * .55 + bx * 1.05, Y * .55 + by * 1.05, nz * .55 + bz * 1.05
-                if r > 70: _, bx, by, bz = _cell(X * fr * 2.4 + 40, Y * fr * 2.4 + 40, nz * fr * 2.4 + mo + 40, s2 + 1); mx += bx * .34; my += by * .34; mz += bz * .34
+                _, bx, by, bz = _cell(X * fr + 40, Y * fr + 40, nz * fr + mo + 40, s2); mx, my, mz = X * big + bx * sml, Y * big + by * sml, nz * big + bz * sml
+                if r > 70: _, bx, by, bz = _cell(X * fr * 2.4 + 40, Y * fr * 2.4 + 40, nz * fr * 2.4 + mo + 40, s2 + 1); mx += bx * .34 * fin; my += by * .34 * fin; mz += bz * .34 * fin
                 if k3 > 0: _, bx, by, bz = _cell(X * fr * 5.3 + 40, Y * fr * 5.3 + 40, nz * fr * 5.3 + mo + 40, s2 + 2); mx += bx * .24 * k3; my += by * .24 * k3; mz += bz * .24 * k3
                 m = math.sqrt(mx * mx + my * my + mz * mz) + 1e-6; mx, my, mz = mx / m, my / m, mz / m
                 gx, gy = mx * c - my * sq * s, mx * s + my * sq * c               # back to the picture
@@ -78,12 +80,12 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
                 A[y, x] = A[y, x] + (1 - A[y, x]) * a
 
 
-def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H, soft=0.0):
+def smoke(puffs, tones, line=None, light=(.55, -.62, .55), lw=0.0, w=W, h=H, soft=0.0, calm=0.0):
     """returns premultiplied colour and alpha. soft: airbrushed edge in px"""
     C = np.zeros((h, w, 3), np.float32); A = np.zeros((h, w), np.float32)
     P = np.asarray(puffs, np.float64)
     if len(P) and P.shape[1] == 9: P = np.concatenate([P, ((P[:, 1] + P[:, 2] * .25) * .9)[:, None]], 1)
-    if len(P): _puffs(C, A, np.full((h, w), -1e9, np.float32), P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw))
+    if len(P): _puffs(C, A, np.full((h, w), -1e9, np.float32), P, np.asarray(tones, np.float32), np.asarray(tones[-1] if line is None else line, np.float32), *map(float, light), float(lw), float(calm))
     if soft and len(P): C, A = cv2.GaussianBlur(C, (0, 0), soft), cv2.GaussianBlur(A, (0, 0), soft)
     return C, A
 
@@ -151,7 +153,7 @@ class Cloud3:
 def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     """is there mist at height z above this spot? also the distance behind the front"""
     gy = (y0 + z * up) / q; r = (abs(x) ** 2.4 + abs(gy) ** 2.4) ** (1 / 2.4) + 1e-6; p = r - R      # a little fuller than an ellipse, or its ends look like an eye's
-    br = min(1.0, max(0.0, (t - .7) * .62))
+    br = min(.52, max(0.0, (t - .7) * .52))
     if p > wf * (2.2 + 3.2 * br) or p < -lb * 3.4 - wf * 3 * br: return False, p
     a, b = x / r, gy / r; K = 7.5      # br: the tired wall wears through where it is thin, and the wind combs the rest into streaks
     am = .16 + 1.62 * max(0.0, _vn(a * K * .42 + 40, b * K * .42 + 40, t * .45 + 9, sd + 7) - .12) 
@@ -159,7 +161,8 @@ def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
     e = a * a * a * a; p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0 * (1 - .85 * e) - R * .02 * e * e
     if am <= 0: return False, p
     c0, _, _, _ = _cell(a * K + 40, b * K + 40, z / (hh * 1.5) + t * .7 + 40, sd); c1, _, _, _ = _cell(a * K * 2.4 + 40, b * K * 2.4 + 40, z / (hh * .62) + t * 1.2 + 40, sd + 1); b0, b1 = 1 - min(c0, 1.0), 1 - min(c1, 1.0); F = am * (.42 + .85 * b0 + .42 * b1)
-    s = .58 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 1.3) + t * .8, sd + 3) + .42 * _vn(a * K * 6.0, b * K * 6.0, p / (lb * .8) + t * 1.3, sd + 4)
+    gap = r * q / math.sqrt(a * a + b * b * q * q) / K; h1 = min(1.0, max(0.0, (gap / 6.5 - 3.0) * .4)); h2 = min(1.0, max(0.0, (gap / 11.0 - 3.0) * .4))      # px between strands: no hair finer than a pencil line
+    s = .30 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 2.6) + t * .8, sd + 3) + .36 * (.5 + h1 * (_vn(a * K * 6.5, b * K * 6.5, p / (lb * 2.2) + t * 1.1, sd + 4) - .5)) + .34 * (.5 + h2 * (_vn(a * K * 11.0, b * K * 11.0, p / (lb * 1.8) + t * 1.3, sd + 5) - .5))      # strands drawn out behind
     if br > 0: F *= 1 - br + br * min(1.25, max(0.0, (.45 * s + .55 * _vn(a * K * 9.0, b * K * 9.0, p / (lb * .9) + t * 1.1, sd + 6) - .33 - .16 * br) * 6.5))
     if F <= 0: return False, p
     if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
@@ -187,11 +190,12 @@ def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
     return Z, D
 
 
-def ring(cx, cy, q, R, hh, wf, lb, t, tear=0.0, seed=3, tones=((1.0, .965, .86), (.93, .90, .82), (.74, .78, .79), (.58, .66, .72)), w=W, h=H, st=2):
+def ring(cx, cy, q, R, hh, wf, lb, t, tear=0.0, seed=3, tones=((1.0, .965, .86), (.93, .90, .82), (.74, .78, .79), (.58, .66, .72)), w=W, h=H):
     """flat-toned mist wall: premultiplied colour, alpha"""
-    Z, D = _ring(h, w, st, float(cx), float(cy), q, float(R), hh, wf, lb, t, tear, seed); A = (Z > 0).astype(np.float32); V = cv2.GaussianBlur(A, (0, 0), 1.7) + 1e-4; B = cv2.GaussianBlur(Z, (0, 0), 1.7) / V; gx = cv2.Sobel(B, cv2.CV_32F, 1, 0, ksize=5) / 128; gy = cv2.Sobel(B, cv2.CV_32F, 0, 1, ksize=5) / 128
-    m = np.sqrt(gx * gx + gy * gy + .5); l = (-gx * .90 + gy * .10) / m + B / (hh * 1.5) * .62 - .30; l = cv2.GaussianBlur(l * A, (0, 0), 1.4) / V; T = np.asarray(tones, np.float32); C = np.where((l > .42)[..., None], T[0], np.where((l > .05)[..., None], T[1], np.where((l > -.42)[..., None], T[2], T[3])))
-    a = A * np.where(D < -lb * 1.1, .70, np.where(D < -lb * .5, .88, 1.0)).astype(np.float32); C, a = cv2.GaussianBlur(C * a[..., None], (0, 0), .8), cv2.GaussianBlur(a, (0, 0), .8); return cv2.resize(C, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1), cv2.resize(a, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
+    Z, D = _ring(h, w, 1, float(cx), float(cy), q, float(R), hh, wf, lb, t, tear, seed); a = (Z > 0).astype(np.float32); A, Z = (cv2.resize(v, (w // 2, h // 2), interpolation=cv2.INTER_AREA) for v in (a, Z))
+    V = cv2.GaussianBlur(A, (0, 0), 1.7) + 1e-4; B = cv2.GaussianBlur(Z, (0, 0), 1.7) / V; gx = cv2.Sobel(B, cv2.CV_32F, 1, 0, ksize=5) / 128; gy = cv2.Sobel(B, cv2.CV_32F, 0, 1, ksize=5) / 128
+    m = np.sqrt(gx * gx + gy * gy + .5); l = (-gx * .90 + gy * .10) / m + B / (hh * 1.5) * .62 - .30; l = cv2.GaussianBlur(l * A, (0, 0), 1.4) / V; l = cv2.resize(l, (w, h), interpolation=cv2.INTER_CUBIC); T = np.asarray(tones, np.float32); C = np.where((l > .42)[..., None], T[0], np.where((l > .05)[..., None], T[1], np.where((l > -.42)[..., None], T[2], T[3])))
+    a = cv2.GaussianBlur(a * np.interp(D / lb, [-2.2, -1.2, -.55, -.2], [.16, .42, .80, 1.0]).astype(np.float32), (0, 0), .85); return cv2.GaussianBlur(C, (0, 0), .8) * a[..., None], a
 
 
 # pouring soil --------------------------------------------------------------------------

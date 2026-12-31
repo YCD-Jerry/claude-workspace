@@ -32,11 +32,12 @@ def jets(st, bl, legs=True, reach=6.0):
 # the ring of wind ----------------------------------------------------------------------------
 @cut("c12", 96)
 class C12:
+    TONE = [(1.0, .95, .84), (.90, .85, .81), (.71, .71, .78), (.52, .55, .67)]                         # sun from the upper right, forest shade below
     c, q, f0 = (984, 660), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
 
-    def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 420 * (1 - math.exp(-3.0 * t)) + 215 * t
+    def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 420 * (1 - math.exp(-3.0 * t)) + 330 * t + 62 * t * t      # sweeps out over the camera and off to the hills
 
-    def __init__(s): s.fr = None
+    def __init__(s): s.fr = s.rk = None
 
     def spray(s, d, zx, zy, z):
         """leaves torn off the crowns ride the front, lag behind it and drop"""
@@ -53,34 +54,46 @@ class C12:
             t = f / 24
             if f >= s.f0 - 3:
                 # a low heap that boils out of the clearing and spills between the trees
-                b = max(f - s.f0, 0); T_.emit(3 if b < 34 else 2, cx, cy - 4, g.normal() * 46, -40 - 78 * g.random() * math.exp(-b / 46), (11, 23), (1.1, 2.4), 34, 7, 2.5, 1.1, 14, .12, t, .4)
-                T_.emit(3 if b < 20 else 2, cx, cy + 9, (-1) ** f * g.uniform(50, 215) * math.exp(-b / 60), g.uniform(-14, 6), (8, 17), (.9, 2.0), 40, 6, 2.2, 1.5, 4, .06, t, .35, flat=(.62, .9))
-            T_.step(1 / 24, 40); s.fr.append(T_.draw(t))            # the breeze takes it to the right
+                b = max(f - s.f0, 0); T_.emit(3, cx, cy - 2, g.normal() * 60, -44 - 84 * g.random() * math.exp(-b / 80), (12, 26), (1.4, 2.8), 50, 9, 2.5, 1.0, 15, .12, t, .4)
+                T_.emit(4, cx, cy + 20, (-1) ** f * g.uniform(20, 215), g.uniform(-16, 12), (11, 22), (1.4, 2.8), 52, 12, 2.3, 1.2, 5, .06, t, .35, flat=(.62, .9))
+                for i, p in enumerate(T_.p[-7:]):                             # no puff strays off alone, and the quick ones do not outlive the heap
+                    k = 82 if i < 3 else 120; p[0] = cx + float(np.clip(p[0] - cx, -k, k)); p[2] = float(np.clip(p[2], -k * .7, k * 1.5 if i > 2 else k * .7)) if i < 3 or p[2] > 0 else max(p[2], -150.0); p[5] *= min(1.0, 1.32 - abs(p[3]) / 190)
+            T_.step(1 / 24, 28); s.fr.append(T_.draw(t))            # the breeze takes it to the right
         s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
+        # crowns that stand in front of the clearing hide the foot of the smoke (traced from the painting, x 2.2 from 640, 520)
+        def tree(x, y0, y1, w, n=9):                                      # a spruce: boughs hang out and step back in
+            u = np.linspace(0, 1, n); L = [(x - w * v * (1.0 if k else .55), y0 + (y1 - y0) * v + (5 if k else 0)) for v in u for k in (0, 1)]; return L[::-1] + [(2 * x - a, b) for a, b in L]
+        P = [(-700, 420), (-300, 380), (40, 420), (48, 330), (82, 278), (132, 250), (205, 222), (240, 198), (262, 226), (285, 205), (300, 240), (330, 235), (350, 270), (385, 300), (366, 330), (392, 345), (360, 372), (352, 400), (322, 430), (350, 446), (392, 466), (438, 484), (456, 520), (482, 545), (500, 490), (515, 440), (533, 402), (552, 445), (566, 486), (578, 500), (592, 470),
+             (606, 486), (640, 440), (690, 452), (742, 480), (800, 486), (840, 470), (862, 420), (890, 412), (918, 440), (955, 432), (968, 402), (1000, 385), (1050, 372), (1080, 384), (1110, 400), *tree(1137, 192, 430, 26), *tree(1172, 268, 440, 44), (1240, 440), *tree(1312, 96, 420, 66), (1400, 420), (1700, 400), (2400, 420), (2400, 1500), (-700, 1500)]
+        m = np.zeros((1242, 2208), np.uint8); cv2.fillPoly(m, [np.array([((x / 2.2 + 784) * 16, (y / 2.2 + 601) * 16) for x, y in P], np.int32)], 255, cv2.LINE_AA, 4); q = field(9, 9, 0, 0, 0, 2, 5, 2208, 1242) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); s.front = cv2.remap(m.astype(np.float32) / 255, xx + q * 9, yy + q * 12, cv2.INTER_LINEAR)
 
     def shoot(s, f):
         from geo import fbm
         if s.fr is None: s.still()
-        d = f - f % 2; t = (d - s.f0) / 24; cx, cy = s.c; ox, oy = (2208 - W) / 2, (1242 - H) / 2; a = s.b; R_ = s.R(d); on = f >= s.f0
-        z = 1.10 - .10 * io(0, 96, f); e = 0 if not on else 6 * math.exp(-(f - s.f0) / 9); sh = np.random.default_rng(d).normal(size=2) * e; zx, zy = (cx - 960) * z + 960 - sh[0], (cy - 540) * z + 540 - sh[1] - 30 * (z - 1) * z
+        d = f - f % 2; t = (d - s.f0) / 24; cx, cy = s.c; ox, oy = (2208 - W) / 2, (1242 - H) / 2; a, fr = s.b, s.front; R_ = s.R(d); on = f >= s.f0
+        z = 1.10 - .10 * io(0, 96, f); e = 0 if not on else 6 * math.exp(-(f - s.f0) / 9) + 4 * math.exp(-((f - 40) / 4.5) ** 2); sh = np.random.default_rng(d).normal(size=2) * e; zx, zy = (cx - 960) * z + 960 - sh[0], (cy - 540) * z + 540 - sh[1] - 30 * (z - 1) * z
         if on:
             yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; p = (np.abs(dx) ** 2.4 + np.abs(dy) ** 2.4) ** (1 / 2.4) - R_; w = 40 + R_ * .10; fade = math.exp(-t * .30)
             G = np.stack([(dx / r * 3.4).ravel(), (dy / r * 3.4).ravel(), (p / (90 + R_ * .22) + t * 1.2).ravel()], 1).astype(np.float64); n1 = fbm(G, 1.0, 3, 4).reshape(r.shape).astype(np.float32) - .5; n2 = field(22, 15, 0, 0, d * 1.9, 2, 9, 2208, 1242) - .5
             # the crowns bow outward under the front, spring back, and shiver after it has gone by
             wave = np.where(p > 0, np.exp(-(p / (w * .8)) ** 2), np.exp(p / (w * 2.6)) * np.cos(p / (w * .72))); shiver = np.exp(-np.clip(-p, 0, None) / (180 + R_ * .5)) * (p < 0)
-            D = (wave * (12 + 17 * fade) * (1 + .7 * n1) + shiver * (n1 * 12 + n2 * 3) * fade); a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); lit = cv2.remap(s.lit, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            D = (wave * (12 + 17 * fade) * (1 + .7 * n1) + shiver * (n1 * 12 + n2 * 3) * fade); a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); lit, fr = (cv2.remap(v, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) for v in (s.lit, s.front))
             # leaves turned over show pale undersides on the lit crowns; the hollow of the wave lies in shade
             pale = np.clip((np.exp(-((p + w * .30) / (w * .70)) ** 2) * 1.1 + shiver * np.clip(n2 * 2.4 + n1 * 1.6, 0, 1)) * np.clip((lit - .40) * 2.4, 0, 1), 0, 1); pale = np.where(pale > .62, 1, np.where(pale > .34, .55, 0)).astype(np.float32); pale = cv2.GaussianBlur(pale, (0, 0), 1.1) * fade
             low = np.exp(-((p + w * 2.2) / (w * 1.0)) ** 2) * .30 * fade; a = a * (1 - low[..., None] * np.float32([1, .82, .62])); a = a * (1 - pale[..., None] * .58) + np.float32([.93, .97, .74]) * (pale[..., None] * .58)
-        a = view(a, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z)
+        a, fr = (view(v, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z) for v in (a, fr))
         if on:
-            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5); o = .97; ev = float(sm(1.75, 3.6, t))
-            if ev > 0: C, A = (cv2.GaussianBlur(v, (0, 0), .4 + 5 * ev) * (1 - .92 * ev) for v in (C, A))          # what is left goes up as thin haze
+            k = math.exp(-t * .34); o = .97
+            if s.rk != d: s.rg = fx.ring((cx - 960) * z + 960, (cy - 540) * z + 540, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.6, t * .62), seed=5) if R_ < 2300 else (np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)); s.rk = d
+            C, A = (cv2.warpAffine(v, np.float32([[1, 0, zx - (cx - 960) * z - 960], [0, 1, zy - (cy - 540) * z - 540]]), (W, H), borderMode=cv2.BORDER_REPLICATE) for v in s.rg)
             Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
             for m, c in s.spray(d, zx, zy, z): a = a * (1 - m[..., None]) + c * m[..., None]
         T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z, *k_) for x, y, r_, *k_ in s.fr[d]]
         gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
-        if T_: C, A = fx.smoke(T_, SMOKE, soft=1.4); a = a * (1 - A[..., None] * .94) + C * .94
+        if on:                                                          # dust creeps out between the trunks and hangs there; it seats the heap in the forest
+            b = f - s.f0; u = ((X - zx) / (150 + 3.6 * b)) ** 2 + ((Y - zy - 14) / (46 + .95 * b)) ** 2; n = field(300, 74, -d * 2.4, 0, d * .012, 4, 12)
+            h_ = np.exp(-u) * np.clip((n - .30) * 2.6, 0, 1) * min(1.0, b / 14) * (1 - .55 * fr); a = a * (1 - h_[..., None] * .62) + np.float32([.80, .79, .74]) * (h_[..., None] * .62)
+        if T_: C, A = fx.smoke(T_, s.TONE, soft=1.6, calm=.7); k = (.96 * (1 - fr))[..., None]; a = a * (1 - A[..., None] * k) + C * k
         a = screen(a, np.float32([1.0, .80, .46]) * np.clip(gl * 1.15, 0, 1)[..., None])
         if f >= s.f0 + 6: C, A = s.lv.draw(d / 24, 1.0, (1.1, 1.05, .9), wrap=True); q = float(sm(18, 34, f)); a = a * (1 - A[..., None] * q) + C * A[..., None] * q
         if f in (s.f0, s.f0 + 1): a = screen(a, np.float32([1, .92, .72]) * (.42 if f == s.f0 else .18))
@@ -341,7 +354,7 @@ class C14b:
         d = f - f % 2; t = d / 24; z = 1.09 - .09 * io(0, 192, f); py = 24 * (1 - f / s.n); a = view(s.b, 1104 - 26 * (1 - f / s.n), 621 + py, 1.0)
         for sx, sy, vx, o, sd in ((1300, 150, 16, .30, 3), (800, 90, 34, .26, 9)): m = np.clip(field(sx, sy, 500 + f / 24 * vx, 0, t * .06, seed=sd) * 1.9 - .72, 0, 1) * sm(620, 900, Y); a = over(a, np.float32([.99, .90, .80]), m * o)
         # old smoke first: thinner, softer, already taking on the colour of the sky
-        for P, tn, sf, o in zip(s.fr[d], ([(1.0, .95, .83), (.96, .86, .75), (.84, .78, .745), (.71, .69, .725)], SMOKE), (2.0, 1.2), (.88, .95)): C, A = fx.smoke(P, tn, light=(.72, -.45, .5), soft=sf); a = a * (1 - A[..., None] * o) + C * o
+        for P, tn, sf, o in zip(s.fr[d], ([(1.0, .95, .83), (.96, .86, .75), (.84, .78, .745), (.71, .69, .725)], SMOKE), (2.0, 1.2), (.88, .95)): C, A = fx.smoke(P, tn, light=(.72, -.45, .5), soft=sf, calm=.65); a = a * (1 - A[..., None] * o) + C * o
         # the bright thread near its head, cooling behind it
         import bl
         bl.camera(*s.cam); n = 46; q = np.array([bl.proj([s.P(d - i * .9) - s.frame(d - i * .9) * 9])[0] for i in range(n)]); L = np.zeros((H, W), np.float32); wd = s.fpx * 2.3 / q[:, 2]

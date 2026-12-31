@@ -117,7 +117,7 @@ class C09:
         if s.J is None: s.still()
         i = f // 2; d = f - f % 2; t = d / 24; q = s.J[str(d)]; w, h = s.w, s.h; a = s.b
         tone = [(.95, .84, .68), (.80, .69, .60), (.60, .53, .55), (.45, .41, .48)]
-        Db, Df = s.dust[d]; C, A = fx.smoke(Db, tone, w=w, h=h, soft=2.6); a = a * (1 - A[..., None] * .74) + C * .74
+        Db, Df = s.dust[d]; C, A = fx.smoke(Db, tone, w=w, h=h, soft=2.6, calm=.6); a = a * (1 - A[..., None] * .90) + C * .90
         C, A = cel("c09", "robot", i, "auto", w, h); k = 1 - s.m
         # air between us and it, warm toward the gap in the leaves
         hz = np.clip(.03 + .20 * sm(1350, 1820, s.Y) + (field(560, 200, t * 14, 0, t * .15, seed=4, w=w, h=h) - .5) * .20, 0, .6)[..., None]; air = np.float32([.80, .71, .52]) * (1 - .22 * sm(900, 1700, s.Y))[..., None]
@@ -125,7 +125,7 @@ class C09:
         G, pf = s.earth[d]
         if len(G): C, Ap = fx.soil(G, pf, ((.33, .23, .19), (.52, .37, .26), (.82, .62, .39)), ((.90, .76, .55), (.78, .64, .48), (.62, .51, .43), (.52, .43, .39)), .40, w, h); a = a * (1 - (Ap * k)[..., None]) + C * k[..., None]
         g = cv2.resize(glow("c09", "robot", i, "auto", w, h), (w // 4, h // 4), interpolation=cv2.INTER_AREA); g = cv2.GaussianBlur(g, (0, 0), 4) * .5 + cv2.GaussianBlur(g, (0, 0), 14) * .9; a = screen(a, np.float32([.95, .55, .20]) * (np.clip(cv2.resize(g, (w, h)), 0, 1) * k)[..., None])
-        if Df: C, A = fx.smoke(Df, tone, w=w, h=h, soft=2.2); a = a * (1 - A[..., None] * .82) + C * .82
+        if Df: C, A = fx.smoke(Df, tone, w=w, h=h, soft=2.2, calm=.6); a = a * (1 - A[..., None] * .92) + C * .92
         a = over(a, s.low, s.g)
         if s.bm is None or s.bk != d // 6: s.bk = d // 6; s.bm = beams((1560, -260), 118, 30, 2 + d / 24 * .25, 8, reach=2700, w=w, h=h, soft=16)
         a = screen(a, np.float32([.62, .47, .25]) * s.bm[..., None] * .42)
@@ -242,11 +242,13 @@ class C08:
             if 49 <= f < 92:
                 k = on(f, 50, 74, 3, 18); E.emit(330 * k * E.r.uniform(.45, 1.5), (ax, ay), (bx, by), (0, 170), (.8, 7.5), t, 7, 1.0, 0, (-14, 64))      # uneven, so it never falls in rows
                 for x, y, _ in q["tips"]: E.emit(20 * k, (x - 26, y), (x + 26, y), (0, 120), (.8, 4), t, 2, 2.0, 0, (-6, 40))
-            # the grip breaks: dust bursts out low to both sides, big lumps at the wrist, thin tongues ahead
-            if 50 <= f < 58:
-                k = 1 - (f - 50) / 9
-                for sg in (-1, 1): D.emit(int(2 + 3 * k), q["base"][0] + sg * 60, q["base"][1] + 34, sg * 520 * k, -16, (18, 52), (.9, 1.9), 90, 10, 2.1, 2.6, 5, .12, t, .6, flat=(.46, .78)); D.emit(int(3 * k), q["base"][0] + sg * 30, q["base"][1] + 10, sg * 170 * k, -150 * k, (26, 74), (.7, 1.5), 70, 14, 2.0, 2.8, 8, .10, t, .6); D.emit(2, q["base"][0] + sg * 200, q["base"][1] + 44, sg * 760 * k, -4, (12, 30), (.5, 1.1), 70, 8, 2.0, 2.6, 3, .06, t, .5, flat=(.34, .52))
+            # the grip breaks: dust rolls out low to both sides behind the front grass, and thins as it goes
+            if 50 <= f < 60:
+                k = 1 - (f - 50) / 11; bx_, by_ = q["base"][:2]
+                for sg in (-1, 1):
+                    D.emit(3, bx_ + sg * 90, by_ + 62, sg * 760 * k, -34 * k, (44, 92), (.8, 1.7), 90, 8, 2.3, 2.7, 10, .10, t, .5, flat=(.50, .78)); D.emit(2, bx_ + sg * 40, by_ + 50, sg * 210 * k, -190 * k, (50, 96), (.7, 1.5), 60, 10, 1.9, 2.8, 16, .10, t, .5, flat=(.66, .9))
             E.step(1 / 24, 4, q["base"][1] + 60); D.step(1 / 24, 4); s.fr.append((D.draw(t), E.G.astype(np.float32).copy(), E.d.draw(t)))
+        s.back = 1 - grassline([0, 300, 700, 1050, 1400, 1700, 1920], [1034, 1046, 1052, 1048, 1040, 1026, 1012], seed=5, blade=46, thick=4.2, dens=1.2)
 
     def __init__(s): s.J = None
 
@@ -255,7 +257,8 @@ class C08:
         d = f - f % 2; t = d / 24; b = bg("bg02", 2016, 1134); a = cv2.GaussianBlur(view(b, 1008 + 8 * t, 560, 1.0), (0, 0), 1.6); a = a * np.float32([1.10, .98, .80]) + np.float32([.05, .03, .0]); a = screen(a, np.float32([.60, .43, .20]) * (np.exp(-((X - 1650) / 700) ** 2 - ((Y - 200) / 420) ** 2) * .75)[..., None])
         m = np.clip(field(700, 130, t * 30, 0, t * .16, seed=4) * 1.6 - .5, 0, 1) * sm(200, 420, Y) * (1 - sm(560, 720, Y)); a = over(a, np.float32([.92, .80, .62]), m * .4)
         C, A = cel("c08", "hand", d // 2); a = over(a, C, A); P, G, V = s.fr[d]
-        tone = [(1.0, .90, .72), (.88, .75, .60), (.68, .58, .54), (.52, .45, .48)]; C, A = fx.smoke(P, tone, soft=1.0); o = .92 * (1 - float(sm(70, 81, d))); a = a * (1 - A[..., None] * o) + C * o      # it settles
+        tone = [(1.0, .92, .74), (.93, .82, .66), (.79, .69, .60), (.66, .58, .56)]; C, A = fx.smoke(P, tone, soft=2.4, calm=.7); o = .90 * (1 - float(sm(66, 82, d)))      # it settles
+        if o > 0 and P: a = a * (1 - (A * s.back)[..., None] * o) + C * (s.back[..., None] * o)
         if len(G): C, A = fx.soil(G, V, ((.33, .23, .19), (.52, .37, .26), (.82, .62, .39)), tone, .45); a = a * (1 - A[..., None]) + C
         a = screen(a, np.float32([.60, .44, .22]) * beams((2300, -500), 142, 26, 3 + t * .3, 5, reach=3200, soft=14)[..., None] * .34)
         e = .8 * on(f, 8, 24, 8, 10) + 1.5 * on(f, 30, 50, 10, 6) + 2.8 * on(f, 50, 54, 1, 12); sh = np.random.default_rng(d).normal(size=2) * e * np.array([1.6, 3.0]); z = 1.012 + .03 * io(0, 96, f); a = view(a, 960 + sh[0], 540 + sh[1] - 6 * io(50, 96, f), z)
@@ -321,7 +324,7 @@ class C10:
 class C11:
     cam = ((-10.6, 6.2, 5.6), (-.85, .15, 7.35), 50)
     sc = dict(GOLD, sun=(-.70, .20, -.62), weight=.9, moss=.2, rim=(255, 228, 170), rimdir=(.7, -.7, 3.0))
-    TONE = [(1.0, .93, .76), (.93, .75, .58), (.68, .53, .53), (.44, .37, .46)]
+    TONE = [(1.0, .94, .79), (.97, .84, .69), (.82, .72, .69), (.64, .57, .64)]          # the same smoke as in the next shots, a little warmer from the fire
 
     def power(s, f): k = [(0, 0), (39, 0), (40, .40), (42, .30), (45, .06), (47, 0), (54, 0), (55, .55), (57, .42), (60, .10), (63, .02), (66, 0), (67, .25), (68, 1.0), (70, 1.45), (75, 1.05), (96, 1.18)]; return float(np.interp(f, [q[0] for q in k], [q[1] for q in k]))
 
@@ -349,8 +352,9 @@ class C11:
             for w in "LR":
                 a, m, e, r = q[w]; dx, dy = e[0] - m[0], e[1] - m[1]; n = math.hypot(dx, dy); dx, dy = dx / n, dy / n
                 if f in (40, 41, 55, 56, 57): S_.emit(7, m[0] + dx * 30, m[1] + dy * 30, dx * 460, dy * 460, (14, 40), (.35, .75), 30, 16, 2.4, 2.4, 30, .5, t, .4)
-                if f >= 68: D.emit(4, m[0] + dx * 600, m[1] + dy * 600, g.normal() * 560 - 140, 30, (26, 84), (.9, 2.0), 150, 40, 2.2, 1.5, 70, .42, t, .6)
-            if f >= 69: D.emit(4, g.uniform(-60, W + 60), 1110, g.normal() * 220, -170, (30, 100), (1.1, 2.2), 80, 24, 1.9, 1.2, 70, .46, t, .6)
+                if f >= 68: D.emit(3, m[0] + dx * 640, 1200, g.normal() * 420 - 60, -120, (60, 120), (1.4, 2.6), 90, 30, 1.9, 1.5, 70, .30, t, .5)
+            if f >= 68:                                                                      # one rolling bank, all along the lower edge
+                for i in range(7): D.emit(1, ((f * .618 + i / 7) % 1) * (W + 300) - 150, 1215, g.normal() * 90, -150 - 210 * g.random(), (80, 160), (1.6, 2.8), 50, 20, 1.8, 1.15, 60, .30, t, .3)
             D.step(1 / 24, -60); S_.step(1 / 24, -30); s.fr.append((D.draw(t), S_.draw(t)))
         s.lv = fx.Leaves(70, 24, (0, -100, W, H + 100), (9, 24), (50, 120), (-50, 20), swirl=60); s.lb = fx.Leaves(54, 25, (300, 560, 1500, 1200), (9, 24), (-760, -160), (-1500, 900), swirl=80)
 
@@ -374,7 +378,9 @@ class C11:
         C, A = fx.smoke(Sb, [(.62, .54, .50), (.47, .41, .41), (.34, .30, .33), (.25, .22, .27)], soft=2.0); a = a * (1 - A[..., None] * .86) + C * .86; flame("R")
         if hot > .02:
             for w in "LR": m, r = q[w][1], q[w][3]; e = np.exp(-(((X - m[0]) ** 2 + (Y - m[1] - r) ** 2) ** .5) / (r * 1.7)); a = screen(a, np.float32([1.0, .56, .20]) * (e * min(hot, 1.3) * .40)[..., None])
-        C, A = fx.smoke(Db, tone, soft=2.6); a = a * (1 - A[..., None] * .92) + C * .92
+        C, A = fx.smoke(Db, tone, soft=1.6, calm=.25); a = a * (1 - A[..., None] * .97) + C * .97
+        if hot > .02 and f > 66:
+            for w in "LR": i, m, e, r = q[w]; ux, uy = e[0] - m[0], e[1] - m[1]; n = math.hypot(ux, uy); c = ((X - m[0]) * uy - (Y - m[1]) * ux) / n; a = screen(a, np.float32([1.0, .62, .26]) * (np.exp(-(np.abs(c) / (r * 1.5)) ** 1.5) * A * .42)[..., None])          # lit by the jets that raise it
         for L, o, u in ((s.lv, 1.0 - float(sm(68, 74, f)), t), (s.lb, float(f >= 68), (d - 68) / 24)):
             if o > 0: C, A = L.draw(u, 1.0, (1.05, .96, .76) if L is s.lv else (1.5, 1.2, .8), line=(.20, .17, .12) if L is s.lv else (.46, .28, .14), wrap=L is s.lv); a = a * (1 - A[..., None] * o) + C * A[..., None] * o
         if f in (68, 69): a = screen(a, np.float32([1.0, .90, .66]) * (.62 if f == 68 else .30))

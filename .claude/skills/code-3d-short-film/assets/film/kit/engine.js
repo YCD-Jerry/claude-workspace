@@ -1,21 +1,18 @@
-<!DOCTYPE html>
-<html lang="zh"><head><meta charset="utf-8"><title>Film</title>
-<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-</head><body><script type="module">
+/* ENGINE: camera, lens, lamps. You should not need to edit this file.
+   Everything is a pure function of film time t (seconds): any frame can be asked for, in any order. */
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-
-/* ===== 1. ENGINE: keep. Everything below is a pure function of film time t (seconds). ===== */
+export { THREE };
+let FPS = 30, LEN = 1, SHOTS = [], animate = () => {}, fade = () => 1;
 const CAPTURE = /capture=1/.test(location.search);
-const V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
-const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-const pulse = (t, a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t));          // 0 -> 1 over a..b, back to 0 over c..d
-const hash = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };   // use this, never Math.random()
+export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
+export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export const pulse = (t, a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t));          // 0 -> 1 over a..b, back to 0 over c..d
+export const hash = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };   // use this, never Math.random()
 /* Keyed curve: K([[t, v...], ...])(t) -> number or array. Passes through every key. mono: never overshoots (positions along a path, fov);
    mono = false: keeps its speed through the keys (camera moves). */
-function K(keys, mono = true) {
+export function K(keys, mono = true) {
   const n = keys.length, m = keys[0].length - 1, T = keys.map(k => k[0]), D = [];
   for (let c = 1; c <= m; c++) {
     const v = keys.map(k => k[c]), d = [], g = new Array(n).fill(0);
@@ -27,15 +24,20 @@ function K(keys, mono = true) {
     const r = D.map(([v, g]) => (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * g[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * g[i + 1]); return m === 1 ? r[0] : r; };
 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: CAPTURE, powerPreference: 'high-performance' });
+export const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: CAPTURE, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false; document.body.append(renderer.domElement);
-const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+export const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
 /* Give the material of anything that moves WITH the camera to actor(): the camera's motion blur then leaves it sharp. */
-const actor = m => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=0.;'); }; m.customProgramCacheKey = () => 'actor'; return m; };
+let actorN = 0;
+export const actor = m => {
+  if (m.userData.actor) return m; m.userData.actor = 1; const old = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => { old?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=0.;'); };
+  const own = old === THREE.Material.prototype.onBeforeCompile ? 'actor' : 'actor' + actorN++; m.customProgramCacheKey = () => own + key(); return m;
+};
 
 /* Lamps: register as many as you like, 10 real point lights go to those that matter most near the shot. They fade in and out, so none pops.
    { p: Vector3, color, i: intensity, range, group: index into power[], pri } */
-const LAMPS = [], power = new Array(16).fill(1), pool = [...Array(10)].map(() => { const l = new THREE.PointLight(0xffffff, 0, 1, 1.7); world.add(l); return l; });
+export const LAMPS = [], power = new Array(16).fill(1), pool = [...Array(10)].map(() => { const l = new THREE.PointLight(0xffffff, 0, 1, 1.7); world.add(l); return l; });
 function lendLamps(c) {
   const L = LAMPS.map(l => { const e = l.i * (power[l.group ?? 0] ?? 1); return [e * l.range * l.range * (l.pri ?? 1) / (2 + l.p.distanceToSquared(c)), l, e]; }).filter(x => x[2] > 1e-3).sort((a, b) => b[0] - a[0]), cut = L[pool.length]?.[0] ?? 0;
   pool.forEach((q, i) => { const e = L[i]; if (!e) { q.intensity = 0; return; } q.position.copy(e[1].p); q.color.set(e[1].color); q.distance = e[1].range * 2.4; q.intensity = e[2] * (1 - cut / e[0]); });
@@ -64,45 +66,31 @@ const pSoft = quad(`uniform sampler2D t; void main(){ vec4 c=texture2D(t,v); vec
 const pMove = quad(`uniform sampler2D t,tA; uniform mat4 uCam,uPrev; uniform float uShut; void main(){ vec4 c0=texture2D(t,v); if(uShut<=0.||texture2D(tA,v).a<.5){ gl_FragColor=c0; return; } vec4 p=uPrev*(uCam*vec4(vpos(v),1.)); vec2 d=(v-(p.xy/p.w*.5+.5))*uShut; float L=length(d*vec2(uR.x/uR.y,1.)); if(p.w<=0.||L<.0006){ gl_FragColor=c0; return; } if(L>.09) d*=.09/L; float j=ign(); vec3 s=c0.rgb; float w=1.;
   for(int i=0;i<14;i++){ vec2 q=v+d*((float(i)+j)/14.-.5); if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) continue; float k=step(.5,texture2D(tA,q).a); s+=texture2D(t,q).rgb*k; w+=k; } gl_FragColor=vec4(s/w,1.); }`, { t: { value: rtN.texture }, tA: { value: rtA.texture }, uCam: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uShut: { value: .5 } });
 const pFilm = quad(`uniform sampler2D t; uniform float uT,uFade; vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); } float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-  void main(){ vec2 p=(v-.5)*vec2(uR.x/uR.y,1.); vec3 c=aces(texture2D(t,v).rgb*(1.-.45*dot(p,p))*.95); c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); c+=(h(gl_FragCoord.xy+fract(uT)*91.)-.5)*.018; gl_FragColor=vec4(c*uFade,1.); }`, { t: { value: rtC.texture }, uT: { value: 0 }, uFade: { value: 1 } });
+  void main(){ vec2 p=(v-.5)*vec2(uR.x/uR.y,1.); vec3 c=aces(texture2D(t,v).rgb*max(0.,1.-.45*dot(p,p))*.95); c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); c+=(h(gl_FragCoord.xy+fract(uT)*91.)-.5)*.018; gl_FragColor=vec4(c*uFade,1.); }`, { t: { value: rtC.texture }, uT: { value: 0 }, uFade: { value: 1 } });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); for (const r of [rtA, rtO, rtM, rtB, rtN, rtC]) r.setSize(w, h); bloom.setSize(w, h); LENS.uR.value.set(w, h); } addEventListener('resize', resize); resize();
 const pass = (p, rt) => { renderer.setRenderTarget(rt); renderer.render(p.s, flat); }, camB = new THREE.PerspectiveCamera();
 function aim(c, s) { c.fov = s.fov ?? 45; c.aspect = innerWidth / innerHeight; c.near = s.near ?? .06; c.far = 400; c.position.set(...s.pos); c.up.set(0, 1, 0); c.lookAt(...s.look); if (s.roll) c.rotateZ(s.roll); c.updateProjectionMatrix(); c.updateMatrixWorld(); }
+export const look = { fog: [.02, .022, .05, .012], ao: .9, bloom: .4 };   // [r, g, b, density]; a shot may bring its own
+export const BEFORE_CAMERA = [];                  // f(t, camera, shot): parts that follow the camera, such as falling snow
+export const BEFORE = [];                         // f(t) called before every frame: kit parts that move by themselves
 const shotAt = t => SHOTS.find(s => t >= s.a - 1e-6 && t < s.b - 1e-6) || SHOTS[SHOTS.length - 1];
 /* One frame of the film: any t, in any order. */
-function filmFrame(t) {
-  const S = shotAt(t); animate(t); world.updateMatrixWorld(true); const s = S.f(t); aim(camera, s); lendLamps(V3(...(s.care ?? s.look)));
+export function filmFrame(t) {
+  const S = shotAt(t); for (const f of BEFORE) f(t); animate(t); world.updateMatrixWorld(true); const s = S.f(t); aim(camera, s); for (const f of BEFORE_CAMERA) f(t, camera, s); lendLamps(V3(...(s.care ?? s.look)));
   const th = Math.tan(camera.fov * Math.PI / 360); LENS.uN.value = camera.near; LENS.uZ.value = camera.far; LENS.uTan.value.set(th * camera.aspect, th);
-  renderer.info.reset(); renderer.setClearColor(world.background ?? 0, 1); renderer.setRenderTarget(rtA); renderer.render(world, camera); pass(pAO, rtO); pass(pMix, rtM);
+  renderer.info.reset(); renderer.setClearColor(world.background?.isColor ? world.background : 0, 1); renderer.setRenderTarget(rtA); renderer.render(world, camera); pass(pAO, rtO); if (s.fog ?? look.fog) pMix.u.uFog.value.set(...(s.fog ?? look.fog)); pMix.u.uAO.value = s.ao ?? look.ao; pass(pMix, rtM);
   const f = s.focus ?? s.look; pDof.u.uF.value = Array.isArray(f) ? camera.position.distanceTo(V3(...f)) : f; pDof.u.uA.value = s.aperture ?? .45; pDof.u.uDead.value = s.dead ?? pDof.u.uF.value * .1; pass(pDof, rtB); pass(pSoft, rtN);
   const q = t - 1 / FPS; pMove.u.uShut.value = q >= S.a - 1e-6 ? .5 : 0; if (pMove.u.uShut.value) { aim(camB, S.f(q)); pMove.u.uCam.value.copy(camera.matrixWorld); pMove.u.uPrev.value.multiplyMatrices(camB.projectionMatrix, camB.matrixWorldInverse); } pass(pMove, rtC);
-  bloom.strength = s.bloom ?? .4; bloom.render(renderer, null, rtC, 1 / FPS, false); pFilm.u.uT.value = t; pFilm.u.uFade.value = fade(t); renderer.setRenderTarget(null); renderer.render(pFilm.s, flat); return renderer.info.render.triangles;
+  bloom.strength = s.bloom ?? look.bloom; bloom.render(renderer, null, rtC, 1 / FPS, false); pFilm.u.uT.value = t; pFilm.u.uFade.value = fade(t); renderer.setRenderTarget(null); renderer.render(pFilm.s, flat); return renderer.info.render.triangles;
 }
 
-/* ===== 2. FILM: replace everything below. A 6 s example: through a door in one take, a close-up, lights out. ===== */
-const FPS = 30, LEN = 6, L_ROOM = 1, L_YARD = 2;
-const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, ...o }), box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, .04), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; world.add(b); return b; };
-world.background = new THREE.Color(.012, .016, .045); world.add(new THREE.HemisphereLight(0x4a6cc0, 0x2a1512, .7)); const moon = new THREE.DirectionalLight(0x86a4ff, 1.4); moon.position.set(-6, 14, -9); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 40 }); moon.shadow.normalBias = .04; world.add(moon);
-const snow = mat(0xdfe8ff), wood = mat(0x5a2a16), wall = mat(0x9a3b22), red = mat(0xb01c14, { roughness: .4 });
-box(60, .2, 60, 0, -.1, 0, snow); box(6, .04, 5, 3, 0, 0, wood); for (const s of [-1, 1]) { box(6, 3, .2, 3, 1.5, 2.5 * s, wall); for (const x of [0, 6]) box(.2, 3, 1.6, x, 1.5, 1.7 * s, wall); } for (const x of [0, 6]) box(.24, .6, 5, x, 2.7, 0, red); box(6.4, .2, 5.4, 3, 3.05, 0, snow); box(1.5, .1, .8, 3, .75, -1.6, red);
-const glow = [], lantern = (x, y, z, g) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 16), mat(0x30100a, { emissive: 0xff5a1e, emissiveIntensity: 1.6 })); m.scale.y = .85; m.position.set(x, y, z); world.add(m); glow.push([m.material, g]); LAMPS.push({ p: m.position, color: 0xffa050, i: 5, range: 4, group: g }); };
-lantern(1.6, 2.3, -1, L_ROOM); lantern(4.6, 2.3, 1, L_ROOM); for (let i = 0; i < 5; i++) lantern(8 + i * 1.8, 1.9, i % 2 ? 1.8 : -1.8, L_YARD);
-const hero = new THREE.Group(), part = (g, c, x, y, z) => { const m = new THREE.Mesh(g, actor(mat(c))); m.position.set(x, y, z); m.castShadow = true; hero.add(m); return m; }; world.add(hero);
-part(new THREE.CapsuleGeometry(.17, .22, 6, 20), 0xc21a1a, 0, .34, 0); part(new THREE.SphereGeometry(.24, 32, 24), 0xf6ead8, 0, .74, 0); const eyes = [-1, 1].map(s => part(new THREE.SphereGeometry(.035, 16, 12), 0x100808, .215, .76, .09 * s));
-const heroX = K([[0, -4], [.4, -3.8], [3.6, 9.4], [4, 9.8], [6, 9.8]]), heroAt = t => [heroX(t), .7, .25 * Math.sin(heroX(t) * .5)];
-function animate(t) {                             // poses, lights, effects: closed formulas of t, no state between frames
-  const p = heroAt(t), v = (heroX(t + .02) - heroX(t - .02)) / .04; hero.position.set(p[0], Math.abs(Math.sin(p[0] * 2.4)) * .1 * clamp(v, 0, 1), p[2]); hero.rotation.y = Math.PI * .9 * smooth(3.7, 4, t); eyes.forEach(e => e.scale.y = Math.max(.1, smooth(.03, .1, Math.abs(t - 4.5))));
-  power[L_YARD] = t < 5.2 ? 1 : .02; power[L_ROOM] = t < 5.45 ? 1 : .02; for (const [m, g] of glow) m.emissiveIntensity = 1.6 * power[g];
+/* Start the film. Call it last.
+   o: { LEN, FPS, SHOTS: [{a, b, f(t) -> {pos, look, fov, roll, focus, aperture, dead, near, care, fog, bloom}}], animate(t), hero(t) -> [x, y, z] for the probe, fade(t) } */
+export function run(o) {
+  ({ LEN, SHOTS } = o); FPS = o.FPS ?? 30; animate = o.animate ?? animate; fade = o.fade ?? fade;
+  window.film = { LEN, FPS, SHOTS, shotAt, animate: t => { for (const f of BEFORE) f(t); animate(t); }, hero: o.hero ?? (() => [0, 1, 0]), world, camera, THREE }; window.filmFrame = filmFrame;
+  /* any picture from anywhere, for looking at a set or a character: filmView({ t, pos, look, fov, ... }) */
+  window.filmView = v => { const old = SHOTS; SHOTS = [{ a: -1e9, b: 1e9, f: () => v }]; pMove.u.uShut.value = 0; const n = filmFrame(v.t ?? 0); SHOTS = old; return n; };
+  if (!CAPTURE) { const t0 = +(new URLSearchParams(location.search).get('t') ?? 0); renderer.setAnimationLoop(n => filmFrame((t0 + n / 1000) % LEN)); }
+  window.ready = 1;
 }
-const fade = t => smooth(0, .15, t) * (1 - smooth(LEN - .3, LEN - .03, t));
-const camP = K([[0, -6.2, 1.1, .7], [1.2, -3.8, 1.2, .3], [2, .4, 1.35, .5], [2.7, 4, 1.25, .5], [3.3, 7, 1, .7], [4, 7.6, .9, 1]], false), camL = K([[0, -3, .7, 0], [2, 4, .8, 0], [3, 8.4, .7, 0], [4, 9.8, .7, 0]], false);
-const SHOTS = [                                  // half-open [a, b): a cut is simply the next row
-  { a: 0, b: 4, f: t => ({ pos: camP(t), look: camL(t), fov: 52, focus: heroAt(t), dead: .5 }) },
-  { a: 4, b: 5, f: t => ({ pos: [8.5 + .1 * (t - 4), .8, -.45], look: [9.8, .7, -.25], fov: 32, focus: heroAt(t), aperture: .6, dead: .3 }) },
-  { a: 5, b: 6, f: t => ({ pos: [15.5, 3.2 + .2 * (t - 5), 4.5], look: [6, 1, 0], fov: 42, focus: heroAt(t), aperture: .3 }) },
-];
-/* =========================================================================================================== */
-window.film = { LEN, FPS, SHOTS, shotAt, animate, hero: heroAt, world, camera, THREE }; window.filmFrame = filmFrame;
-if (!CAPTURE) renderer.setAnimationLoop(n => filmFrame(n / 1000 % LEN));
-window.ready = 1;
-</script></body></html>

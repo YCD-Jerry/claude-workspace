@@ -12,7 +12,7 @@
 | 22–32.1 秒 | 七个镜头：年兽跃过屋顶、特写、点引信、鞭炮、受惊、逃走、灯亮回来 |
 | 32.1–44 秒 | 一镜：绕塔升起，灯逐层亮，拉远，小镇原来在一只大羊背上 |
 
-全部模型、灯光、动画、配乐和音效都由代码生成，没有外部模型、贴图或录音。
+模型、灯光、动画、配乐和大部分音效由代码生成。羊叫是真录音，见文末致谢。
 
 ## 重新生成
 
@@ -35,3 +35,5 @@ ffmpeg -framerate 30 -i frames/%05d.jpg -i mix.wav -c:v libx264 -crf 19 -pix_fmt
 | `01.html` `02.js` `03.js` `04head.js` | 小镇与大羊，来自[可互动版](../year-of-the-sheep/) |
 
 灵感来自 [0zoyberg/zoyberg-works](https://github.com/0zoyberg/zoyberg-works) 的圣诞雪球，代码是重新写的。书法字形取自 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng)（SIL OFL 1.1）。
+
+羊叫录音均为 CC0（Freesound，经 FSD50K 取得，剪短、变速，见 `src/voices/`）：EduFigg 的 [小羊羔叫妈妈 1](https://freesound.org/s/266689/)、[2](https://freesound.org/s/266688/)，Garuda1982 的 [sheep bleat sound](https://freesound.org/s/428103/)，zaem 的 [Sheep bleating](https://freesound.org/s/362283/)。

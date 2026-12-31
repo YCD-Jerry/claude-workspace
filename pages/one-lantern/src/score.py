@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""One Lantern - 44 s score and sound design. Everything is synthesised here from
-numbers: no samples, no downloads. Writes music.wav, fx.wav, mix.wav (48 kHz/16 bit/stereo).
+"""One Lantern - 44 s score and sound design. The sheep are real: recordings in voices/
+(CC0, see the README); all the rest is synthesised here from numbers. Writes music.wav, fx.wav, mix.wav (48 kHz/16 bit/stereo).
 music.wav + fx.wav == mix.wav (the stems carry the same ducking and master gain).
 Run:  python3 score.py [--stems]      (--stems also saves analysis/stems.npz)"""
 import os
@@ -439,6 +439,11 @@ def lamb(d=.45, f=640., bend=((0, .86), (.2, 1.06), (.55, 1.0), (1, .84)), vib=.
     n = int(d * SR); t = np.arange(n) / SR; u = t / d; tr = np.sin(PI2 * rate * t); w = sm(.18, .4, u); f0 = f * pts(u, *bend) * (1 + vib * tr * w)
     amp = pts(u, (0, 0), (.05, .5), (open_, .6), (open_ + .12, 1), (.75, .85), (1, 0)) * (1 - .33 * (1 - tr) * w * .8); o = lambda x: sm(open_ - .06, open_ + .12, x / d)
     y = voice(f0, amp, [(lambda x: 420 + 520 * o(x), 320, 1.), (lambda x: 1500 + 1000 * o(x), 420, .44), (3700, 700, .28)], .0, breath, 3800); return y / np.abs(y).max()
+def real(name, speed=1.0, a=0., b=9.):
+    """A real sheep from voices/. speed bends pitch and length together: over 1 a smaller animal, under 1 a bigger one."""
+    with wave.open(os.path.join(HERE, 'voices', name + '.wav')) as w: x = np.frombuffer(w.readframes(w.getnframes()), '<i2') / 32768
+    x = x[int(a * SR):int(b * SR)]; y = np.interp(np.arange(0, len(x) - 1, speed), np.arange(len(x)), lp(x, min(20000, 21000 / speed))); return fade(y / np.abs(y).max(), .006, .05)
+FLOCK = ('ewe1', 'ewe2', 'ram1', 'ram2', 'lamb1', 'lamb2', 'lamb3')
 def crack(v):
     """One firecracker: a pressure spike, a very short burst of noise and a small thump."""
     n = int(.09 * SR); t = np.arange(n) / SR; a = R.uniform(90, 240); y = noise(n) * np.exp(-t * a) * .55; y = lp(y, R.uniform(5000, 15000), 1); k = int(R.uniform(.0005, .0013) * SR); s = np.arange(n) / k; y += 1.3 * (1 - s) * np.exp(-s * 1.1) * (s < 9)
@@ -468,7 +473,7 @@ def f_run():
     # lantern flame at 0.8
     d = 1.0; n = int(d * SR); u = np.arange(n) / SR; fl = np.abs(np.sin(PI2 * np.cumsum(9 + drift(n, 8, 2.5)) / SR / 2)) ** 1.6 * (1 + drift(n, 14, .35)); y = lp(noise(n), 520) * fl * pts(u, (0, 0), (.012, 1), (.35, .8), (1, 0)) * 1.6 + bp(noise(n), 900, 3500) * fl ** 2 * pts(u, (0, 0), (.01, .22), (.3, .1), (1, 0)); place('fx', y, .8, .20, -.1)
     n = int(3.6 * SR); y = lp(noise(n), 380) * (1 + drift(n, 9, .4)); place('fx', fade(y, .5, .6), .1, .018, -.1)
-    place('voice', lamb(.46, 659, open_=.36), 1.8, .23, .05)
+    place('voice', real('lamb3', 1.5), 1.82, .32, .05)
     # hooves and the gold bell
     for i, s in enumerate(STEPS):
         v = R.uniform(.8, 1.05) * (1.1 if i % 2 == 0 else .88); pan = .10 if i % 2 else -.10; h = float(hum(.004)) if i else 0
@@ -499,7 +504,7 @@ def f_rooms():
         f = R.uniform(150, 420); L = n; sy = np.clip(np.sin(PI2 * np.cumsum(R.uniform(2.6, 4.2) + drift(L, 3, .6)) / SR + R.random() * 6), 0, 1) ** .7 * (drift(L, 1.6, 1) > -.2); sy = lfilter([.002], [1, -.998], sy)
         va, vb = R.uniform(430, 750), R.uniform(1100, 2100); y = voice(f * (1 + drift(L, 4, .10)), sy, [(lambda x, va=va: va * (1 + .25 * np.sin(x * 9 + va)), 220, 1), (lambda x, vb=vb: vb * (1 + .2 * np.sin(x * 7 + vb)), 350, .5), (3000, 900, .12)], 0, .03, 1500); place('crowd', y * e, 12.1, .055, R.uniform(-.95, .95))
     for i in range(16):
-        s = 12.32 + i * .225 + R.uniform(-.07, .07); y = lamb(R.uniform(.25, .55), R.choice([330, 392, 440, 494, 587, 740]), open_=.18, rate=R.uniform(9, 13)); place('crowd', lp(y, 3200, 1), s, R.uniform(.025, .07), R.uniform(-.9, .9))
+        s = 12.32 + i * .225 + R.uniform(-.07, .07); y = real(FLOCK[i % 7], R.uniform(1.15, 1.6)); place('crowd', lp(y, 3200, 1), s, R.uniform(.025, .07), R.uniform(-.9, .9))
     for s, f, p in ((13.2, 480, -.6), (14.3, 620, .6), (15.0, 400, -.2)):                       # laughter: he-he-he
         for j in range(5): y = lamb(.13, f * (1.12 - .045 * j), ((0, .95), (.3, 1.05), (1, .8)), 0, .05, breath=.2); place('crowd', y, s + j * .135, .065 * (1 - .1 * j), p)
     for _ in range(13): place('fxroom', clink(R.uniform(.4, .9), R.uniform(1700, 2600)), R.uniform(12.35, 15.8), .10, R.uniform(-.8, .8))
@@ -551,11 +556,10 @@ def f_sky():
         g = np.stack([bp(c, 1700 if not far else 900, 8500 if not far else 3000, 1) for c in g]); place('sky', g, s, .42 * v)
 def f_sheep():
     seed('sheep')
-    # the giant: a deep warm 'baaa' (D2 and falling) with a slow tremble
-    d = 1.75; n = int(d * SR); t = np.arange(n) / SR; tr = np.sin(PI2 * np.cumsum(np.interp(t, [0, d], [6.6, 5.2])) / SR); w = sm(.22, .5, t); f0 = pts(t, (0, 66), (.14, 76), (.6, 73.4), (1.2, 70), (1.75, 58)) * (1 + .028 * tr * w); amp = pts(t, (0, 0), (.02, .75), (.10, .8), (.20, 1), (.72, .9), (1.0, .42), (1.75, 0)) * (1 - .30 * (.5 - .5 * tr) * w); o = lambda x: sm(.03, .20, x)
-    y = voice(f0, amp, [(lambda x: 230 + 260 * o(x), 170, 1.), (lambda x: 620 + 330 * o(x), 240, .62), (2050, 600, .10)], .12, .025, 900, 4096, .008); y /= np.abs(y).max(); y = np.tanh(y * 1.2) + .30 * np.sin(PI2 * np.cumsum(f0) / SR) * amp; y = lp(y, 2600, 1)
-    dly = int(.011 * SR); st = np.stack([y + .25 * np.r_[np.zeros(dly), y[:-dly]], y + .25 * np.r_[np.zeros(dly * 2), y[:-2 * dly]]]); place('giant', fade(st, .004, .15), 40.2, .36)
-    place('voice', lamb(.44, 740, ((0, .84), (.25, 1.08), (.6, 1.02), (1, .86)), open_=.14), 41.0, .155, .12)
+    # the giant: a real ram, slowed until he is as big as a hill, over his own octave below; then the lamb answers
+    y = real('ram1', .43); lo = np.interp(np.arange(0, len(y) - 1, .5), np.arange(len(y)), lp(y, 700))[:len(y)]; y = np.tanh(1.3 * (lp(y, 3400, 1) + .45 * lo)); y = y / np.abs(y).max() * pts(np.arange(len(y)) / len(y), (0, .6), (.12, 1), (.6, .95), (1, .2))
+    dly = int(.011 * SR); st = np.stack([y + .25 * np.r_[np.zeros(dly), y[:-dly]], y + .25 * np.r_[np.zeros(dly * 2), y[:-2 * dly]]]); place('giant', fade(st, .004, .15), 40.2, .33)
+    place('voice', real('lamb1', 1.45), 41.02, .11, .12)
 for f in (f_run, f_rooms, f_dark, f_brave, f_crackers, f_sky, f_sheep): f()
 print('effects done %.1f s' % (time.time() - T0))
 

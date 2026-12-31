@@ -126,17 +126,19 @@ class C13:
             t = f / 24; q = s.J[str(min(max(f, 0), 61))]; b = f - s.jump
             # jets hit the ground and the dust rolls out low, curling up here and there; at lift-off the whole floor bursts outward
             if b < 0:
-                for _ in range(5): a = g.uniform(0, 6.283); v = 10.5 * (1 - .45 * max(0, math.sin(a))) * g.uniform(.45, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(0, .5) + 1.5 * (g.random() < .18)), (.15, .50), (.8, 1.7), (.5, .5, .05), (.12, .12, .05), 2.3, 1.7, .14, .05, t, flat=(.60, .92))
+                for _ in range(9):
+                    # it also comes right under the camera, so the bank has no lower edge
+                    a = g.uniform(0, 6.283); u = max(0, math.sin(a)); v = 10.5 * (1 + .25 * u) * g.uniform(.40, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .10 - .55 * u * g.random()), (math.cos(a) * v, math.sin(a) * v, (g.uniform(0, .5) + 1.5 * (g.random() < .18)) * (1 - .6 * u)), (.15, .50), (.9, 1.9), (.5, .5, .05), (.12, .12, .05), 2.3, 1.7, .14, .05, t, flat=(.60, .92))
             else:
-                for _ in range(26 if b < 5 else (9 if b < 16 else (3 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 27 * g.uniform(.25, 1.2) * math.exp(-max(b - 4, 0) / 12) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(.3, 2.2)), (.55, 1.35), (2.2, 4.0), (.5, .5, .10), (.14, .14, .05), 2.1, 1.7, .26, .06, t)
+                for _ in range(26 if b < 5 else (9 if b < 16 else (3 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 27 * g.uniform(.25, 1.2) * math.exp(-max(b - 4, 0) / 12) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(.3, 2.2)), (.55, 1.35), (2.7, 4.2), (.5, .5, .10), (.14, .14, .05), 2.1, 1.7, .26, .06, t, whole=.99)
             # the column it climbs on: one thick plume along its axis, formed past the tips of the flames, so never in front of the body
             if 0 <= b < 19:
                 (M0, l0), (M1, l1) = ((np.mean(p, 0), min(v[2] for v in p)) for p in (s.J[str(min(max(k, 0), 61))]["mouth"] for k in (f - 1, f))); n = int(np.clip((l1 - l0) / .17, 3, 70))
                 for i in range(n):
                     u = (i + g.random()) / n; a, r = g.uniform(0, 6.283), 1.9 * g.random() ** .5; P = M0 + (M1 - M0) * u + [math.cos(a) * r, math.sin(a) * r, 0]; P[2] = l0 + (l1 - l0) * u - 2.7 - 1.0 * g.random()
-                    if P[2] < 30: h_ = max(P[2], 0); T_.emit(1, P, (g.normal() * 1.3 - .13 * h_, g.normal() * 1.1, -4), (.7, 1.7), (1.8, 3.9), (.2, .2, .2), .35, 2.0, 1.5, .3, .0, t)      # it leans off with the morning air
+                    if P[2] < 30: h_ = max(P[2], 0); T_.emit(1, P, (g.normal() * 1.3 - .13 * h_, g.normal() * 1.1, -4), (.7, 1.7), (2.4, 4.6), (.2, .2, .2), .35, 2.1, 1.5, .3, .0, t)      # it leans off with the morning air
             T_.step(1 / 24, (.25, .1, .10))
-            if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=8.5, far=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=4.2, far=8.5, dis=.5)))
+            if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=8.5, far=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=1.5, far=8.5, dis=.5, press=4.6)))
         s.b = bg("bg13", 2208, 1242); s.m = s.front(s.b); s.lv = fx.Leaves(90, 31, (0, -200, W, H), (10, 28), (60, 190), (-60, 60), swirl=100); s.lu = fx.Leaves(120, 33, (300, 500, 1600, 1100), (8, 26), (-1500, -300), (-1100, 1100), swirl=80)
 
     def front(s, b):

@@ -114,15 +114,27 @@ def bird(pose="stand", head_yaw=0, head_pitch=0, head_tilt=0, flap=None, fold=0,
 
 
 def dove(up=0.0, tipup=0.0, spread=.6):
-    """forest dove for flocks: slim body, long pointed wings. up: shoulder angle, tipup: angle of the hand"""
+    """forest dove for flocks: slim body, arm and hand with separate flight feathers. up: shoulder angle, tipup: angle of the hand"""
     m = M(); P = [(-.56, .004, .03), (-.50, .030, .035), (-.455, .066, .045), (-.40, .082, .05), (-.34, .074, .035), (-.27, .098, .01), (-.14, .142, -.01), (.02, .150, -.01), (.18, .112, .0), (.32, .062, .01), (.42, .02, .02)]
-    a = np.linspace(0, 2 * math.pi, 14, endpoint=False); V = np.array([[r * math.cos(t), y, z + r * .92 * math.sin(t)] for y, r, z in P for t in a]); k = len(a); F = np.array([[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(len(P) - 1) for j in range(k)])
-    c = np.array([[0, y, z] for y, r, z in P for t in a]); m.add(V, F, BW, 0, unit(V - c))
-    # tail fan, notched
-    n = 9; u = np.linspace(-1, 1, n); r0 = np.stack([u * .05, np.full(n, .34), np.full(n, .015)], 1); r1 = np.stack([u * .24 * spread, .74 - .10 * u ** 2 - .03 * (np.arange(n) % 2), np.full(n, .02)], 1); V = np.concatenate([r0, r1]); m.add(V, np.array([[i, i + 1, n + i + 1, n + i] for i in range(n - 1)]), 28, 1, np.tile([0, 0, 1.0], (2 * n, 1)))
+    a = np.linspace(0, 2 * math.pi, 18, endpoint=False); V = np.array([[r * math.cos(t), y, z + r * .92 * math.sin(t)] for y, r, z in P for t in a]); k = len(a); F = np.array([[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(len(P) - 1) for j in range(k)])
+    c = np.array([[0, y, z] for y, r, z in P for t in a]); m.add(V, F, BW, 0, unit(V - c)); smooth = lambda u: (lambda q: q * q * (3 - 2 * q))(np.clip(u, 0, 1))
+    T_, W_ = np.linspace(0, 1, 8), np.array([.42, .72, .92, 1.0, 1.0, .90, .62, .10])
+
+    def feather(p, d, e, n, L, w, cls, pid):
+        """one flight feather: base, direction, across, normal. round-tipped blade, a little bowed"""
+        c = p + d * (L * T_[:, None]) - n * (.05 * L * T_[:, None] ** 2); V = np.concatenate([c - e * (w * W_[:, None]), c + e * (w * W_[:, None])]); q = len(T_)
+        m.add(V, np.array([[i, i + 1, q + i + 1, q + i] for i in range(q - 1)]), cls, pid, np.tile(unit(n + d * .30), (2 * q, 1)))
+    for i, u in enumerate(np.linspace(-1, 1, 7)):                                            # tail fan
+        d = unit(np.array([u * .46 * spread, 1.0, 0])); feather(np.array([u * .035, .30, .015 + .004 * (3 - abs(i - 3))]), d, unit(np.array([d[1], -d[0], .40 * u + .34 * (-1) ** i])), np.array([0, 0, 1.0]), .44 - .05 * u * u, .046, 28, 1)      # twisted a little, never a bare edge
+    a1, a2 = math.radians(up), math.radians(up + tipup); N = 33; g = np.linspace(0, 1, N); b = a1 + (a2 - a1) * smooth((g - .30) / .34); x, z = .06 + np.r_[0, np.cumsum(np.cos(b))[:-1]] * .86 / (N - 1), .05 + np.r_[0, np.cumsum(np.sin(b))[:-1]] * .86 / (N - 1)
+    k = np.ones(5) / 5; cur = lambda v: np.convolve(np.pad(np.interp(g, *zip(*v)), 2, "edge"), k, "valid"); le, te = cur([(0, -.15), (.20, -.25), (.45, -.35), (.60, -.30), (.80, -.15), (1, .03)]), cur([(0, .12), (.25, .10), (.48, .00), (.65, -.06), (.85, -.02), (1, .06)])
     for s in (1, -1):
-        g = np.array([0, .16, .33, .50, .62, .74, .86, .95, 1.0]); le = np.interp(g, [0, .25, .50, .75, 1], [-.17, -.27, -.33, -.16, .16]); te = np.interp(g, [0, .25, .50, .75, 1], [.17, .15, .08, .13, .20]) + .022 * (np.arange(len(g)) % 2); a1, a2 = math.radians(up), math.radians(up + tipup); x = [.08]; z = [.05]
-        for q0, q1 in zip(g[:-1], g[1:]): b = a1 if q1 <= .5 else a1 + (a2 - a1) * min(1, (q1 - .5) / .24); x.append(x[-1] + (q1 - q0) * 1.02 * math.cos(b)); z.append(z[-1] + (q1 - q0) * 1.02 * math.sin(b))
-        x, z = np.array(x), np.array(z); w = 4; v = np.linspace(0, 1, w); V = np.array([[s * x[i], le[i] + (te[i] - le[i]) * q, z[i] + .035 * math.sin(q * 3.1) * (1 - g[i])] for i in range(len(g)) for q in v]); tx, tz = np.gradient(x), np.gradient(z); nr = unit(np.stack([-tz * s, tx * 0 + .05, tx], 1)).repeat(w, 0)
-        F = np.array([[i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j] for i in range(len(g) - 1) for j in range(w - 1)]); cl = np.array([28 if i >= 5 or j == w - 2 else BW for i in range(len(g) - 1) for j in range(w - 1)]); m.add(V, F, cl, 2, nr)
+        at_ = lambda q: (np.interp(q, g, x), np.interp(q, g, z), np.interp(q, g, b)); C_ = np.array([0, 1.0, 0])
+        # the covered arm: cambered, so its shade runs along the wing
+        w = 6; v = np.linspace(0, 1, w); V = np.array([[s * x[i], le[i] + (te[i] - le[i]) * q, z[i] + .045 * math.sin(q * 3.1) * (1 - .6 * g[i])] for i in range(N) for q in v]); nr = np.array([unit(np.array([-math.sin(b[i]) * s, (q - .42) * .95, math.cos(b[i])])) for i in range(N) for q in v])
+        m.add(V, np.array([[i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j] for i in range(N - 1) for j in range(w - 1)]), BW, 2, nr)
+        for i in range(18):                                                                        # ten along the arm, eight fingers on the hand
+            j = max(0, i - 9) / 8; q = .03 + .052 * i if i < 10 else .53 + .055 * (i - 9); q = min(q, .97); X_, Z_, b_ = at_(q); S_ = np.array([math.cos(b_) * s, 0, math.sin(b_)]); n = np.array([-math.sin(b_) * s, 0, math.cos(b_)]); th = math.radians(86 - 8 * i / 9 if i < 10 else 78 - 66 * j ** 1.05)
+            d = C_ * math.sin(th) + S_ * math.cos(th); e = S_ * math.sin(th) - C_ * math.cos(th); y = np.interp(q, g, le) * .45 + np.interp(q, g, te) * .55; L = .27 - .004 * i if i < 10 else .27 + .22 * math.sin(min(1.0, j * 1.15) * 1.6) - .05 * j ** 4
+            feather(np.array([s * X_, y, Z_ - .006]), d, e, n, L, .046 if i < 10 else .040, BW if i < 8 else 28, 2)
     return m

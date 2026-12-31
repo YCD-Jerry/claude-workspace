@@ -55,6 +55,7 @@ def _puffs(C, A, Zb, P, tones, line, Lx, Ly, Lz, lw):
                 if dis > 0:
                     # breaks up into holes and shreds as it thins out
                     n = .62 * _vn(u / r * 2.3 + 5, v / r * 2.3 + 5, sd + 3, s1 + 2) + .38 * _vn(u / r * 6.1, v / r * 6.1, sd + 5, s1 + 3)
+                    if k3 > 0: n += k3 * .34 * (_vn(u / r * 14., v / r * 14., sd + 8, s1 + 6) - .5)
                     k = (n + (1 - q / (r * lob)) * .55 - dis * 1.25) * r * .5
                     if k <= 0: continue
                     if k < 1: a *= k
@@ -122,25 +123,26 @@ class Cloud3:
     """smoke that lives in the scene: puffs in world space, seen through any camera"""
     def __init__(s, seed=0): s.r = np.random.default_rng(seed); s.p = []
 
-    def emit(s, n, P, V, r=(.6, 1.2), life=(1.5, 3), jp=.3, jv=.3, grow=2.2, drag=1.2, rise=0.0, shade=0.0, t=0.0, flat=None):
-        """flat: (lo, hi) squash of puffs that hug the ground"""
+    def emit(s, n, P, V, r=(.6, 1.2), life=(1.5, 3), jp=.3, jv=.3, grow=2.2, drag=1.2, rise=0.0, shade=0.0, t=0.0, flat=None, whole=None):
+        """flat: (lo, hi) squash of puffs that hug the ground. whole: share of its life before a puff starts to tear"""
         g = s.r; P, V = np.asarray(P, float), np.asarray(V, float)
-        for _ in range(n): s.p.append(dict(P=P + g.normal(size=3) * jp, V=V + g.normal(size=3) * jv * (np.linalg.norm(V) + .5), r=g.uniform(*r), life=g.uniform(*life), t=t, sd=g.random() * 100, sq=g.uniform(*(flat or (.82, 1))), rot=g.normal() * .10 if flat else g.random() * 6.28, spin=0.0 if flat else g.normal() * .4, grow=grow, drag=drag, rise=rise, sh=shade + g.normal() * .08))
+        for _ in range(n): s.p.append(dict(P=P + g.normal(size=3) * jp, V=V + g.normal(size=3) * jv * (np.linalg.norm(V) + .5), r=g.uniform(*r), life=g.uniform(*life), t=t, sd=g.random() * 100, sq=g.uniform(*(flat or (.82, 1))), rot=g.normal() * .10 if flat else g.random() * 6.28, spin=0.0 if flat else g.normal() * .4, grow=grow, drag=drag, rise=rise, sh=shade + g.normal() * .08, dis=whole))
 
     def step(s, dt, wind=(0, 0, 0)):
         w = np.asarray(wind, float)
         for q in s.p: d = math.exp(-q["drag"] * dt); q["V"] = q["V"] * d + w * (1 - d); q["V"][2] += q["rise"] * dt; q["P"] = q["P"] + q["V"] * dt; q["rot"] += q["spin"] * dt
 
-    def draw(s, t, proj, f, light=(.62, -.78), near=1.0, k0=.85, dis=.42, far=1e9, age=(0, 1e9)):
-        """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far, and of that age in seconds"""
+    def draw(s, t, proj, f, light=(.62, -.78), near=1.0, k0=.85, dis=.42, far=1e9, age=(0, 1e9), press=0.0):
+        """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far, and of that age in seconds.
+        press: nearer than this they spread but no longer swell"""
         A = [q for q in s.p if 0 <= (t - q["t"]) / q["life"] < 1 and age[0] <= t - q["t"] < age[1]]
         if not A: return []
         X = proj(np.array([q["P"] for q in A])); o = []
         for q, (x, y, d) in zip(A, X):
             if d < near or d >= far: continue
-            a = (t - q["t"]) / q["life"]; r = q["r"] * (.55 + (q["grow"] - .55) * (1 - (1 - a) ** 2.4)) * f / d
+            a = (t - q["t"]) / q["life"]; r = q["r"] * (.55 + (q["grow"] - .55) * (1 - (1 - a) ** 2.4)) * f / max(d, press); u = q["dis"] or dis
             if r > 1400 or not (-r < x < W + r and -r < y < H + r): continue
-            o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - dis) / (1 - dis)), 1.0, -f * math.log(d)))
+            o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - u) / (1 - u)), 1.0, -f * math.log(d)))
         o.sort(key=lambda v: v[9]); return shaded(o, light, k0)
 
 

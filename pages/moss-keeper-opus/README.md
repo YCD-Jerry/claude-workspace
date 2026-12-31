@@ -13,7 +13,7 @@ The film was made the way a cel film is made, by the programs in [`studio/`](stu
 | Robot, plants, bird | own designs, posed on key frames, drawn on twos and threes | `robot.py` `growth.py` `bird.py` `acting.py` `stage.py` |
 | Ink and paint | outlines are traced and redrawn as strokes with changing pressure; paint is flat colour with hard-edged shadow, rust, chips and moss | `bl.py` `cel.py` |
 | Smoke, fire, soil, leaves, wind ring | own drawn effects | `fx.py` `title.py` |
-| Backgrounds | painted from written briefs and own layouts by an open-weights image model (Z-Image-Turbo, Apache-2.0) run locally | `briefs.py` `layouts.py` `paintd.py` |
+| Backgrounds | painted from written briefs and own layouts by an open-weights image model (Z-Image-Turbo, Apache-2.0) run locally; odd spots are covered and painted again | `briefs.py` `layouts.py` `paintd.py` `retouch.py` |
 | Opening picture | the robot is drawn by its rig; the tree, roots, ferns and flowers on it come from the painted forest; then the painter goes over the whole once, lightly | `plate01.py` |
 | Camera, light, mist, grading | own compositing, cut by cut | `comp.py` `cuts_a.py` `cuts_b.py` `cuts_c.py` |
 | Music and sound | original score played by the free MuseScore General soundfont; every other sound is synthesised | `score.py` `sound.py` |

@@ -161,7 +161,7 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
     E = [stick((x * r * (0.46 if flat else 0.50), -r * (0.90 if flat else 0.78), r * (0.10 if flat else 0.14))) for x in (1, -1)]
     tipz, gape = -0.40 * r, 0.5 if hoof else 1.0
     lips = ink if np.mean(ink) < 0.75 * np.mean(coat) else tuple(0.45 * v for v in coat)
-    lid = ink if np.mean(coat) > 120 else tuple(1.5 * v + 40 for v in coat)  # a shut eye on a dark face is drawn pale
+    lid = tuple(0.45 * v for v in ink) if np.mean(coat) > 120 else tuple(1.5 * v + 40 for v in coat)  # a shut eye on a dark face is drawn pale
     y0 = -0.92 * r - sl - st * 0.92
     # the mouth: down from the nose, back along the jaw; laid on the face at many points, or it dives under the skin between them
     grin = np.array([(0, 0, 0.10, 0), (0, 0, -0.45, 0), (0.55, 0.5, -0.62, 0), (0.95, 0.4, -0.42, 0.62), (1.2, 0.7, -0.16, 0.95)])

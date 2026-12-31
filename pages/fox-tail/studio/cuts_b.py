@@ -2,6 +2,7 @@
 3 第一夜: its mouth is open over the lamb, and the lamb leans on it."""
 
 from cuts_0 import *
+from cuts_0 import functools
 
 
 def up_from(a, b, f, start, frames=7):
@@ -209,9 +210,42 @@ class Dark(Scene):
     SUN, SKYLINE, AIR = NIGHT, 620, (-0.3, 0.1, 0)
 
 
+@functools.lru_cache(2)
+def night_sky(n=130, moon=(330, 178, 40), low=640):
+    """-> three layers of stars, the moon, its halo"""
+    r, S = np.random.default_rng(12), []
+    for k in range(3):
+        m = np.zeros((H, W), np.float32)
+        for _ in range(n // 3):
+            x, y = r.uniform(0, W), low * r.uniform(0, 1) ** 1.5
+            q = r.uniform(0.6, 1.0) if r.random() < 0.15 else r.uniform(0.25, 0.55)
+            if math.hypot(x - moon[0], y - moon[1]) > 5 * moon[2]:
+                cv2.circle(m, (int(x * 16), int(y * 16)), int((0.7 + 1.5 * q) * 16), float(q * (1 - 0.7 * y / low)), -1, cv2.LINE_AA, 4)
+        S.append(cv2.GaussianBlur(m, (0, 0), 0.7))
+    d = np.hypot(X_ - moon[0], Y_ - moon[1])
+    disc = sm(moon[2] + 1.2, moon[2] - 1.2, d).astype(np.float32)
+    seas = 0.90 + 0.16 * field(26, 24, 40, 7)
+    halo = (0.34 * np.exp(-np.clip(d - moon[2], 0, None) / 52) + 0.16 * np.exp(-np.clip(d - moon[2], 0, None) / 230)).astype(np.float32)
+    return S, disc, seas.astype(np.float32), halo
+
+
+def heavens(a, f):
+    """a moon and stars in the sky of a painting, behind its branches"""
+    S, disc, seas, halo = night_sky()
+    free = sm(0.17, 0.27, a.mean(2)).astype(np.float32)
+    t = f // 2 / 12
+    for i, m in enumerate(S):
+        a = screen(a, np.float32([0.92, 0.95, 1.0]) * (m * free * (0.80 + 0.20 * math.sin(t * (1.7 + 0.6 * i) + 2 * i)))[..., None])
+    a = screen(a, np.float32([0.62, 0.72, 0.95]) * (halo * (0.35 + 0.65 * free))[..., None])
+    return over(a, np.float32([0.97, 0.97, 0.90]) * np.clip(seas, 0, 1.03)[..., None], disc * free)
+
+
 @cut("c301", 96)
 class C301(Dark):
     """everybody sleeps. Nearly"""
+
+    def back(s, f):
+        return heavens(super().back(f), f)
 
     AT, M, DOWN = (900, 900), 330, 7
     WHO = (kid, big, lank, trim, low, lamb)

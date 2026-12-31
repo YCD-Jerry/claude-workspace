@@ -118,10 +118,11 @@ def fold():  # 1
     c = "c106"
     near.add(at(c, 10), rustle(1, 4), -29, -0.2)
     near.add(at(c, 27), whoosh(0.5, 240, 1700, 400, 0.6, 0.9, 2), -24, -0.2, 0.1)
-    near.add(at(c, 38), pop(500, 220, 0.06), -23, 0.1)
-    near.add(at(c, 39), cloth(0.6, 10, 5, 1.4), -21, 0.1)
-    near.add(at(c, 53), fump(0.8, 3), -17, 0.1)
-    near.add(at(c, 60), cloth(1.0, 9, 6, 0.9), -25, 0.1)
+    near.add(at(c, 36), pop(500, 220, 0.06), -23, 0.1)  # it bites
+    near.add(at(c, 37), cloth(0.5, 10, 5, 1.4), -22, 0.1)
+    near.add(at(c, 44), fump(0.8, 3), -17, 0.1)  # down
+    near.add(at(c, 49), cloth(0.7, 9, 6, 1.0), -23, 0.1)  # the fleece comes down over it
+    near.add(at(c, 64), cloth(0.8, 9, 26, 0.5), -28, -0.1)  # a tail wags
     c = "c107"
     near.add(at(c, 0), cloth(1.0, 9, 7, 0.9), -25, 0)
     near.add(at(c, 26), pop(260, 900, 0.10), -19, 0.1)

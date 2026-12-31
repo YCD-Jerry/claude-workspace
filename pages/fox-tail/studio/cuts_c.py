@@ -158,7 +158,7 @@ class C404(Snowed):
 class C405(Snowed):
     """the lamb gives it a blade. This time it does not spit"""
 
-    AT, M, DOWN = (960, 1010), 1060, 4
+    AT, M, DOWN = (1060, 1010), 1060, 4
     LOOK, BLUR = (1096, 640, 1.6), 3.0
     WHO = (kid, lamb, straw)
     ROWS = (("lamb", ("lamb",), 0.03), ("kid", ("kid", "straw"), 0.0))
@@ -166,12 +166,12 @@ class C405(Snowed):
 
     def play(s, f):
         reach = ease((f - s.GIVE + 14) / 14) * (1 - ease((f - s.TAKE - 2) / 12))
-        q = stay("stand", 0.52, 0.02, -78, neck=(18 * reach, 0, 0), head=(-22 * reach, 0, 6))
+        q = stay("stand", 0.32, -0.06, -78, neck=(30 * reach, 0, 0), head=(-34 * reach, 0, 6))
         take = path([(0, [0]), (s.TAKE - 12, [0]), (s.TAKE - 2, [1]), (s.TAKE + 4, [1]), (s.TAKE + 14, [0]), (132, [0])], f)[0]
         doubt = path([(0, [0]), (12, [0]), (20, [1]), (s.TAKE - 10, [1]), (s.TAKE, [0]), (132, [0])], f)[0]
         chew = (f > s.CHEW) * (f < 108) * math.sin((f - s.CHEW) * 0.55)
         gulp = path([(0, [0]), (108, [0]), (113, [1]), (120, [0]), (132, [0])], f)[0]
-        p = stay("stand", -0.50, 0, 74, neck=(20 * take + 4 + 8 * gulp - 8 * doubt, 0, 0), head=(-14 * take + 4 + 6 * gulp, 6 * chew, -8 * (1 - take)))
+        p = stay("stand", -0.46, 0, 74, neck=(30 * take + 4 + 8 * gulp - 8 * doubt, 0, 0), head=(-18 * take + 4 + 6 * gulp, 6 * chew, -8 * (1 - take)))
         nip = path([(0, [0]), (s.TAKE - 8, [0]), (s.TAKE - 3, [0.35]), (s.TAKE, [0]), (132, [0])], f)[0]
         mine = f >= s.TAKE
         gone = f >= 108
@@ -207,7 +207,7 @@ class C406(Snowed):
         sniff = path([(0, [0.3]), (s.SEES, [0.3]), (s.SEES + 10, [1]), (s.SEES + 26, [1]), (s.SEES + 32, [0]), (132, [0])], f)[0]
         p = add(p, neck=(34 * sniff, 0, 0), head=(12 * sniff + 2 * math.sin(f * 1.4) * (sniff > 0.9), 0, 0))
         up = ease((f - s.SEES - 30) / 5)
-        look = snap([(0, 0.0), (s.SEES + 36, 44.0), (s.SEES + 62, -52.0)], f)
+        look = turns([(0, 0.0), (s.SEES + 36, 44.0), (s.SEES + 62, -52.0)], f, 5)
         p = add(p, neck=(-8 * up, 0, look * 0.45), head=(0, 0, look))
         q = dict(kid=worn(p, wide=float(up), brow=-float(up), flop=0.7 * float(up)))
         # four sheep look at the sky, at their feet, anywhere

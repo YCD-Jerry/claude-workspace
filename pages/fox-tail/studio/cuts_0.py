@@ -26,7 +26,16 @@ NIGHT = dict(LIGHT["night"], key=(0.74, 0.76, 0.92), amb=(0.38, 0.42, 0.64), dar
 DAWN = dict(LIGHT["gold"], key=(1.12, 0.95, 0.86), amb=(0.64, 0.61, 0.80), dark=(0.46, 0.44, 0.64), rim=(255, 222, 196), wear=0)
 
 DUSK = (0.26, 0.33, 0.58)  # a painting of the day times this is the same place by moonlight
+def turns(keys, f, n=6):
+    """like snap, but it takes n frames to get there: a small head is quick, a bear's is not"""
+    v = keys[0][1]
+    for k, x in keys[1:]:
+        v = v + (x - v) * float(ease((f - k) / n))
+    return v
+
+
 BLUE = np.float32([0.60, 0.70, 0.92])  # what a shadow does to snow
+MOON = np.float32([0.82, 0.88, 1.01])  # what the night does to a colour
 Y_ = np.arange(H, dtype=np.float32)[:, None]
 X_ = np.arange(W, dtype=np.float32)[None]
 
@@ -169,7 +178,8 @@ class Scene:
         return True
 
     def layer(s, name, f, k=1):
-        return cel(s.name, name, f // 2 // k * k)
+        C, A = cel(s.name, name, f // 2 // k * k)
+        return (C * MOON if s.SUN is NIGHT else C), A
 
     # shooting ------------------------------------------------------------------------------------------
     BREEZE = 6.0  # pixels that the wind moves the nearest grass of the painting

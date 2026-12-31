@@ -33,7 +33,7 @@ class C901(Morning):
         up = 0.0 if f < 74 else up
         a, b = stay("sleep", 0.10, 0.05, -80), stay("lie", 0.10, 0.05, -80, neck=(-6, 0, 0))
         l = {k: (lerp(a[k], b[k], up) if k != "legs" else 4) for k in b if k in a}
-        look = snap([(0, 0.0), (92, 40.0), (108, -12.0)], f)
+        look = turns([(0, 0.0), (92, 40.0), (108, -12.0)], f, 6)
         l = add(l, neck=(0, 0, 0.4 * look), head=(0, 0, 0.6 * look))
         return dict(bear=askew(0.35, 0.85, 82, f, 1, 0.16), elder=askew(-1.02, 0.42, 96, f, 2, -0.14), lynx=askew(1.62, 0.30, -96, f, 3, 0.12), badger=askew(0.92, -0.05, -78, f, 4, 0.10),
                     kid=dict(askew(-0.62, -0.18, 82, f, 5, 0.0, hood=1.0), **Tail.LYING), lamb=dict(l, eyes=float(up > 0.5)))  # fmt: skip

@@ -96,9 +96,9 @@ class C703(Giants):
         e = add(e, neck=(-14 * u, 0, -6 * u), head=(-16 * u, 0, -4 * u), z=0.05 * jump_(Q["elder"]))
         u = ease((f - Q["bear"]) / 14)
         b = stay("stand", 0.10, 1.0, -8, jaw=float(shut(Q["bear"])), neck=(10, 0, 0), head=(6, 0, 0))
-        look = snap([(0, 0.0), (Q["bear"] + 2, 38.0), (Q["bear"] + 18, -36.0), (Q["bear"] + 34, 0.0)], f)
+        look = turns([(0, 0.0), (Q["bear"] + 2, 38.0), (Q["bear"] + 18, -36.0), (Q["bear"] + 34, 0.0)], f, 10)
         b = add(b, neck=(10 * u, 0, 0.4 * look), head=(8 * u, 0, 0.6 * look))
-        k = stay("stand", -0.30, -0.10, 168, neck=(-16, 0, 0), head=(-10, 0, snap([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f)), up=-34, ears=0.2)
+        k = stay("stand", -0.30, -0.10, 168, neck=(-16, 0, 0), head=(-10, 0, turns([(0, 0.0), (Q["badger"] + 6, -50.0), (Q["lynx"] + 6, -34.0), (Q["elder"] + 6, 46.0), (Q["bear"] + 6, 0.0)], f, 5)), up=-34, ears=0.2)
         W_ = lambda n: dict(wide=big_(Q[n]), brow=-big_(Q[n]), ears=0.5 * big_(Q[n]))
         return dict(kid=k, bear=dict(b, **W_("bear")), elder=dict(e, **W_("elder")), lynx=dict(l, **W_("lynx")), badger=dict(g, **W_("badger")))
 
@@ -130,7 +130,7 @@ class C801(After):
                  lynx=stay("stand", 1.62, 0.60, 58, neck=(20 * away, 0, 0), head=(10 * away, 0, 18 * away), ears=0.6 * float(away)),
                  badger=stay("stand", 0.98, 0.15, 74, neck=(16 * away, 0, 0), head=(10 * away, 0, 0), ears=0.5 * float(away)),
                  kid=stay("stand", -0.98, -0.10, -58, neck=(24 * away, 0, 0), head=(12 * away, 0, -10 * away), ears=0.7 * float(away), up=-40.0, ribs=0.8))  # fmt: skip
-        look = snap([(0, 0.0), (36, -44.0), (58, 46.0), (82, 0.0)], f)
+        look = turns([(0, 0.0), (36, -44.0), (58, 46.0), (82, 0.0)], f, 6)
         l = stay("stand", 0.0, 0.0, 4, neck=(-10, 0, 0.35 * look), head=(-10, 0, 0.65 * look), eyes=blink(f, 48, 92))
         return dict({n: alive(p, f, i, 0.7) for i, (n, p) in enumerate(q.items())}, lamb=l)
 

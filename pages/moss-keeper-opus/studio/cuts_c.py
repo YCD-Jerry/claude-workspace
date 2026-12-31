@@ -136,14 +136,13 @@ class C13:
             if b < 0:
                 for _ in range(5): a = g.uniform(0, 6.283); v = 10.5 * (1 - .45 * max(0, math.sin(a))) * g.uniform(.45, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .02), (math.cos(a) * v, math.sin(a) * v, 0), (.16, .46), (.7, 1.5), (.5, .5, .03), (.12, .12, .0), 2.3, 1.7, .02, .04, t, flat=(.42, .70))
             else:
-                for _ in range(12 if b < 6 else (5 if b < 18 else (2 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 15 * math.exp(-max(b - 4, 0) / 14) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, .6), (.55, 1.25), (2.4, 3.8), (.5, .5, .10), (.14, .14, .03), 2.1, 1.5, .22, .06, t)
-            # the column it climbs on, laid along the way so that it never comes apart into balls
+                for _ in range(26 if b < 5 else (9 if b < 16 else (3 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 27 * g.uniform(.25, 1.2) * math.exp(-max(b - 4, 0) / 12) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, g.uniform(.3, 2.2)), (.55, 1.35), (2.2, 4.0), (.5, .5, .10), (.14, .14, .05), 2.1, 1.7, .26, .06, t)
+            # the column it climbs on: one thick plume along its axis, formed past the tips of the flames, so never in front of the body
             if 0 <= b < 19:
-                for m0, m1 in zip(s.J[str(max(f - 1, 0))]["mouth"], q["mouth"]):
-                    m0, m1 = np.array(m0), np.array(m1); L = float(np.linalg.norm(m1 - m0)); n = max(1, min(40, int(L / .42)))
-                    for i in range(n):
-                        P = m0 + (m1 - m0) * (i + g.random()) / n + [0, 0, -3.0 - 1.4 * g.random()]
-                        if P[2] < 15: T_.emit(1, P, (g.normal() * .9, g.normal() * .9, -5), (.46, 1.05), (1.3, 2.6), (.22, .22, .3), .25, 2.3, 1.6, .3, .0, t)
+                (M0, l0), (M1, l1) = ((np.mean(p, 0), min(v[2] for v in p)) for p in (s.J[str(min(max(k, 0), 61))]["mouth"] for k in (f - 1, f))); n = int(np.clip((l1 - l0) / .17, 3, 70))
+                for i in range(n):
+                    u = (i + g.random()) / n; a, r = g.uniform(0, 6.283), 1.9 * g.random() ** .5; P = M0 + (M1 - M0) * u + [math.cos(a) * r, math.sin(a) * r, 0]; P[2] = l0 + (l1 - l0) * u - 2.7 - 1.0 * g.random()
+                    if P[2] < 30: h_ = max(P[2], 0); T_.emit(1, P, (g.normal() * 1.3 - .13 * h_, g.normal() * 1.1, -4), (.7, 1.7), (1.8, 3.9), (.2, .2, .2), .35, 2.0, 1.5, .3, .0, t)      # it leans off with the morning air
             T_.step(1 / 24, (.25, .1, .10))
             if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=4.2, far=d + .5, dis=.5)))
         s.b = bg("bg13", 2208, 1242); s.lv = fx.Leaves(90, 31, (0, -200, W, H), (10, 28), (60, 190), (-60, 60), swirl=100); s.lu = fx.Leaves(120, 33, (300, 500, 1600, 1100), (8, 26), (-1500, -300), (-1100, 1100), swirl=80)

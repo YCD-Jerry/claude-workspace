@@ -142,14 +142,17 @@ def after(res=(W, H), pct=150, fine=.9, **k):
 class C07:
     cam, NP = ((0, 0, 0), (0, 10, 0), 42), 6
     sc = dict(GOLD, sun=(-.75, .35, -.35), key=(1.12, 1.03, .88), weight=.42, rim=None, soft=1.0, wander=.05, moss=0, wear=0)
-    SPOT = [(330, 640, 15, 46), (1500, 590, 19, 44), (900, 610, 26, 34), (640, 470, 44, 40), (1240, 500, 40, 30), (1560, 900, 10, 16)]      # treetop px, distance, birds
+    SPOT = [(330, 640, 15, 34), (1500, 590, 19, 34), (900, 610, 26, 28), (640, 470, 44, 36), (1240, 500, 40, 28), (1560, 900, 10, 12)]      # treetop px, distance, birds
 
     def flock(s):
         g = np.random.default_rng(12); B = []
         for q, (x, y, z, n) in enumerate(s.SPOT):
-            for i in range(n):
-                zz = z * g.uniform(.86, 1.25); k = 12 / zz; f0 = 34 + [0, 5, 9, 12, 15, 3][q] + g.gamma(2.0, 2.6); an = math.radians(g.normal([-98, -112, -104, -100, -110, -120][q], 26)); v = g.uniform(330, 620) * k * 1.15
-                B.append(dict(p=np.array([x + g.normal() * 130 * k, y + g.normal() * 42 * k]), v=np.array([math.cos(an), math.sin(an)]) * v, z=zz, f0=f0, ph=g.integers(0, 6), turn=g.uniform(-.9, -.25), sp=g.uniform(.85, 1.2), al=g.random() * 9, s=g.uniform(.9, 1.15), c=k))
+            U = []
+            for i in range(n): C = g.normal(size=(24, 2)); U.append(C[0] if not U else C[np.argmax([min(np.hypot(*(c - u)) for u in U) for c in C])])      # room for every bird
+            for u in U:
+                # they leave the crown like a fan opening, so the paths do not cross
+                zz = z * g.uniform(.86, 1.25); k = 12 / zz; f0 = 34 + [0, 5, 9, 12, 15, 3][q] + g.gamma(2.0, 3.6); an = math.radians([-98, -112, -104, -100, -110, -120][q] + 19 * u[0] + g.normal() * 6); v = g.uniform(330, 640) * k * 1.15
+                B.append(dict(p=np.array([x + u[0] * 150 * k, y + u[1] * 44 * k]), v=np.array([math.cos(an), math.sin(an)]) * v, z=zz, f0=f0, ph=g.integers(0, 6), turn=-.55 + .16 * u[1] + g.normal() * .05, sp=g.uniform(.85, 1.2), al=g.random() * 9, s=g.uniform(.9, 1.15), c=k))
         return B
 
     def at(s, b, f):

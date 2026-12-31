@@ -48,7 +48,7 @@ def main():
     tr = ZImageTransformer2DModel.from_single_file(f"{Z}/diffusion_models/z_image_turbo_bf16.safetensors", config="Tongyi-MAI/Z-Image-Turbo",
                                                   subfolder="transformer", torch_dtype=torch.bfloat16)
     vae = AutoencoderKL.from_single_file(f"{Z}/vae/ae.safetensors", config="Tongyi-MAI/Z-Image-Turbo", subfolder="vae", torch_dtype=torch.float32)
-    vae.enable_tiling()
+    vae.enable_tiling(); enc = vae.encode; vae.encode = lambda x, *a, **k: enc(x.float(), *a, **k)         # img2img hands over half precision
     sch = FlowMatchEulerDiscreteScheduler(num_train_timesteps=1000, shift=3.0)
     t2i = ZImagePipeline(scheduler=sch, vae=vae, text_encoder=None, tokenizer=None, transformer=tr)
     i2i = ZImageImg2ImgPipeline(scheduler=sch, vae=vae, text_encoder=None, tokenizer=None, transformer=tr)

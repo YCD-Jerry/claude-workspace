@@ -126,7 +126,7 @@ class C801(After):
     AT, M, DOWN = (960, 905), 430, 8
     WHO = (kid, bear, elder, lynx, badger, lamb, *Giants.FLEECES)
     ROWS = (("bear", ("bear",), 1.25, 2), ("elder", ("elder",), 0.75, 2), ("lynx", ("lynx",), 0.60, 2), ("fleeces", ("h1", "h2", "h3", "h4"), 0.48, 54), ("badger", ("badger",), 0.15, 2), ("lamb", ("lamb",), 0.0), ("kid", ("kid",), -0.10))
-    LENSMOVE = [(0, (960, 540, 1.0)), (107, (960, 575, 1.10))]
+    LENSMOVE = [(0, (960, 540, 1.0)), (107, (960, 560, 1.05))]
 
     def play(s, f):
         away = ease((f - 14) / 18)

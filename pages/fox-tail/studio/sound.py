@@ -277,6 +277,8 @@ def wolves():  # 5
 
 def fleeces():  # 6, 7
     blow(at("c601"), at("c701"), -37, 260, 0.5)
+    for c, f, d, big, dB, pan in (("c601", 17, 0.55, 1.1, -21, 0.0), ("c602", 2, 0.4, 0.8, -25, -0.6), ("c602", 24, 0.4, 0.6, -25, 0.6), ("c602", 53, 0.5, 1.8, -20, 0)):
+        near.add(at(c, f), pad((0, slide(d, 40 + f)), (0.05, cloth(d, 8, 40 + f, big))), dB, pan)  # it slides off over a back
     near.add(at("c601", 28), fump(1.0, 21), -15, -0.3)  # the sound this film turns on
     near.add(at("c601", 52), crunch(1.2, 8), -22, 0.4)
     near.add(at("c602", 11), fump(0.75, 22), -18, -0.6)

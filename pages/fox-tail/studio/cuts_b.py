@@ -381,8 +381,7 @@ class C306(Tail):
     START, BACK, CALM = 30, 48, 84
 
     def play(s, f):
-        up = ease((f - s.START) / 6, "over") if f < s.START + 6 else 1.0
-        up = 0.0 if f < s.START else up
+        up = ease((f - s.START) / 8)
         a = asleep(s.sleeper(), f)
         b = dict(stay("lie", 0, 0, 82), **s.LYING)
         p = {k: (lerp(a[k], b[k], up) if k != "legs" else 4) for k in b if k in a}

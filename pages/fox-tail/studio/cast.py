@@ -211,7 +211,7 @@ def act(p, brow=None, ribs=None, skin=None):
             if g:
                 q = loc("mid", P)
                 f = np.flatnonzero((np.abs(q[:, 1] + 0.10 * L) < 0.26 * L) & (np.abs(q[:, 0]) > 0.4 * K["belly"]))
-                for i in range(4):
+                for i in range(4 if len(f) else 0):
                     y = L * (-0.27 + 0.105 * i)
                     d = pen(q[f, 1] + 0.12 * (q[f, 2] - 0.02) , q[f, 2], [(y, 0.095 - 0.012 * i), (y + 0.014, 0.02), (y - 0.004, -0.075 + 0.012 * i)], (0.004, 0.0135 * g, 0.004))
                     C[f] = dab(C[f], d, pz[f], brow or (150, 76, 44), np.asarray(lum[f]).reshape(len(f), -1), 0.85)

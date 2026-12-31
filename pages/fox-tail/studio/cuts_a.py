@@ -116,7 +116,7 @@ class C103(Wall):
         down = path([(-24, [0]), (6, [0]), (20, [1]), (46, [1]), (56, [0]), (84, [0])], f)[0]
         out = ease((f - 50) / 9)
         p = stay("stand", 0.0, 0.0, 62, neck=(8 + 20 * down - 14 * out, 0, -26 * down), head=(6 + 14 * down - 10 * out, 6 * down, -44 * down + 34 * out))
-        p = add(p, z=0.012 * math.sin(f * 1.9) * (24 < f < 40))
+        p = add(p, z=0.005 * math.sin(f * 1.9) * (24 < f < 40))
         return dict(kid=dict(p, ribs=1.0, up=-30, ears=float(path([(0, [0.75]), (42, [0.75]), (47, [-0.05]), (84, [0])], f)[0]), eyes=blink(f, 12, 66), brow=-0.8 * (1 - out)))
 
 
@@ -217,7 +217,7 @@ class C106(Wall):
             v = min(1.0, (f - s.HOLD) / 3)
             m = lerp(np.array([s.PEGS[4], 0.42, s.HIGH - 0.02]), m + [0.03, -0.10, 0.04], v)
             k = float(ease((f - s.DOWN_ + 2) / (s.OVER - s.DOWN_ + 2)))
-            wob = 0.05 * math.sin(f * 1.1) * (f > s.OVER)
+            wob = 0.05 * math.sin((f - s.OVER) * 0.62) * (f > s.OVER)
             at = np.add(lerp(np.array(m), np.array([x + 0.17 + 0.3 * wob, -0.06, 0.02]), k), [0, 0, 0.16 * math.sin(math.pi * k)])
             return dict(at=tuple(at), turn=(-24 * math.sin(math.pi * k) + 30 * wob, 14 * math.sin((f - s.HOLD) * 0.5) * (1 - k) + 40 * wob, 90 * k), hang=max(0.0, 1 - 2.6 * k), full=float(sm(0.35, 1.0, k)) * (1 + 0.9 * wob), size=lerp(0.52, 0.66, k))
 
@@ -255,12 +255,14 @@ class C107(Wall):
         return f < s.POP or name == "kid"
 
     def plant(s, a, C, A, y, f, name=""):
+        if name == "kid" and f < s.POP:  # all there is to see of it is the tail
+            A = A * (X_ < s.xy(0.0, 0)[0])
         return floor(a, C, A, s.foot(y - 0.10))
 
     def play(s, f):
-        wob = 0.05 * math.sin(f * 1.1) + 0.03 * math.sin(f * 2.3)
-        hup = float(ease((f - s.POP + 6) / 5))  # it gathers itself
-        heap = dict(at=(0.13 + 0.3 * wob, -0.06, 0.02), turn=(30 * wob, 40 * wob, 90), full=1.0 + 0.9 * wob + 0.10 * hup, size=0.66)
+        wob = 0.05 * math.sin((f + 26) * 0.62) + 0.02 * math.sin(f * 1.4)
+        hug = float(ease((f - s.POP + 9) / 8))  # it gets up on its elbows and the wool closes round it
+        heap = dict(at=(0.13 + 0.3 * wob - 0.05 * hug, -0.06 + 0.05 * hug, 0.02), turn=(30 * wob, 40 * wob, 90), full=(1.0 + 0.9 * wob) * (1 - 0.26 * hug), size=0.66)
         u = (f - s.POP) / 7
         low = dict(z=-0.44, mid=(-6, 0, 0), neck=(-14, 0, 0), paws=POSES["lie"]["paws"])
         p = stay("stand", 0, 0, 90)

@@ -485,23 +485,26 @@ def mirror(pose):
     return q
 
 
-def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None):
+def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=None):
     """the pose at second t of an animal that goes along -Y, turned by heading degrees (90: to the right). speed in units a second; left out, the one that
     suits the size: small ones patter, large ones swing. slope: degrees uphill. at: where it is at second 0. stop: from this second on it brakes and comes to
-    a stand, every foot in a last step of its own; to: the place where it then stands, instead of at"""
+    a stand, every foot in a last step of its own; to: the place where it then stands, instead of at. phase: rounds of the legs already done at second 0; left out,
+    they are counted back from the stop, so that it brakes on planted forefeet and never hangs with a paw in the air"""
     if to is not None:
         at = np.subtract(to, gait(stop + 99, kind, size, speed, (0, 0, 0), heading, slope, stop)["at"])
     C, D, off, T0, lift, bob = GAITS[kind]
-    T0 *= math.sqrt(size / 0.42)
-    v = speed or size * C / T0
-    if stop is not None and t > stop:  # first it brakes, then the last steps
-        k = math.sqrt(size / 0.42)
+    k = math.sqrt(size / 0.42)
+    v = speed or size * C / (T0 * k)
+    if stop is not None:
         slow = 1.0 if kind == "walk" else min(1.0, 0.7 * size / k / v)
-        brake, last, t = 0.7 * k * (1 - slow), 0.8 * k, t - stop
-        u = min(t, brake)
-        p = gait(stop + u - (1 - slow) * u * u / (2 * brake + 1e-9), kind, size, v, at, heading, slope)
-        return p if t < brake else change(p, STAND, (t - brake) / last, slow * v * last / 2, size)
-    n = v * t / size / C
+        brake, last = 0.7 * k * (1 - slow), 0.8 * k
+        if phase is None:
+            phase = dict(walk=0.22, trot=0.44, run=0.68)[kind] - v * (stop + brake * (1 + slow) / 2) / size / C
+        if t > stop:  # first it brakes, then the last steps
+            u = min(t - stop, brake)
+            p = gait(stop + u - (1 - slow) * u * u / (2 * brake + 1e-9), kind, size, v, at, heading, slope, phase=phase)
+            return p if t - stop < brake else change(p, STAND, (t - stop - brake) / last, slow * v * last / 2, size)
+    n = v * t / size / C + (phase or 0.0)
     w, turn = 2 * math.pi, (-slope, 0, heading)
     paws = []
     for i, o in enumerate(off):

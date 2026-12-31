@@ -92,7 +92,7 @@ fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackb
 
 ```python
 a, b = fox(), robin(); st = Stage(a, b)                                 # 写在 cels() 里；t 是秒，f 是帧
-p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，正好停在 to。.42 是体型
+p = gait(t, "trot", .42, heading=90, stop=1, to=(0, 0, 0))              # walk trot run：跑进来，第 1 秒起收步，前脚踩实，正好停在 to。.42 是体型
 if t > 2.4: p = change(p, POSES["sit"], (t - 2.4) / .7)                 # stand sit lie sleep curl tuck graze stalk leap：脚一只一只迈过去，不会滑
 p = add(p, head=(0, 0, -40 * ease((t - 4) / .3)), ears=.3)              # 在姿势上另外加戏
 st.pose(a, p); L = st.at(*a.crown, a)                                   # 头顶此刻在哪；叼东西 a.mouth，驮东西 a.back，挂在鹿角上 a.crook

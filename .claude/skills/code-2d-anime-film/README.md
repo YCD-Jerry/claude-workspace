@@ -17,6 +17,10 @@
 
 ![现成的动物](references/animals.jpg)
 
+特效抄来就用，任何一张画都能变出湖：
+
+![现成的特效](references/effects.jpg)
+
 | 看什么 | 在哪 |
 | --- | --- |
 | 流程和踩坑表 | [`SKILL.md`](SKILL.md) |

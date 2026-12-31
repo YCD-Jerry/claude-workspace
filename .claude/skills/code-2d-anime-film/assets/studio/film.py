@@ -176,12 +176,13 @@ def bg(name, w=W, h=H):
     return crisp(np.ascontiguousarray(a[y : y + h, x : x + w, ::-1]).astype(np.float32) / 255, s)
 
 
-def page(P, w, cols, out):
-    """pictures on one page, each with its name"""
+def page(P, w, cols, out, crop=None):
+    """pictures on one page, each with its name. crop: only this part of them, x, y, width, height"""
     q = []
+    x, y, cw, ch = crop or (0, 0, W, H)
     for p in P:
-        h, name = w * H // W, os.path.basename(p)[:-4] if "/look/" in p else p.split("frames/")[1][:-4]
-        a = cv2.resize(cv2.imread(p), (w, h), interpolation=cv2.INTER_AREA)
+        h, name = w * ch // cw, os.path.basename(p)[:-4] if "/look/" in p else p.split("frames/")[1][:-4]
+        a = cv2.resize(cv2.imread(p)[max(y, 0) : y + ch, max(x, 0) : x + cw], (w, h), interpolation=cv2.INTER_AREA if w < cw else cv2.INTER_CUBIC)
         for c, k in ((0, 4), (255, 2)):
             cv2.putText(a, name, (14, h - 16), 0, 0.7, (c, c, c), k, cv2.LINE_AA)
         q.append(a)

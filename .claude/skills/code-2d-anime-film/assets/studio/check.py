@@ -4,7 +4,8 @@ python check.py pops [cuts]        drawings that jump out of the flow, and froze
 python check.py swing [cuts]       parts that swing back and forth between drawings: a trembling joint, two versions of one cel
 python check.py sweep c03 [6]      a whole cut on one page, every 6th frame -> work/look/sweep.png: after any change to a character look at every cut like this, not only at the place you changed
 python check.py stills 7 6         names six frames of the film by chance (seed, how many): open them one by one, full size
-python check.py strip c02 20 6 [2] six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here
+python check.py strip c02 20 6 [2 [x,y,w,h]]   six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here; with a box, only that part
+                                   of the picture, large: feet, a hand over, a face
 python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
 python check.py count              frames on disk against the length of every cut"""
 
@@ -65,13 +66,11 @@ def sweep(c, step="6"):
     film.page(P[:: int(step)] + P[-1:] * ((len(P) - 1) % int(step) > 0), 480, 4, f"{R}/look/sweep.png")
 
 
-def strip(c, f="0", n="6", step="2"):
-    film.page(
-        [f"{R}/frames/{c}/{i:04d}.jpg" for i in range(int(f), int(f) + int(n) * int(step), int(step)) if i < film.CUTS[c].n],
-        960,
-        2,
-        f"{R}/look/strip.png",
-    )
+def strip(c, f="0", n="6", step="2", box=None):
+    P = [f"{R}/frames/{c}/{i:04d}.jpg" for i in range(int(f), int(f) + int(n) * int(step), int(step)) if i < film.CUTS[c].n]
+    box = box and [int(v) for v in box.split(",")]
+    k = 2 if not box else 3 if box[2] > 1.2 * box[3] else 4
+    film.page(P, 1920 // k, k, f"{R}/look/strip.png", box)
 
 
 def board():

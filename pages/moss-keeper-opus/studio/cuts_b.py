@@ -231,8 +231,8 @@ class C08:
         for f in range(s.n):
             q = s.J[str(f)]; t = f / 24; (ax, ay, _), (bx, by, _) = q["palm"]
             if 49 <= f < 92:
-                k = on(f, 50, 74, 3, 18); E.emit(260 * k, (ax, ay), (bx, by), (0, 30), (.9, 9.5), t, 6, 1.0, .6 * k)
-                for x, y, _ in q["tips"]: E.emit(16 * k, (x - 26, y), (x + 26, y), (0, 30), (.9, 5), t, 2, 2.0, .1)
+                k = on(f, 50, 74, 3, 18); E.emit(330 * k * E.r.uniform(.45, 1.5), (ax, ay), (bx, by), (0, 170), (.8, 7.5), t, 7, 1.0, 0, (-14, 64))      # uneven, so it never falls in rows
+                for x, y, _ in q["tips"]: E.emit(20 * k, (x - 26, y), (x + 26, y), (0, 120), (.8, 4), t, 2, 2.0, 0, (-6, 40))
             # the grip breaks: dust bursts out low to both sides, big lumps at the wrist, thin tongues ahead
             if 50 <= f < 58:
                 k = 1 - (f - 50) / 9
@@ -246,7 +246,7 @@ class C08:
         d = f - f % 2; t = d / 24; b = bg("bg02", 2016, 1134); a = cv2.GaussianBlur(view(b, 1008 + 8 * t, 560, 1.0), (0, 0), 1.6); a = a * np.float32([1.10, .98, .80]) + np.float32([.05, .03, .0]); a = screen(a, np.float32([.60, .43, .20]) * (np.exp(-((X - 1650) / 700) ** 2 - ((Y - 200) / 420) ** 2) * .75)[..., None])
         m = np.clip(field(700, 130, t * 30, 0, t * .16, seed=4) * 1.6 - .5, 0, 1) * sm(200, 420, Y) * (1 - sm(560, 720, Y)); a = over(a, np.float32([.92, .80, .62]), m * .4)
         C, A = cel("c08", "hand", d // 2); a = over(a, C, A); P, G, V = s.fr[d]
-        tone = [(1.0, .90, .72), (.88, .75, .60), (.68, .58, .54), (.52, .45, .48)]; C, A = fx.smoke(P, tone, soft=1.0); a = a * (1 - A[..., None] * .92) + C * .92
+        tone = [(1.0, .90, .72), (.88, .75, .60), (.68, .58, .54), (.52, .45, .48)]; C, A = fx.smoke(P, tone, soft=1.0); o = .92 * (1 - float(sm(70, 81, d))); a = a * (1 - A[..., None] * o) + C * o      # it settles
         if len(G): C, A = fx.soil(G, V, ((.33, .23, .19), (.52, .37, .26), (.82, .62, .39)), tone, .45); a = a * (1 - A[..., None]) + C
         a = screen(a, np.float32([.60, .44, .22]) * beams((2300, -500), 142, 26, 3 + t * .3, 5, reach=3200, soft=14)[..., None] * .34)
         e = .8 * on(f, 8, 24, 8, 10) + 1.5 * on(f, 30, 50, 10, 6) + 2.8 * on(f, 50, 54, 1, 12); sh = np.random.default_rng(d).normal(size=2) * e * np.array([1.6, 3.0]); z = 1.012 + .03 * io(0, 96, f); a = view(a, 960 + sh[0], 540 + sh[1] - 6 * io(50, 96, f), z)

@@ -96,8 +96,16 @@ class C02:
             st.step(1 / 24, wind(f / 24, 3.0))
             if f >= 0 and f % 3 == 0: st.sway(f / 24, .055); h.draw(st, "hand", f // 3, s.sc, 0)
 
+    def rest(s):
+        """the shade under the hand, where it has pressed the grass for centuries; its edge is broken by the blades"""
+        P = np.array([(585, 676), (700, 713), (800, 735), (880, 742), (960, 733), (1060, 730), (1110, 724), (1180, 747), (1290, 759), (1330, 780), (1400, 810), (1440, 814), (1490, 793), (1512, 764), (1540, 777), (1590, 780), (1640, 752), (1720, 752), (1757, 722)], float) + [89, 58]
+        x = np.arange(s.w); g = np.random.default_rng(3); n, m = ((lambda v: (v - v.mean()) / v.std())(cv2.GaussianBlur(g.random((1, s.w)).astype(np.float32), (0, 0), k)[0]) for k in (2.4, 15)); a, b = P[0, 0], P[-1, 0]
+        top = np.interp(x, P[:, 0], P[:, 1]); d = np.clip(46 + 13 * n + 10 * m, 8, 110) * sm(a - 20, a + 90, x) * (1 - sm(b - 70, b, x)); bot = np.interp(x + 24, P[:, 0], P[:, 1]) + d
+        y = np.arange(s.h)[:, None]; return cv2.GaussianBlur(((y > top[None] + 1) & (y < bot[None]) & (x[None] > a - 20) & (x[None] < b)).astype(np.float32), (0, 0), .9)
+
     def shoot(s, f):
-        t = f / 24; C, A = cel("c02", "hand", f // 3, None); p = f / s.n; q = np.dstack([C * A[..., None], A]); cx, cy = 960 + 160 * p, s.h - 540 - 14 - 40 * (1 - p)
+        if not hasattr(s, "sh"): s.sh = s.rest()[..., None] * np.float32([.56, .46, .40])
+        t = f / 24; C, A = cel("c02", "hand", f // 3, None); C = C * (1 - s.sh); p = f / s.n; q = np.dstack([C * A[..., None], A]); cx, cy = 960 + 160 * p, s.h - 540 - 14 - 40 * (1 - p)
         q = view(q, cx, cy, 1.0); C, A = q[..., :3], q[..., 3]; b = bg("bg02", 2112, 1188); a = view(b, 1000 + 70 * p, 600 - 20 * (1 - p), 1.0)
         a = over(a, np.float32([.42, .57, .62]), .25 * sm(700, 300, Y)); a = a * (1 - A[..., None]) + C
         for sx, sy, v, y0, y1, op, sd in ((800, 150, 26, 150, 620, .50, 3), (600, 90, 44, 420, 900, .26, 9)):

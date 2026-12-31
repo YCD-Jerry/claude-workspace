@@ -380,15 +380,15 @@ class C15:
         X_ = np.linspace(V[:, 0].min(), V[:, 0].max(), 60); top = np.interp(P[:, 0], X_, [V[np.abs(V[:, 0] - x) < .03, 2].max() if (np.abs(V[:, 0] - x) < .03).any() else 0 for x in X_]) - P[:, 2]
         k = mossfn(P * 1.5, 7) + .34 * np.exp(-top / .055) * (P[:, 0] < s.foot[0] - .13) + .30 * np.exp(-np.maximum(P[:, 2] - .05, 0) / .16) + .10 * np.clip((s.foot[0] - .30 - P[:, 0]) / .5, -1, 1); on_ = (f > .1) & (k > .70) & (np.hypot(P[:, 0] - s.foot[0], P[:, 2] - s.foot[2]) > .12); m = M()
         m.join(tufts(P[on_], unit(N[on_] + [0, 0, .5]), g, .040, 5, MOSS)); j = on_ & (g.random(len(P)) < .018); m.join(flowers(P[j], unit(N[j] * .4 + [0, 0, 1.0]), g, (.05, .13), .028))
-        fl = stage.flora([(.75, -.10, .75, .55), (1.75, .15, .9, .5), (1.2, -.9, .9, .5), (-.35, -.35, .8, .30), (-1.4, -.2, .8, .22), (.1, -1.3, .8, .35), (2.1, -.8, .8, .5), (-1.0, -1.9, .8, .45), (.55, -2.0, .9, .45), (1.7, -1.8, .8, .45)], 8, fs=.42).join(stage.turf(-3.2, -2.9, 3.6, 1.6, .05, .06, 5, ((1.35, .1, 1.25, .20), (.75, -.05, .45, .07)))); fl = fl.join(m)
+        fl = stage.flora([(.75, -.10, .75, .55), (1.75, .15, .9, .5), (1.2, -.9, .9, .5), (-.35, -.35, .8, .30), (-1.4, -.2, .8, .22), (.1, -1.3, .8, .35), (2.1, -.8, .8, .5), (-1.0, -1.9, .8, .45), (.55, -2.0, .9, .45), (1.7, -1.8, .8, .45)], 8, fs=.42).join(stage.turf(-3.2, -2.9, 3.6, 1.6, .05, .06, 5, ((1.35, .1, 1.25, .20), (.75, -.05, .45, .07))))
         go = st.add("gobo", stage.gobo(s.sc["sun"], (.8, -1.62, 0), soft=1.35, n=420, size=(.07, .24), seed=9)); go.visible_camera = False                     # leaf shade over the near grass
-        o1 = bl.add("shard", sh, 71); st.flo = bl.add("flora", fl, 97); st.fV, _ = fl.arr(); st.camera(*s.cam); z = V[(np.abs(V[:, 0] - s.foot[0]) < .02)]; print("rim top", z[z[:, 2].argmax()].round(3), "x", V[:, 0].min().round(2), V[:, 0].max().round(2))
+        o1 = bl.add("shard", sh, 71); mo = bl.add("smoss", m, 96); st.flo = bl.add("flora", fl, 97); st.fV, _ = fl.arr(); st.camera(*s.cam); z = V[(np.abs(V[:, 0] - s.foot[0]) < .02)]; print("rim top", z[z[:, 2].argmax()].round(3), "x", V[:, 0].min().round(2), V[:, 0].max().round(2))
         for x, *_ in st.rigid: x.hide_render = True
         for f in range(0, s.n, 3): st.sway(f / 24, .10); go.location = np.array([.1, 1.0, 0]) * .045 * math.sin(f / 24 * 1.7) + np.array([0, 0, .02]) * math.sin(f / 24 * 2.9); h.draw(st, "ground", f // 3, s.sc, 0)
-        o1.hide_render = True; st.flo.hide_render = True; go.hide_render = True; b = Perch(st, h, "c15", *s.cam, size=.30)
+        o1.hide_render = mo.hide_render = True; st.flo.hide_render = True; go.hide_render = True; b = Perch(st, h, "c15", *s.cam, size=.30)
         for f in range(84, s.n):
             i = s.bi(f)
-            if i == f: b.draw(i, scene=dict(s.sc, zthr=.0008), **s.act(f))
+            if i == f: b.draw(i, scene=dict(s.sc, zthr=.0008, sun=(-.80, .06, -.60)), **s.act(f))
 
     def bi(s, f): return f if f < 122 else f - f % 2
 
@@ -420,5 +420,5 @@ class C15:
         a = a * (1 - .20 * sm(830, 1080, Y))[..., None]; z = 1 + .035 * io(0, 250, f); a = finish(view(a, 960, 540 + 10 * (z - 1) / .035, z), f, .76, .36, con=1.02) * (1 - io(200, 231, f))
         if f > 182:                                                              # おわり
             if not hasattr(s, "ti"): from title import owari; s.ti = owari(78)
-            h, w = s.ti.shape; y, x = 540 - h // 2, 960 - w // 2; o = float(sm(184, 208, f) * (1 - sm(228, 239, f))); q = (s.ti * o)[..., None]; a[y:y + h, x:x + w] = a[y:y + h, x:x + w] * (1 - q) + np.float32([.97, .95, .89]) * q
+            h, w = s.ti.shape; y, x = 404 - h // 2, 960 - w // 2; o = float(sm(184, 208, f) * (1 - sm(228, 239, f))); q = (s.ti * o)[..., None]; a[y:y + h, x:x + w] = a[y:y + h, x:x + w] * (1 - q) + np.float32([.97, .95, .89]) * q
         return a

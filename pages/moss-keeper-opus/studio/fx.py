@@ -196,10 +196,10 @@ def _grains(C, A, G, cols):
             for x in range(xa, xb + 1):
                 ex, ey = x - x0, y - y0
                 if chip:
-                    # five-sided chip, no two alike
+                    # small rounded clod, no two alike
                     p, q = ex * ca + ey * sa, (-ex * sa + ey * ca) * (1.15 + .5 * math.sin(i * 2.3)); e = 9.0
-                    for k in range(5):
-                        f = k * 1.2566 + .5 * math.sin(i * 1.1 + k * 2.7); e = min(e, r * (.80 + .28 * math.sin(i * 3.1 + k * 4.1)) - p * math.cos(f) - q * math.sin(f))
+                    for k in range(7):
+                        f = k * .8976 + .22 * math.sin(i * 1.1 + k * 2.7); e = min(e, r * (.88 + .15 * math.sin(i * 3.1 + k * 4.1)) - p * math.cos(f) - q * math.sin(f))
                     a = e + .5; k0 = .72 if p * .6 + q > r * .1 else 1.0
                 else:
                     q = -(ex * dx + ey * dy); p = abs(-ex * dy + ey * dx); u = q / L; k0 = 1.0
@@ -215,12 +215,12 @@ class Soil:
     """earth running off an edge: ragged streams of grains, stray clods, a thin veil of dust. px, seconds"""
     def __init__(s, seed=0, g=980.): s.r = np.random.default_rng(seed); s.G = np.zeros((0, 6)); s.g = g; s.d = Plume(seed + 5)
 
-    def emit(s, n, a, b, v=(0, 50), size=(.9, 5.0), t=0.0, k=5, ph=0.0, dust=.4):
+    def emit(s, n, a, b, v=(0, 50), size=(.9, 5.0), t=0.0, k=5, ph=0.0, dust=.4, drop=(-4, 8)):
         r = s.r; n = int(n) + (r.random() < n % 1)
         if n <= 0: return
         j = r.integers(0, k, n); c = (j + .5) / k + .42 / k * np.sin(t * (1.1 + .37 * j) + j * 2.1 + ph); u = np.where(r.random(n) < .82, c + r.normal(size=n) * .13 / k, r.random(n)).clip(0, 1)
-        z = size[0] + (size[1] - size[0]) * r.random(n) ** 4.2; q = r.random(n) / 24; vx = v[0] + r.normal(size=n) * 24; vy = v[1] * r.uniform(.2, 1.6, n)
-        x = a[0] + (b[0] - a[0]) * u + vx * q; y = a[1] + (b[1] - a[1]) * u + r.uniform(-4, 8, n) + vy * q + .5 * s.g * q * q
+        z = size[0] + (size[1] - size[0]) * r.random(n) ** 5.5; q = r.random(n) / 24; vx = v[0] + r.normal(size=n) * 24; vy = v[1] * r.uniform(.2, 1.6, n)
+        x = a[0] + (b[0] - a[0]) * u + vx * q; y = a[1] + (b[1] - a[1]) * u + r.uniform(*drop, n) + vy * q + .5 * s.g * q * q
         s.G = np.concatenate([s.G, np.stack([x, y, vx, vy + s.g * q, z, r.choice(3, n, p=(.52, .33, .15))], 1)])
         if r.random() < dust: u = r.random(); s.d.emit(1, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + 20, v[0] * .5, 250, (14, 40), (.8, 1.7), 16, 10, 1.7, 1.1, -30, -.05, t, .3)
 

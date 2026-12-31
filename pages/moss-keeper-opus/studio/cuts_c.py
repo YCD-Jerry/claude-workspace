@@ -160,9 +160,9 @@ class C13b:
     """straight up: a star leaving through the leaves"""
     lens = 22
     def cam(s):
-        o = np.array([-.95, -4.15, .30]); d = np.array([.95, 3.1]) / math.hypot(.95, 3.1); a = math.radians(7); return o, o + 10 * np.array([d[0] * math.sin(a), d[1] * math.sin(a), math.cos(a)]), s.lens
+        d = np.array([.293, .956]); o = np.array([0, -.9]) - 7.2 * d; a = math.radians(7); o = np.array([*o, .30]); return o, o + 10 * np.array([d[0] * math.sin(a), d[1] * math.sin(a), math.cos(a)]), s.lens
 
-    def lift(s, f): t = f / 24; return 15 + 24 * t + 34 * t * t
+    def lift(s, f): t = f / 24; return 5.5 + 26 * t + 34 * t * t
 
     def cels(s, h):
         import stage, bl
@@ -177,17 +177,17 @@ class C13b:
     def still(s):
         import bl
         s.J = pts_load("c13b", "pts"); bl.camera(*s.cam()); s.fpx = W * s.lens / 36; T_ = fx.Cloud3(3); g = np.random.default_rng(5); s.fr = []
-        for f in range(-14, s.n):
-            t = f / 24; z = s.lift(f); m = np.array([0, -.9, 4.5 + z])
-            for _ in range(3): T_.emit(1, m + [g.normal() * 1.4, g.normal() * 1.4, -4 - 3 * g.random()], (g.normal() * 1.6, g.normal() * 1.6, -6), (.7, 1.3), (2.0, 3.4), .3, .3, 2.6, 1.3, .1, .1, t)
-            T_.step(1 / 24, (.5, .2, .1))
-            if f >= 0: s.fr.append(T_.draw(t, bl.proj, s.fpx, near=4.5, light=(.45, -.45)))
+        for f in range(s.n):
+            # the rope of smoke it pulls up behind it, laid down along the way
+            t = f / 24; z, y = s.lift(f), s.lift(f - 1) if f else 1.0
+            for q in np.arange(y, z, .34 + z / 130): k = 1 + q / 60; T_.emit(1, (g.normal() * .55 + .5 * math.sin(q / 9), -.9 + g.normal() * .55, 4.5 + q - 4.6), (g.normal() * .7, g.normal() * .7, -3), (.50 * k, .95 * k), (1.7, 3.2), .1, .2, 2.0, 1.4, .1, .06, t)
+            T_.step(1 / 24, (.7, .3, .1)); s.fr.append(T_.draw(t, bl.proj, s.fpx, near=3.5, light=(.45, -.45)))
         s.b = bg("bg13b", 2208, 1242)
 
     def shoot(s, f):
         if s.J is None: s.still()
-        d = f - f % 2; t = d / 24; q = s.J[str(d)]; J = q["jets"]; vx, vy = 960, 540 - s.fpx * math.tan(math.radians(7)); n1 = field(46, 46, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1104, yy - 621; r = np.hypot(dx, dy) + 1; k = n1 * 20 * math.exp(-f / 40) * sm(150, 420, r)
-        a = view(cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 1104, 621 + (540 - vy) * .5, 1.0); a = screen(a, np.float32([.86, .66, .34]) * (np.exp(-(((X - vx) ** 2 + (Y - vy) ** 2) ** .5) / 260) * .55)[..., None])
+        d = f - f % 2; t = d / 24; q = s.J[str(d)]; J = q["jets"]; vx, vy = 960, 540 - s.fpx * math.tan(math.radians(7)); n1 = field(46, 46, 0, 0, d * .8, 2, 5, 2208, 1242, 2) - .5; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - 1035, yy - 456; r = np.hypot(dx, dy) + 1; k = n1 * 22 * math.exp(-f / 40) * sm(150, 420, r)
+        a = view(cv2.remap(s.b, xx - k * dx / r, yy - k * dy / r, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 1035, 600, 1.0); a = screen(a, np.float32([.86, .66, .34]) * (np.exp(-(((X - vx) ** 2 + (Y - vy) ** 2) ** .5) / 260) * .55)[..., None])
         C, A = fx.smoke(s.fr[d], SMOKE, light=(.45, -.45, .45), soft=1.8); a = a * (1 - A[..., None] * .95) + C * .95; C, A = cel("c13b", "robot", d // 2); a = over(a, C, A); seed = dict(beL=1, beR=5, ftL=9, ftR=13)
         for j in J: C2, A2 = fx.jet(j[0], j[1], j[3] - j[0], j[4] - j[1] + 1e-3, max(math.hypot(j[3] - j[0], j[4] - j[1]), j[6] * 2.4) * 1.1, j[6] * .8, max(j[7], j[6]) * .9, t, seed[j[8]], FLAME); a = a * (1 - A2[..., None]) + C2
         l = sum(np.exp(-(((X - j[0]) ** 2 + (Y - j[1]) ** 2) ** .5) / (j[6] * 2.4 + 12)) for j in J); a = screen(a, np.float32([1.0, .68, .32]) * np.clip(l * .50, 0, 1)[..., None])

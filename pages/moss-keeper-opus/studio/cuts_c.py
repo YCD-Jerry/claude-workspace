@@ -351,7 +351,7 @@ class C14b:
 class C15:
     """what stayed behind: the piece missing from its hat brim, mossed over in the grass"""
     cam = ((0, -6.0, .42), (0, 0, .784), 60)
-    sc = dict(GOLD, sun=(-.80, .10, -.60), weight=.80, moss=.12, wear=1.0, zthr=.0008)
+    sc = dict(GOLD, sun=(-.78, -.16, -.58), weight=.80, moss=.36, wear=1.1, wk=4.1, old=.03, zthr=.0008)
     foot = np.array([.80, .22, .705])
 
     def shard(s):
@@ -375,7 +375,11 @@ class C15:
         from geo import M, MOSS, unit
         from growth import tufts, flowers, blades, rnddir, sample, mossfn
         g = np.random.default_rng(6); st = stage.Stage(grown=False, fine=1.0); st.solo(True)
-        sh = s.shard(); V, _ = sh.arr(); q, t, *_ = sh.faces(); P, N, _ = sample(V, q, t, 2600, g); f = np.sum(N * [.1, -.75, .65], 1); k = mossfn(P * 1.6, 7) + .20 * np.clip(N[:, 2], 0, 1) - .55 * (P[:, 2] - .22); on_ = (f > .1) & (k > .52); m = M(); m.join(tufts(P[on_], unit(N[on_] + [0, 0, .5]), g, .036, 5, MOSS)); j = on_ & (g.random(len(P)) < .05); m.join(flowers(P[j], unit(N[j] * .4 + [0, 0, 1.0]), g, (.05, .13), .028))
+        sh = s.shard(); V, _ = sh.arr(); q, t, *_ = sh.faces(); P, N, _ = sample(V, q, t, 15000, g); f = np.sum(N * [.1, -.75, .65], 1)
+        # moss climbs out of the grass, and lies as a cushion along the rim; the perch stays free
+        X_ = np.linspace(V[:, 0].min(), V[:, 0].max(), 60); top = np.interp(P[:, 0], X_, [V[np.abs(V[:, 0] - x) < .03, 2].max() if (np.abs(V[:, 0] - x) < .03).any() else 0 for x in X_]) - P[:, 2]
+        k = mossfn(P * 1.5, 7) + .34 * np.exp(-top / .055) * (P[:, 0] < s.foot[0] - .13) + .30 * np.exp(-np.maximum(P[:, 2] - .05, 0) / .16) + .10 * np.clip((s.foot[0] - .30 - P[:, 0]) / .5, -1, 1); on_ = (f > .1) & (k > .70) & (np.hypot(P[:, 0] - s.foot[0], P[:, 2] - s.foot[2]) > .12); m = M()
+        m.join(tufts(P[on_], unit(N[on_] + [0, 0, .5]), g, .040, 5, MOSS)); j = on_ & (g.random(len(P)) < .018); m.join(flowers(P[j], unit(N[j] * .4 + [0, 0, 1.0]), g, (.05, .13), .028))
         fl = stage.flora([(.75, -.10, .75, .55), (1.75, .15, .9, .5), (1.2, -.9, .9, .5), (-.35, -.35, .8, .30), (-1.4, -.2, .8, .22), (.1, -1.3, .8, .35), (2.1, -.8, .8, .5), (-1.0, -1.9, .8, .45), (.55, -2.0, .9, .45), (1.7, -1.8, .8, .45)], 8, fs=.42).join(stage.turf(-3.2, -2.9, 3.6, 1.6, .05, .06, 5, ((1.35, .1, 1.25, .20), (.75, -.05, .45, .07)))); fl = fl.join(m)
         go = st.add("gobo", stage.gobo(s.sc["sun"], (.8, -1.62, 0), soft=1.35, n=420, size=(.07, .24), seed=9)); go.visible_camera = False                     # leaf shade over the near grass
         o1 = bl.add("shard", sh, 71); st.flo = bl.add("flora", fl, 97); st.fV, _ = fl.arr(); st.camera(*s.cam); z = V[(np.abs(V[:, 0] - s.foot[0]) < .02)]; print("rim top", z[z[:, 2].argmax()].round(3), "x", V[:, 0].min().round(2), V[:, 0].max().round(2))

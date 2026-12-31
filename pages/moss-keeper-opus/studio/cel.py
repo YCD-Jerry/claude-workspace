@@ -278,7 +278,7 @@ def nblur(m, v, s):
 
 
 @njit(cache=True, parallel=True, fastmath=True)
-def _weather(cls, oid, op, up, ed, out, amt, moss):
+def _weather(cls, oid, op, up, ed, out, amt, moss, old=0.0):
     """paint wear from object-space noise: chips and rust gather at rims and
     seams, runs hang below them, moss film sits where rain used to stand"""
     h, w = cls.shape
@@ -293,11 +293,11 @@ def _weather(cls, oid, op, up, ed, out, amt, moss):
             if c == 1 or c == 3 or c == 8:                       # enamel
                 a = (_vn(X * 1.3, Y * 1.3, Z * 1.3, 11) * .42 + _vn(X * 3.1, Y * 3.1, Z * 3.1, 12) * .30
                      + _vn(X * 7.3, Y * 7.3, Z * 7.3, 13) * .19 + _vn(X * 15., Y * 15., Z * 15., 14) * .09)
-                lim = .775 - .20 * e1 * amt - .045 * e2 - (.07 if c == 3 else 0.0)
+                lim = .775 - old - .20 * e1 * amt - .045 * e2 - (.07 if c == 3 else 0.0)
                 run = _vn(X * 6.2, Y * 6.2, Z * .42, 21) * .60 + _vn(X * 14.5, Y * 14.5, Z * 1.1, 22) * .40
                 big = _vn(X * .75, Y * .75, Z * .75, 23)
                 if a > lim: r = 32 if a < lim + .030 else 30
-                elif run > .80 - .16 * e2 * amt - .10 * (big - .5): r = 31
+                elif run > .80 - old * .7 - .16 * e2 * amt - .10 * (big - .5): r = 31
                 elif c == 1 and _vn(X * .62, Y * .62, Z * .62, 31) * .72 + _vn(X * 2.6, Y * 2.6, Z * 2.6, 32) * .28 > .585: r = 33
                 elif c == 1 and _vn(X * 1.0, Y * 1.0, Z * .45, 41) * .6 + _vn(X * 3.9, Y * 3.9, Z * 1.5, 42) * .4 > .70 - .08 * e2: r = 35
             elif c == 2 or c == 20:                                  # iron
@@ -345,8 +345,8 @@ def paint(d, scene, scale, boil=0):
     # colour classes
     cls = _mark(cls, oid, d["op"])
     cc = np.zeros(cls.shape, np.int32)
-    _weather(cls.astype(np.int32), oid.astype(np.int32), d["op"].astype(np.float32), d["up"].astype(np.float32),
-             d["ed"].astype(np.float32), cc, scene.get("wear", 1.0), scene.get("moss", .5))
+    _weather(cls.astype(np.int32), oid.astype(np.int32), d["op"].astype(np.float32) * np.float32(scene.get("wk", 1.0)), d["up"].astype(np.float32),
+             d["ed"].astype(np.float32), cc, scene.get("wear", 1.0), scene.get("moss", .5), scene.get("old", 0.0))
     sm = scene.get("clean", .95) * scale
     W = (RUST, RUSTL, CHIP, PAINT2, MOSSF, GRIME, VERM)
     cls = np.where(cls == VERM, PAINT, cls)

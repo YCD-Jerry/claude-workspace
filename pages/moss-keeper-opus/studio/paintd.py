@@ -2,7 +2,8 @@
 
 Watches $STUDIO/queue for *.json briefs and writes $STUDIO/paint/<name>.png.
 Brief: {"name","prompt","w","h","seed","steps":9, "init":path, "strength":0.5}
-With "init" it repaints an existing layout instead of starting from nothing.
+With "init" it repaints an existing layout instead of starting from nothing;
+"noise":[.5,.3] says exactly how much, step by step (.5 refines, .65 redesigns).
 """
 import os, json, time, glob, gc, hashlib, sys, traceback
 import torch
@@ -67,6 +68,7 @@ def main():
             encode([k["prompt"] for _, k in js])
             t = time.time(); e = [torch.load(key(j["prompt"]))]; g = torch.Generator().manual_seed(j.get("seed", 1))
             kw = dict(prompt_embeds=e, height=j["h"], width=j["w"], num_inference_steps=j.get("steps", 9), guidance_scale=0.0, generator=g)
+            if j.get("noise"): kw["sigmas"] = [n / (3 - 2 * n) for n in j["noise"]]; j["strength"] = 1.0      # undo the scheduler's shift
             if j.get("init"):
                 im = i2i(image=Image.open(j["init"]).convert("RGB").resize((j["w"], j["h"]), Image.LANCZOS), strength=j.get("strength", .5), **kw).images[0]
             else:

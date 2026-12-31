@@ -68,12 +68,14 @@ def glow(c, layer, i, crop=None, w=W, h=H):
 
 @functools.lru_cache(12)
 def bg(name, w=W, h=H):
-    """background painting: the final large one if it exists, else the sketch"""
-    for p in (f"{R}/paint/{name}_f.png", f"{R}/paint/{name}.png"):
-        if os.path.exists(p):
-            a = cv2.imread(p); s = max(w / a.shape[1], h / a.shape[0]); a = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
-            y, x = (a.shape[0] - h) // 2, (a.shape[1] - w) // 2; return np.ascontiguousarray(a[y:y + h, x:x + w, ::-1]).astype(np.float32) / 255
-    raise FileNotFoundError(name)
+    """background painting, cut to size"""
+    a = cv2.imread(f"{R}/paint/{name}.png")
+    if a is None: raise FileNotFoundError(name)
+    s = max(w / a.shape[1], h / a.shape[0]); a = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
+    y, x = (a.shape[0] - h) // 2, (a.shape[1] - w) // 2; a = np.ascontiguousarray(a[y:y + h, x:x + w, ::-1]).astype(np.float32) / 255
+    if s > 1.15:                      # enlarged: the brush marks get their edges back, never past their neighbours, so no halos
+        k = np.ones((3, 3), np.uint8); a = np.clip(a + 1.3 * (a - cv2.GaussianBlur(a, (0, 0), 1.7)), cv2.erode(a, k) - .01, cv2.dilate(a, k) + .01).clip(0, 1)
+    return a
 
 
 def main():

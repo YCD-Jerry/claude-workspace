@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Twelve seconds of sound for a sample film, made with soundkit. Run: python3 score_example.py [folder]  ->  folder/mix.wav (+ music, fx).
+"""Example: twelve seconds of sound for the fox film beside this file. Run: python3 score.py [folder]  ->  folder/mix.wav (+ music, fx).
 The film: 0 close-up, quiet | 1.5-7 running along a street and through a house, doors at 3.2 and 5.4 | 7-8.2 four lights go out | dark | 9.5 light and joy | 11 end.
 Replace CUES by the times of your own film (the same numbers that move the pictures), then write scene by scene."""
 import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../sound'))
 from soundkit import *
 
 DUR = 12.0

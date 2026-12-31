@@ -25,7 +25,7 @@ const FALL = {      //      how many, speed, size, sideways drift, turns in the 
   snow: { n: 2600, speed: .8, size: .02, drift: .4, turn: 0, colors: [0x9fb0dc, 0xc4cfee] }, rain: { n: 2600, speed: 11, size: .006, drift: .3, turn: 0, colors: [0x8fa4c8], streak: .16 },
   petals: { n: 260, speed: .42, size: .034, drift: .45, turn: 1, colors: [0xf08aa0, 0xffc4cc] }, leaves: { n: 200, speed: .6, size: .06, drift: .6, turn: 1, colors: [0xb8420e, 0xd98a18, 0x8a2a10] },
   dust: { n: 420, speed: .03, size: .007, drift: .06, turn: 0, colors: [0xffd9a0], glow: 1 }, embers: { n: 160, speed: -.5, size: .012, drift: .4, turn: 0, colors: [0xff7a20, 0xffb050], glow: 6 }, fireflies: { n: 90, speed: .02, size: .022, drift: .25, turn: 0, colors: [0xc8ff60], glow: 5, blink: 1 } };
-/* o: any value above, box: [x, y, z] size of the cloud around the camera, dry: [{min, max}, ...] boxes where nothing falls (houses), wind: [x, z] units a second, group */
+/* o: kind 'snow' 'rain' 'petals' 'leaves' 'dust' 'embers' 'fireflies'; n, speed (minus = rises), size, drift, turn, colors, glow, blink, streak; box: [x, y, z] size of the cloud around the camera, dry: [{min, max}, ...] boxes where nothing falls (houses), wind: [x, z] units a second, group */
 export function fall(kind = 'snow', o = {}) {
   const f = { ...(FALL[kind] ?? fail(kind, FALL)), ...o }, bx = o.box ?? (kind === 'dust' || kind === 'fireflies' ? [12, 5, 12] : [18, 9, 16]), S = [], V = [], C = { value: V3() }, dry = (o.dry ?? []).slice(0, 8);
   for (let i = 0; i < f.n; i++) { S.push(hash(i * 1.37 + 5), hash(i * 2.71 + 1), hash(i * 3.19 + 9), hash(i * 4.77 + 3)); const c = pick(f.colors, hash(i * 7.1)); V.push(c.r, c.g, c.b, hash(i * 9.3)); }

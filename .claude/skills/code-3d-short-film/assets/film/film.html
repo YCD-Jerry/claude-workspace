@@ -2,4 +2,4 @@
 <html lang="zh"><head><meta charset="utf-8"><title>Film</title>
 <style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-</head><body><script type="module" src="./film.js"></script></body></html>
+</head><body><script type="module">await import(new URL(new URLSearchParams(location.search).get('film') ?? 'film.js', location.href));</script></body></html>

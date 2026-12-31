@@ -2,7 +2,7 @@
      const B = new Builder();
      B.add(softBox(1, .1, .6), M4(0, .75, 0), { t: T.WOOD, c: 0x7a4a26 });       // geometry, matrix, surface
      B.mesh();                                                                      // one mesh in the world
-   1 unit = the height of the hero (about 1 m for a child-sized animal). x, z on the ground, y up. */
+   Choose the scale so that the main thing is about 1 unit high: a watch, a person, a planet. x, z on the ground, y up. */
 import { THREE, V3, clamp, mix, smooth, hash, world, renderer, camera, LAMPS, power, BEFORE, BEFORE_CAMERA, actor, look } from './engine.js';
 export * from './engine.js';
 export const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
@@ -28,6 +28,7 @@ export const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx,
 
 /* ---------- surfaces ----------
    { t: type, c: colour, z: roughness 0..1, w: metal (PLAIN) or strength of the light (WINDOW, LIGHT, LANTERN), id: power group 0..15 }
+   PLAIN is slightly uneven, like paint by hand. Perfectly clean (studio, graphics): B.mesh({ mat: std(0xffffff, .8, 0, { vertexColors: true }) }) or a mesh with std().
    Patterns are in the local units of the piece: a brick is .2 x .1, a cobble about .13. */
 export const T = { PLAIN: 0, PAINT: 1, WOOD: 1, PLASTER: 2, STONE: 3, TILE: 4, SNOW: 5, WINDOW: 6, BARK: 7, PETAL: 8, ICE: 9, LIGHT: 10, GROUND: 11, TEXT: 12, LANTERN: 13, WOOL: 14, CLOTH: 15, GRASS: 16 };
 export const U = { uT: { value: 0 }, uPow: { value: power }, uAtlas: { value: null } };
@@ -75,7 +76,9 @@ const setMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: t
     roughnessmap_fragment: `roughnessFactor=gR;`, metalnessmap_fragment: `metalnessFactor=gM;`, normal_fragment_maps: `gB*=clamp(1.5-length(fwidth(vL))*(vA.x==11.?22.:12.),0.,1.); if(gB>0.) normal=bumpN(-vViewPosition,normal,gB);`,
     emissivemap_fragment: `totalEmissiveRadiance+=gE; if(gS>0.){ float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.); totalEmissiveRadiance+=gS*diffuseColor.rgb*vec3(.05,.065,.1)*(.3+rim); }` } });
 export const setMat = setMaterial(), setActorMat = actor(setMaterial());      // the second one is for things that move with the camera
-/* plain materials: std(colour, roughness, metal, more) */
+/* any real material: std(colour, roughness, metal, more), more = options of THREE.MeshPhysicalMaterial
+   steel std(0xc8ccd0, .25, 1) | gold std(0xffc36b, .2, 1) | car paint std(0xa01018, .4, .3, { clearcoat: 1 }) | rubber std(0x111111, .9) | screen std(0, 1, 0, { emissive: 0x3080ff, emissiveIntensity: 3 })
+   thin glass std(0xffffff, .03, 0, { transparent: true, opacity: .14 }) | solid glass { transmission: 1, thickness: .4, ior: 1.5 } (slow, use it for one thing) */
 export const std = (c, r = .6, m = 0, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, ...o });
 export const mesh = (g, m, parent = world, cast = true, receive = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = receive; parent.add(o); return o; };
 
@@ -158,27 +161,32 @@ export function text(B, str, x, y, z, s, o = {}) {
 }
 
 /* ---------- sky, moon and the light that everything reflects ----------
-   Presets night, dusk, day, overcast; change any value: setSky('dusk', { sun: [.4, .2, -1] })
+   Presets night, dusk, day, overcast | studio (white), dark (black, bright edges): for products and objects | space; change any value: setSky('dusk', { sun: [.4, .2, -1] })
    sun: direction to it (a street in the shade wants it high: y .9) | hemi: [colour from above, from below, strength] = light in the shade | key: [colour, strength] of sun or moon
-   fog: [r, g, b, density] | top, low, glow: colours of the sky | stars, clouds: 0..1 | env: strength of reflections */
+   fog: [r, g, b, density] | top, low, glow: colours of the sky | stars, clouds: 0..1 | env: strength of reflections
+   reach: half the size of the ground that gets shadows from the sun, around the shot (13; a table top 2, a landscape 80) | ground: false = stars also below the horizon (space has it)
+   cards: softboxes seen only in reflections, [[x, y, z, width, height, colour, brightness], ...]: they draw the bright edges on metal, glass, eyes */
 const SKIES = {
   night: { top: [.008, .014, .05], low: [.026, .032, .085], glow: [.075, .028, .022], sun: [-.62, .62, -.48], disc: [.75, .78, .82], size: .06, stars: 1, clouds: .5, key: [0x86a4ff, 1.5], hemi: [0x3f5fae, 0x2a1512, .55], env: 1.6 },
   dusk: { top: [.05, .07, .2], low: [.55, .25, .2], glow: [1.1, .38, .1], sun: [-.7, .22, -.65], disc: [3, 1.6, .7], size: .05, stars: .25, clouds: .9, key: [0xffa060, 2.2], hemi: [0x7a80c8, 0x5a3020, .8], env: .8, fog: [.2, .12, .13, .008] },
   day: { top: [.045, .15, .46], low: [.26, .42, .62], glow: [.16, .13, .08], sun: [-.34, .9, .24], disc: [6, 5.6, 4.6], size: .035, stars: 0, clouds: 1, key: [0xfff0d8, 3.2], hemi: [0xbcd6ff, 0x86724e, 1.7], env: .55, fog: [.42, .52, .64, .004] },
-  overcast: { top: [.32, .35, .4], low: [.5, .52, .54], glow: [.05, .05, .05], sun: [-.4, .8, -.4], disc: [0, 0, 0], size: .01, stars: 0, clouds: 1, key: [0xe8eeff, 1.1], hemi: [0xc8d4e8, 0x6a625a, 1.3], env: .7, fog: [.4, .42, .45, .01] } };
+  overcast: { top: [.32, .35, .4], low: [.5, .52, .54], glow: [.05, .05, .05], sun: [-.4, .8, -.4], disc: [0, 0, 0], size: .01, stars: 0, clouds: 1, key: [0xe8eeff, 1.1], hemi: [0xc8d4e8, 0x6a625a, 1.3], env: .7, fog: [.4, .42, .45, .01] },
+  studio: { top: [.62, .62, .63], low: [.8, .8, .8], glow: [0, 0, 0], sun: [-.5, .8, .5], disc: [0, 0, 0], size: .01, stars: 0, clouds: 0, key: [0xffffff, 2.2], hemi: [0xffffff, 0xd8d8d8, 1.3], env: 1.8, fog: [.8, .8, .8, 0], cards: [[-14, 12, 12, 14, 12, 0xffffff, 3], [16, 6, 8, 5, 16, 0xffffff, 2.5], [0, 14, -16, 20, 5, 0xffffff, 3]] },
+  dark: { top: [.004, .004, .005], low: [.012, .012, .014], glow: [0, 0, 0], sun: [-.5, .8, .3], disc: [0, 0, 0], size: .01, stars: 0, clouds: 0, key: [0xffffff, 1.6], hemi: [0xffffff, 0x222222, .12], env: 2.6, fog: [.01, .01, .012, 0], cards: [[-16, 10, 6, 5, 18, 0xffffff, 7], [16, 8, 4, 3, 18, 0xffffff, 5], [0, 18, -8, 22, 3, 0xffffff, 6]] },
+  space: { top: [.0012, .0014, .003], low: [.0012, .0014, .003], glow: [0, 0, 0], sun: [-.7, .35, .5], disc: [9, 8.6, 8], size: .02, stars: 1, clouds: 0, key: [0xfff6e8, 3.6], hemi: [0x8090b0, 0x202028, .06], env: .5, fog: [0, 0, 0, 0] } };
 const skyU = Object.fromEntries(['top', 'low', 'glow', 'sun', 'disc'].map(k => ['u_' + k, { value: V3() }])); for (const k of ['size', 'stars', 'clouds']) skyU['u_' + k] = { value: 0 };
-const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...skyU, uT: U.uT }, vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }`,
-  fragmentShader: NOISE + `varying vec3 vP; uniform float uT,u_size,u_stars,u_clouds; uniform vec3 u_top,u_low,u_glow,u_sun,u_disc; void main(){ vec3 d=normalize(vP),s=normalize(u_sun); float e=d.y,a=max(0.,dot(normalize(d.xz+1e-4),normalize(s.xz+1e-4))); vec3 c=mix(u_low,u_top,smoothstep(-.02,.55,e)); c+=u_glow*exp(-max(0.,e)*7.)*(.45+.55*a);
+const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...skyU, uT: U.uT, u_all: { value: 0 } }, vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }`,
+  fragmentShader: NOISE + `varying vec3 vP; uniform float uT,u_size,u_stars,u_clouds,u_all; uniform vec3 u_top,u_low,u_glow,u_sun,u_disc; void main(){ vec3 d=normalize(vP),s=normalize(u_sun); float e=d.y,a=max(0.,dot(normalize(d.xz+1e-4),normalize(s.xz+1e-4))); vec3 c=mix(u_low,u_top,smoothstep(-.02,.55,e)); c+=u_glow*exp(-max(0.,e)*7.)*(.45+.55*a);
     float cl=smoothstep(.45,.78,fb(vec3(d.xz/max(.12,e+.18)*1.1+uT*.004,2.)))*smoothstep(.0,.25,e)*u_clouds; vec3 cc=mix(u_low*1.25+u_glow*.35,u_top*1.4,.35)+u_disc*.05*pow(max(0.,dot(d,s)),6.);
-    vec3 g=floor(d*150.); c+=step(.9965,h31(g))*h31(g+3.)*vec3(.55,.6,.8)*.7*smoothstep(.12,.5,e)*u_stars*(1.-cl); float m=length(d-s); c+=u_disc*(smoothstep(u_size,u_size*.9,m)*(.8+.3*n3(d*40.))+.07*exp(-m*7.)); c=mix(c,cc,cl*.6); gl_FragColor=vec4(c,1.); }` });
+    float gs=mix(190.,330.,u_all); vec3 g=floor(d*gs); c+=step(.9955,h31(g))*(.3+h31(g+3.))*vec3(.75,.82,1.)*1.6*smoothstep(.5,.08,length(fract(d*gs)-.5))*max(u_all,smoothstep(.12,.5,e))*u_stars*(1.-cl); float m=length(d-s); c+=u_disc*(smoothstep(u_size,u_size*.9,m)*(.8+.3*n3(d*40.))+.07*exp(-m*7.)); c=mix(c,cc,cl*.6); gl_FragColor=vec4(c,1.); }` });
 export const skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 48, 32), skyMat); skyDome.frustumCulled = false; skyDome.renderOrder = -2; skyDome.name = 'sky'; skyDome.raycast = () => {}; world.add(skyDome);
 export const keyLight = new THREE.DirectionalLight(0xffffff, 1); keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048, 2048); keyLight.shadow.normalBias = .04; keyLight.shadow.bias = -.0005; keyLight.shadow.radius = 5; export const fillLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1); world.add(keyLight, keyLight.target, fillLight);
 const keyDir = V3(); let reach = 13;
 export function setSky(preset = 'night', o = {}) {
   const s = { ...SKIES[preset], ...o }; look.fog = s.fog ?? [.02, .022, .05, .012]; for (const k in skyU) { const v = s[k.slice(2)]; if (Array.isArray(v)) skyU[k].value.set(...v); else skyU[k].value = v; } reach = s.reach ?? 13;      // reach: half the size of the ground the moon or sun throws shadows on, around the shot
-  keyLight.color.set(s.key[0]); keyLight.intensity = s.key[1]; fillLight.color.set(s.hemi[0]); fillLight.groundColor.set(s.hemi[1]); fillLight.intensity = s.hemi[2]; keyDir.set(...s.sun).normalize(); Object.assign(keyLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 70 }); keyLight.shadow.camera.updateProjectionMatrix();
+  keyLight.color.set(s.key[0]); keyLight.intensity = s.key[1]; fillLight.color.set(s.hemi[0]); fillLight.groundColor.set(s.hemi[1]); fillLight.intensity = s.hemi[2]; keyDir.set(...s.sun).normalize(); Object.assign(keyLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: .5, far: 34 + 3.2 * reach }); keyLight.shadow.camera.updateProjectionMatrix(); keyLight.shadow.normalBias = .003 * reach;
   const e = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), skyMat); e.add(dome); const card = (x, y, z, w, h, c, i) => { const m = new THREE.Mesh(plane(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
-  if (s.cards ?? (preset === 'night' || preset === 'dusk')) { card(-26, 14, 20, 15, 12, 0xffa65c, 5); card(24, 18, -20, 12, 16, 0x7fa2ff, 3); }      // softboxes that are seen only in reflections: they make eyes, horns and glazes shine
+  skyMat.uniforms.u_all.value = s.ground === false || preset === 'space' ? 1 : 0; for (const c of s.cards ?? (preset === 'night' || preset === 'dusk' ? [[-26, 14, 20, 15, 12, 0xffa65c, 5], [24, 18, -20, 12, 16, 0x7fa2ff, 3]] : [])) card(...c);      // softboxes that are seen only in reflections: they make eyes, horns and glazes shine
   const pm = new THREE.PMREMGenerator(renderer); world.environment?.dispose?.(); world.environment = pm.fromScene(e, .015, .1, 100).texture; pm.dispose(); world.environmentIntensity = s.envIntensity ?? .32 * s.env;
 }
-BEFORE_CAMERA.push((t, c, s) => { const p = s.care ?? s.look; keyLight.target.position.set(p[0], 0, p[2]); keyLight.position.copy(keyDir).multiplyScalar(32).add(keyLight.target.position); keyLight.target.updateMatrixWorld(); keyLight.updateMatrixWorld(); });
+BEFORE_CAMERA.push((t, c, s) => { const p = s.care ?? s.look; keyLight.target.position.set(p[0], 0, p[2]); keyLight.position.copy(keyDir).multiplyScalar(16 + 1.5 * reach).add(keyLight.target.position); keyLight.target.updateMatrixWorld(); keyLight.updateMatrixWorld(); });

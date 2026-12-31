@@ -1,6 +1,6 @@
 # 开源素材：先找，再做
 
-真录的一声羊叫，胜过任何合成的羊叫；雨声、人群、天空照片也一样。《一盏灯》的羊叫起初用公式合成，后来花两分钟搜到一段 CC0 的“小羊羔叫妈妈”，换掉了。每个声音、每件不是主角的东西，都先搜一遍。
+真录的一声狗叫、一段引擎声、一张天空照片，胜过任何合成的。搜一次只要一两分钟：每个声音、每件不是主角的东西，都先搜一遍。
 
 ## 哪些去找，哪些自己做
 
@@ -13,11 +13,11 @@
 ## 工具
 
 ```bash
-python3 scripts/find_assets.py sound "baby lamb"      # 还有 hdri、texture、model、cast（会动的低面数角色）、font
+python3 scripts/find_assets.py sound "rain on window"      # 还有 hdri、texture、model、cast（会动的低面数角色）、font
 python3 scripts/find_assets.py get sound fsd:dev:266689 assets/
 ```
 
-不需要密钥；默认不列非商用许可；下载时自动往 `assets/CREDITS.md` 记一行，“Changes” 自己补。用英文搜，同一个声音换三四个词：*bleat、baa、lamb、goat*。
+不需要密钥；默认不列非商用许可；下载时自动往 `assets/CREDITS.md` 记一行，“Changes” 自己补。用英文搜，同一个声音换三四个词：*engine、motor、car idle、rev*。
 
 接着用 `kit/load.js` 的 `loadModel`、`loadLight`、`loadSurface`，`kit/core.js` 的 `useFont`，`sound/soundkit.py` 的 `sample`、`loop`。
 
@@ -53,7 +53,7 @@ python3 scripts/find_assets.py get sound fsd:dev:266689 assets/
 
 1. 先看谱图再信它：黑底上清楚的横线是好录音，一片灰雾是风声或房间声。
 2. 只剪那一声：开头淡入 5 毫秒，结尾淡出 40 毫秒，低于叫声的部分滤掉（100 到 200 Hz）。
-3. 变速就是变大小：小羊放快 1.5 倍更小，公羊放慢到 0.43 倍就有一座山那么大。四声不同的叫，胜过一声用四遍。
+3. 变速就是变大小：放快听起来更小，放慢听起来更大更重。四声不同的，胜过一声用四遍。
 4. 和同一场景里别的声音走同一个混响；测一下音量，和它替换掉的声音对齐。
 
 ## 让找来的模型贴合

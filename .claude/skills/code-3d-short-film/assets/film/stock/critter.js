@@ -1,5 +1,5 @@
 /* CRITTER: an upright cartoon animal in clothes that can play almost anybody. It carries the acting, so it is built for close-ups.
-     import { makeCritter, moodAt } from './kit/critter.js';
+     import { makeCritter, moodAt } from './stock/critter.js';
      const fox = makeCritter({ species: 'fox', outfit: 'sweater', color: 0x2f6f62, scarf: 0xe0b040, holds: 'lantern' });
      const way = fox.walk([[-4, 0, 0], [0, 0, 1], [3, 0, 0]], K([[0, 0], [5, 7]]), { t1: 5 });   // path, metres along it at time t
      in animate(t):  fox.act(t, { ...way(t), mood: moodAt([[0, 'neutral'], [2, 'scared'], [4, 'happy']], t), lookAt: [3, .7, 2] });
@@ -20,7 +20,7 @@
      lantern { style: 'storm' | 'paper', color, glow: colour of the light, i: 1, range: 3, group: 0 }
      parent  world */
 import { THREE, V3, M4, PI, TAU, DEG, clamp, mix, smooth, hash, mulberry, world, patch, mesh, actor, Builder, setMat, setActorMat, col, U, NOISE, T,
-  softBox, cyl, ball, tube, lathe, lick, lamp, power, BEFORE_CAMERA } from './core.js';
+  softBox, cyl, ball, tube, lathe, lick, lamp, power, BEFORE_CAMERA } from '../kit/core.js';
 
 const GOLDEN = PI * (3 - Math.sqrt(5)), GOLD = 0xf0b040, NO = {};
 const pick = (list, k, what) => { if (!Object.hasOwn(list, k)) throw new Error(`makeCritter: no ${what} '${k}'. There are: ${Object.keys(list).join(', ')}`); return list[k]; };

@@ -1,7 +1,7 @@
 /* PLACES: rooms, houses, streets, furniture and things to fill a world a camera can fly THROUGH.
 
      import { setSky, Builder, run } from './kit/core.js';
-     import { room, street, table, stool, dress, clearWay } from './kit/places.js';
+     import { room, street, table, stool, dress, clearWay } from './stock/places.js';
      setSky('night');                                                      // first the sky: windows and lamps ask it for the time of day
      const den = room({ style: 'cottage', use: 'study', x: 6 });           // hollow, furnished, lit; a door in the left and one in the right wall
      const town = street({ style: 'cottage', way: [[-22, 0], [-8, 1], den.doors[0].out], rooms: [den] });
@@ -22,7 +22,7 @@
    Two real spot lights with shadows are shared by the two rooms nearest to the camera. heavy() lists what costs the most triangles.
    Nothing is random: the same options give the same place; another seed gives another one. */
 import { THREE, V3, clamp, mix, smooth, hash, world, power, BEFORE, BEFORE_CAMERA, PI, TAU, DEG, mulberry, noise, M4, T, U, NOISE, mesh, col, Builder,
-  softBox, cyl, ball, tube, lathe, plane, FLAME, HORN, lick, grid, lamp, lampAt, text, skyDome, keyLight, fillLight, setMat } from './core.js';
+  softBox, cyl, ball, tube, lathe, plane, FLAME, HORN, lick, grid, lamp, lampAt, text, skyDome, keyLight, fillLight, setMat } from '../kit/core.js';
 
 /* ==================== colours and surfaces ==================== */
 const paint = (c, z = .5) => ({ t: T.PAINT, c, z }), metal = (c, z = .32, w = .9) => ({ c, z, w }), bark = c => ({ t: T.BARK, c, z: .7 }), stone = c => ({ t: T.STONE, c });

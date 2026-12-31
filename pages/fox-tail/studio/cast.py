@@ -78,7 +78,14 @@ def fleece(K, puff=0.128, over=1.0, n=64, reach=(1.0, 1.0), low=-0.80, fat=None)
             dx, dz = dx * c + dz * s, dz * c - dx * s
             S.append(ball(at(j, dx * K[g] * over, y, dz * K[g] * over - 0.03), puff * z, FLEECE, k=0.022 * z))
         h = pose.get("hood", 1.0)
-        if h > 0.5:
+        if 0.02 < h < 0.98:  # on its way: the wool rolls up from the neck, over the top of the head and down to the brow
+            nape = lambda x, u: at("neck", x * r, 0.10 + 0.4 * r, u * r)
+            S += [limb(at("chest", 0, -0.04, 0.03), (1 - h) * nape(0, 0.35) + h * at("head", 0, 0.62 * r, -0.10 * r), K["chest"] * 0.92 * z, r * 0.92 * z, FLEECE, k=0.08 * z)]
+            for x, y, u, q in top:
+                w = float(ease(2.0 * h - 0.75 * (0.98 - y) / 1.28 - 0.2))  # what lies over the brow comes last
+                p = (1 - w) * nape(0.85 * x, 0.30 + 0.5 * u) + w * at("head", x * r, y * r, u * r)
+                S.append(ball(p + [0, 0, 0.30 * r * z * math.sin(math.pi * w)], q * r * z, FLEECE, k=0.022 * z))
+        elif h > 0.5:
             S += [limb(at("chest", 0, -0.04, 0.03), at("head", 0, 0.62 * r, -0.10 * r), K["chest"] * 0.92 * z, r * 0.92 * z, FLEECE, k=0.08 * z)]
             S += [ball(at("head", x * r, y * r, u * r), q * r * z, FLEECE, k=0.022 * z) for x, y, u, q in top]
         else:  # thrown back: a roll of wool behind the neck
@@ -152,11 +159,12 @@ def dress(p, **k):
     def dressed(q, pup):
         o = solve(q, pup)
         up = q.get("coat", 0.0) > 0.5 and q.get("hood", 1.0) > 0.5
+        big = T(s=float(ease(3 * q.get("hood", 1.0) - 1.5)))
         tiny = T(s=1e-4)
         if up:
             o["earL"], o["earR"] = tiny, tiny
         for s, x in (("L", 1), ("R", -1)):
-            o["flap" + s] = rot(q.get("flopx", 0.0), -x * (lerp(-26, 40, q.get("flop", 0.0))), x * 12) if up else tiny
+            o["flap" + s] = rot(q.get("flopx", 0.0), -x * (lerp(-26, 40, q.get("flop", 0.0))), x * 12) @ big if up else tiny
         return o
 
     p.solve = dressed

@@ -111,7 +111,7 @@ class C904(Beside, Morning):
         x = askew(1.02, 0.30, -76, f, 2, 0.0, hood=float(hood))
         # from the tail to the ears
         a = stay("stand", -0.05, 0.0, -80)
-        w = gait((f - t0 - 32) / 24, "walk", 0.31, speed=0.50, heading=84, stop=30 / 24, to=(0.33, 0.0, 0))
+        w = gait((f - t0 - 32) / 24, "walk", 0.31, speed=0.50, heading=84, stop=30 / 24, to=(0.20, 0.0, 0))
         turn = ease((f - t0 - 24) / 10, "io")
         l = change(a, w, turn)
         l["turn"], l["at"] = (0, 0, lerp(-80, 84, turn)), (lerp(-0.05, w["at"][0], turn), 0, 0)

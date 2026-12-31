@@ -243,12 +243,7 @@ class C14a:
             for m in s.J[str(f)]["mouth"]:
                 for k in range(5): T_.emit(1, np.array(m) + w * (.10 + .042 * (k + g0.random()) / 5), w * .80, (.42, .78), (.7, 1.5), .16, .04, 2.7, .35, 0, .08, t)
             T_.step(1 / 24, w); s.fr.append(T_.draw(t, bl.proj, s.fpx, near=2.0))
-        s.b = bg("bg14", 2500, 1389); W_ = fx.Plume(12); g = np.random.default_rng(3); s.ws = []
-        for f in range(-30, s.n):
-            t = f / 24
-            if g.random() < .55: y = g.uniform(-60, 1100); v = g.uniform(1500, 2600); W_.emit(4, W + 260, y, -v, v * .42, (60, 150), (1.2, 1.9), 150, 40, 1.25, .02, 0, .0, t, .04)
-            W_.step(1 / 24, 0)
-            if f >= 0: s.ws.append(W_.draw(t))
+        s.b = bg("bg14", 2500, 1389); s.fa = 1 - .62 * np.exp(-((X - 1040) / 330) ** 2 - ((Y - 260) / 210) ** 2)               # thinner over the face
 
     def shoot(s, f):
         if s.J is None: s.still()
@@ -262,7 +257,9 @@ class C14a:
         l = sum(np.exp(-(((X - j[0]) ** 2 + (Y - j[1]) ** 2) ** .5) / (j[6] * 1.9)) for j in J); a = screen(a, np.float32([1.0, .62, .26]) * np.clip(l * .42, 0, 1)[..., None])
         g = cv2.resize(glow("c14a", "robot", d // 2), (W // 4, H // 4), interpolation=cv2.INTER_AREA); g = cv2.GaussianBlur(g, (0, 0), 5) * .4 + cv2.GaussianBlur(g, (0, 0), 20) * .5; a = screen(a, np.float32([.95, .56, .20]) * np.clip(cv2.resize(g, (W, H)), 0, 1)[..., None])
         if 26 <= f < 100: C, A = cel("c14a", "bird", f, "auto"); a = over(a, C, A)
-        C, A = fx.smoke(s.ws[d], [(1.0, .97, .90), (.99, .91, .83), (.90, .83, .84), (.80, .77, .85)], soft=26); a = a * (1 - A[..., None] * .50) + C * .50
+        # torn cloud whips past the lens
+        for v, su, sv, th, o, sd in ((2300, 1500, 210, .600, .62, 5), (3300, 2300, 330, .628, .74, 11)):
+            m, lo = streaks(157, v, su, sv, t, th, 26, sd, 3100 * sd); a = over(a, np.float32([1.0, .955, .86]) * (1 - lo[..., None]) + np.float32([.88, .82, .83]) * lo[..., None], m * o * s.fa)
         a = screen(a, np.float32([.60, .44, .22]) * beams((2250, -300), 146, 30, 2 + t * .3, 9, reach=3000, soft=20)[..., None] * .38)
         sh = np.random.default_rng(d).normal(size=2) * 1.3; a = view(a, 960 + sh[0], 540 + sh[1], 1.012); return finish(a, f, .80, .34, con=1.03)
 
@@ -298,18 +295,21 @@ class C14b:
         bl.camera(*s.cam); s.fpx = W * 35 / 36; T_ = fx.Cloud3(4); s.fr = []; g = np.random.default_rng(4)
         for f in range(-10, s.n):
             t = f / 24
-            for q in np.linspace(0, 1, 5)[:-1]:
-                p = s.P(f + q); d = np.linalg.norm(p); k = d / 150
-                T_.emit(1, p - s.frame(f + q) * 7 * min(k, 2), (0, 0, 0), (1.5 * k ** .55, 2.7 * k ** .55), (5.5, 9.5), .5 * k ** .5, 0, 2.5, .6, 0, .05, t)
+            # the engines pulse: lumps, thin places and now and then a stray ball thrown off sideways
+            for q in np.linspace(0, 1, 6)[:-1]:
+                p = s.P(f + q); d = np.linalg.norm(p); k = d / 150; b = .5 + .5 * math.sin((f + q) * .46) * math.sin((f + q) * .173 + 1); w = .50 + .95 * b * g.random() + .20 * g.random(); u = s.frame(f + q)
+                T_.emit(1, p - u * 7 * min(k, 2), (0, 0, .35), (1.15 * k ** .55 * w, 2.2 * k ** .55 * w), (2.2, 5.0) if g.random() < .45 else (4.5, 8.5), .42 * k ** .5, 1.35 * k ** .4, 2.9, .55, 0, .0, t)
+                if g.random() < .08: T_.emit(2, p - u * 7 * min(k, 2) + g.normal(size=3) * .9 * k ** .5, g.normal(size=3) * 1.0 * k ** .4, (.5 * k ** .55, 1.1 * k ** .55), (1.5, 3.2), .8 * k ** .5, .4, 2.6, .7, 0, .0, t)
             T_.step(1 / 24, (-1.6, 0, .25))
-            if f >= 0: s.fr.append(T_.draw(t, bl.proj, s.fpx, near=5, dis=.55))
+            if f >= 0: s.fr.append([T_.draw(t, bl.proj, s.fpx, near=5, dis=.30, age=(a0, a1)) for a0, a1 in ((3.0, 99), (0, 3.0))])
         s.b = bg("bg14", 2208, 1242); s.lv = fx.Leaves(60, 9, (0, 200, W, H + 200), (5, 15), (24, 70), (-70, -10), swirl=50)
 
     def shoot(s, f):
         if s.fr is None: s.still()
         d = f - f % 2; t = d / 24; z = 1.09 - .09 * io(0, 192, f); py = 24 * (1 - f / s.n); a = view(s.b, 1104 - 26 * (1 - f / s.n), 621 + py, 1.0)
         for sx, sy, vx, o, sd in ((1300, 150, 16, .30, 3), (800, 90, 34, .26, 9)): m = np.clip(field(sx, sy, 500 + f / 24 * vx, 0, t * .06, seed=sd) * 1.9 - .72, 0, 1) * sm(620, 900, Y); a = over(a, np.float32([.99, .90, .80]), m * o)
-        C, A = fx.smoke(s.fr[d], SMOKE, light=(.72, -.45, .5), soft=1.4); a = a * (1 - A[..., None] * .93) + C * .93
+        # old smoke first: thinner, softer, already taking on the colour of the sky
+        for P, tn, sf, o in zip(s.fr[d], ([(1.0, .95, .83), (.96, .86, .75), (.84, .78, .745), (.71, .69, .725)], SMOKE), (2.0, 1.2), (.88, .95)): C, A = fx.smoke(P, tn, light=(.72, -.45, .5), soft=sf); a = a * (1 - A[..., None] * o) + C * o
         # the bright thread near its head, cooling behind it
         import bl
         bl.camera(*s.cam); n = 46; q = np.array([bl.proj([s.P(d - i * .9) - s.frame(d - i * .9) * 5])[0] for i in range(n)]); L = np.zeros((H, W), np.float32); wd = s.fpx * 2.3 / q[:, 2]

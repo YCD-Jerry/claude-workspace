@@ -100,6 +100,25 @@ def gobo(L, at_, u0=-22, soft=3.2, n=620, seed=4, size=(.25, .62)):
     m.join(leafcards(o + u * a[:, None] + v * b[:, None] - f * s[:, None] * .5, f, np.tile(-d, (n, 1)) + rnddir(g, n) * .3, s, s * .62, DARK, .5, -d)); m.u = u; return m
 
 
+def twigs(L, at_, n=30, seed=4, reach=(1.0, 3.6), leaf=(.26, .44), span=6.5, u0=-22):
+    """shade of real branches: solid for u < 0, and leafy twigs that reach out of it into the light"""
+    d = unit(np.asarray(L, float)); u = unit(np.cross(d, [0, 0, 1.0])); v = np.cross(u, d); g = np.random.default_rng(seed); o = np.asarray(at_, float) - d * 14; at2 = lambda a, b: o + u * np.asarray(a)[..., None] + v * np.asarray(b)[..., None]
+    m = M(); m.add(np.array([o + u * a + v * b for a, b in ((u0, -14), (0, -14), (0, 14), (u0, 14))]), [(0, 1, 2, 3)], DARK, 0, np.tile(-d, (4, 1))); B, D, S = [], [], []
+    def twig(a, b, an, cv, ln, big):
+        k = max(3, int(ln / .06)); s = np.linspace(0, ln, k); q = an + cv * s; A, C = a + np.cumsum(np.cos(q)) * ln / k, b + np.cumsum(np.sin(q)) * ln / k; w = .030 * (1 - .75 * s / ln); P = at2(A, C); nn = u[None] * -np.sin(q)[:, None] + v[None] * np.cos(q)[:, None]
+        m.add(np.concatenate([P - nn * w[:, None], P + nn * w[:, None]]), [(i, i + 1, k + i + 1, k + i) for i in range(k - 1)], DARK, 0, np.tile(-d, (2 * k, 1)))
+        for j, x in enumerate(np.arange(.16, ln, .155)):
+            i = min(int(x / ln * k), k - 1); an2 = q[i] + (1 if j % 2 else -1) * g.uniform(.55, 1.05); B.append(P[i]); D.append(u * math.cos(an2) + v * math.sin(an2)); S.append(g.uniform(*leaf) * big * (1 - .35 * x / ln))
+        B.append(P[-1]); D.append(u * math.cos(q[-1]) + v * math.sin(q[-1])); S.append(leaf[1] * .8 * big); return A, C, q
+    for b in np.linspace(-span, span, n) + g.normal(size=n) * span / n * .9:
+        ln = g.uniform(*reach) * (1 if g.random() < .62 else .45); A, C, q = twig(-.25, b, g.normal() * .34 - .12, g.normal() * .16 - .06, ln, 1.0)
+        for sd in (-1, 1):
+            if ln > 1.6 and g.random() < .7: i = int(len(A) * g.uniform(.25, .6)); twig(A[i], C[i], q[i] + sd * g.uniform(.5, .9), -sd * .25, ln * g.uniform(.25, .45), .85)
+    # a ragged edge of single leaves
+    k = 260; B += list(at2(g.uniform(-.2, .22, k), g.uniform(-9, 9, k))); an = g.uniform(-1.2, 1.2, k); D += list(u[None] * np.cos(an)[:, None] + v[None] * np.sin(an)[:, None]); S += list(g.uniform(*leaf, k)); B, D, S = np.array(B), np.array(D), np.array(S)
+    m.join(leafcards(B, D, np.tile(-d, (len(B), 1)) + rnddir(g, len(B)) * .22, S, S * .46, DARK, .5, -d)); m.u = u; return m
+
+
 def rock(rng, r):
     s = sphere(1.0, SOIL, 0, 7, 10); V, sn = s.arr()
     k = 1 + nvec(V + rng.random(3) * 50, 1.1, 5)[:, :1] * .75

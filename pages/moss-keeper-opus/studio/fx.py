@@ -129,9 +129,9 @@ class Cloud3:
         w = np.asarray(wind, float)
         for q in s.p: d = math.exp(-q["drag"] * dt); q["V"] = q["V"] * d + w * (1 - d); q["V"][2] += q["rise"] * dt; q["P"] = q["P"] + q["V"] * dt; q["rot"] += q["spin"] * dt
 
-    def draw(s, t, proj, f, light=(.62, -.78), near=1.0, k0=.85, dis=.42, far=1e9):
-        """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far"""
-        A = [q for q in s.p if 0 <= (t - q["t"]) / q["life"] < 1]
+    def draw(s, t, proj, f, light=(.62, -.78), near=1.0, k0=.85, dis=.42, far=1e9, age=(0, 1e9)):
+        """proj: world -> (x px, y px, distance), f: focal length in px. only puffs between near and far, and of that age in seconds"""
+        A = [q for q in s.p if 0 <= (t - q["t"]) / q["life"] < 1 and age[0] <= t - q["t"] < age[1]]
         if not A: return []
         X = proj(np.array([q["P"] for q in A])); o = []
         for q, (x, y, d) in zip(A, X):

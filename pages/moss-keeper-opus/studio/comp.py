@@ -61,6 +61,13 @@ def field(sx, sy, ox=0, oy=0, t=0.0, octv=4, seed=0, w=W, h=H, st=4):
     return cv2.resize(f, (f.shape[1] * st, f.shape[0] * st), interpolation=cv2.INTER_CUBIC)[:h, :w]
 
 
+def streaks(ang, v, su, sv, t, thr, gain, seed=0, phase=0.0, D=2320, w=W, h=H):
+    """torn cloud rushing past the lens at v px/s along ang (degrees): alpha, and a second mask for its shaded underside"""
+    f = field(su, sv, 4000 + phase - v * t, 500, t * .25, 5, seed, D, D, 4); f = f + .10 * (field(su * .22, sv * .16, 900 + phase - v * t, 70, t * .3, 3, seed + 9, D, D, 4) - .5); g = np.roll(f, -int(sv * .16), 0)
+    M = cv2.getRotationMatrix2D((D / 2, D / 2), -ang, 1.0); M[:, 2] += np.array([w / 2 - D / 2, h / 2 - D / 2]); q = [cv2.warpAffine(x, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT) for x in (f, g)]
+    return np.clip((q[0] - thr) * gain, 0, 1), np.clip((q[1] - thr - .035) * gain * 1.4, 0, 1)
+
+
 def beams(src, ang, spread, t=0.0, seed=1, n=34, reach=2200, w=W, h=H, soft=9):
     """sunbeams from src. ang: main direction in degrees (0 right, 90 down)"""
     st = 2; Y, X = np.mgrid[0:h:st, 0:w:st].astype(np.float32)

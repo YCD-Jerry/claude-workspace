@@ -86,8 +86,8 @@ class C02:
         a = over(a, np.float32([.42, .57, .62]), .25 * sm(700, 300, Y)); a = a * (1 - A[..., None]) + C
         for sx, sy, v, y0, y1, op, sd in ((800, 150, 26, 150, 620, .50, 3), (600, 90, 44, 420, 900, .26, 9)):
             m = np.clip(field(sx, sy, 100 + t * v + 160 * p, 0, t * .14, seed=sd) * 1.6 - .5, 0, 1) * sm(y0 - 160, y0 + 60, Y) * (1 - sm(y1 - 160, y1, Y)); a = over(a, np.float32([.47, .60, .645]), m * op)
-        a = a * (1 - .30 * sm(760, 1120, Y))[..., None]
-        return finish(a, f, .62, .30, con=1.03)
+        a = a * (1 - .24 * sm(760, 1120, Y))[..., None]; a = screen(a * 1.13, np.float32([.10, .17, .19]) * (np.exp(-((X - 60) / 760) ** 2 - ((Y - 120) / 520) ** 2) * (.7 + .3 * p))[..., None])     # day is coming, over there
+        return finish(a, f, .62, .30, con=1.04)
 
 
 # the bird ---------------------------------------------------------------------------------
@@ -196,7 +196,7 @@ class C03:
 
 
 SIT = np.array([-1.22, -1.43, 5.46])                                      # beside its cheek
-RAY = dict(PRE, sun=(-.55, .80, -.15), key=(1.20, 1.0, .68), sky=(.66, .77, .78), skydir=(-.8, .25, -.55), term=.02, moss=.22, fol=(.84, .98, 1.06), inklit=(96, 58, 38), soft=6.5)
+RAY = dict(PRE, sun=(-.55, .80, -.15), key=(1.20, 1.0, .68), sky=(.66, .77, .78), skydir=(-.8, .25, -.55), term=.02, moss=.22, fol=(.84, .98, 1.06), inklit=(96, 58, 38), soft=3.0)
 
 
 @cut("c04", 144)
@@ -209,7 +209,7 @@ class C04:
         import stage, robot, bl
         from geo import T
         st = stage.Stage(fine=.75, density=1.0); st.pose(robot.KNEEL); st.settle(20); st.camera(*s.cam); st.obj("hat").visible_shadow = False
-        c = np.array([-.3, -1.7, 5.7]); g = stage.gobo(RAY["sun"], c, n=2100, size=(.13, .34), soft=3.6); go = st.add("gobo", g); go.visible_camera = False; u = g.u
+        c = np.array([-.3, -1.7, 5.7]); g = stage.twigs(RAY["sun"], c); go = st.add("gobo", g); go.visible_camera = False; u = g.u
         # what is left of the brim's shade
         from geo import disc, DARK
         br = st.add("brim", disc(1.0, DARK, 0, 40, 0), st.W["head"] @ T(0, -.02, .93)); br.visible_camera = False; b = Perch(st, h, "c04", *s.cam)
@@ -263,7 +263,7 @@ class C05:
 @cut("c06", 120)
 class C06:
     cam = ((-3.0, -9.8, .8), (-.32, -1.9, 5.45), 112)
-    sc = dict(RAY, sun=(-.42, .86, .12), term=.10)
+    sc = dict(RAY, sun=(-.42, .86, .12), term=.10, soft=6.5)
 
     def act(s, f):
         from stage import at

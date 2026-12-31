@@ -4,6 +4,8 @@ A cut says what is different: PIC, LOOK, BLUR (which part of which painting), AT
 
 import functools
 import math
+import os
+import time
 
 import cv2
 import numpy as np
@@ -13,7 +15,7 @@ from cast import *
 from cast import NONE
 from cel import LIGHT
 from comp import H, W, bend, bloom, field, gusts, over, patch, screen, shadow, sm, stand, title, view
-from film import bg, cel, cut, kept
+from film import FORCE, bg, cel, cpath, cut, kept
 from motion import at, blink, breath, ease, lerp, path, snap
 from stage import Stage
 
@@ -29,14 +31,18 @@ Y_ = np.arange(H, dtype=np.float32)[:, None]
 X_ = np.arange(W, dtype=np.float32)[None]
 
 
+BROAD = ("wall", "plain", "snowday", "snownight")  # painted 2592 wide
+
+
 @functools.lru_cache(6)
-def picture(name, look=None, blur=0.0, night=None, w=W):
+def picture(name, look=None, blur=0.0, night=None):
     """a painting, the part of it round (cx, cy) at z, out of focus by blur, darkened to a night"""
+    w = 2592 if name in BROAD else W
     a = bg(name, w, H)
     if night is not None:
         a = a * np.float32(night)
-    if look is not None:
-        a = view(a, *look)
+    if look is not None or w > W:
+        a = view(a, *(look or (w / 2, H / 2, 1.0)))
     return (cv2.GaussianBlur(a, (0, 0), blur) if blur else a).astype(np.float32)
 
 
@@ -60,6 +66,7 @@ class Scene:
     LENSMOVE = None  # [(frame, (cx, cy, z)), ..]
     AIR = (-0.9, 0.3, 0.0)
     BLADE, SINK, DARK, PRE = 26, 7, 0.42, 24
+    STILL = 1.5  # pixels: what has moved less than this since its last drawing is held, not drawn again
 
     def wind(s, t):
         return np.array(s.AIR) * (1 + 0.45 * math.sin(t * 1.9) + 0.25 * math.sin(t * 4.3 + 1))
@@ -89,7 +96,7 @@ class Scene:
         return st
 
     def cels(s, h):
-        st = s.set()
+        st, last = s.set(), {}
         for f in range(-s.PRE, s.n):
             q = s.play(f)
             for n, p in st.cast.items():
@@ -103,9 +110,46 @@ class Scene:
             for name, who, y, *k in s.ROWS:
                 k = k[0] if k else 1
                 if (f // 2) % k == 0 and s.seen(name, f):
-                    st.show(*[w + "." for w in who])
-                    h.draw(st, name, f // 2, s.SUN)
-            st.show()
+                    s.ink(h, st, last, name, who, f // 2)
+
+    def ink(s, h, st, last, name, who, i):
+        """drawing i of a layer: made anew if something in it has moved, else the last one once more"""
+        if "mine" in vars(h) or os.environ.get("ONLY"):  # a still wants this very one
+            st.show(*[w + "." for w in who])
+            h.draw(st, name, i, s.SUN)
+            return st.show()
+        m, o = s.mark(st, who), last.get(name)
+        if o is None or len(o[1]) != len(m) or np.abs(m - o[1]).max() > s.STILL:
+            o = last[name] = (i, m, o[2] + 1 if o else 0)
+        p, src = cpath(s.name, name, i), cpath(s.name, name, o[0])
+        if o[2] % h.n != h.k or (not FORCE and os.path.exists(p + ".png") and os.path.getmtime(p + ".png") >= h.born):
+            return
+        if i == o[0]:
+            st.show(*[w + "." for w in who])
+            for e in ("_g.png", ".crop", ".png"):  # it may be a second name of another drawing
+                os.path.exists(p + e) and os.remove(p + e)
+            st.draw(p, s.SUN)
+            print(f"{s.name} {name} {i} {time.time() - h.t:.0f}s", flush=True)
+            return st.show()
+        for e in ("_g.png", ".crop", ".png"):
+            os.path.exists(p + e) and os.remove(p + e)
+            os.path.exists(src + e) and os.link(src + e, p + e)
+
+    def mark(s, st, who):
+        """where everything of a layer is, in pixels"""
+        v = []
+        for n in who:
+            p = st.cast[n]
+            for T in p.W.values():
+                v += [T[:3, 3] * s.M, T[:3, :3] * 0.2 * s.M]
+            for k, x in sorted((p.now or {}).items()):  # eyes, brows, clothes: all that no joint shows
+                if k not in p.W and k not in ("at", "turn", "z", "paws") and isinstance(x, (int, float, np.number, tuple, list, np.ndarray)):
+                    try:
+                        v.append(np.asarray(x, float) * 60)
+                    except (TypeError, ValueError):
+                        pass
+            v += [g.P * s.M for g in st.hangs if g.pup is p]
+        return np.concatenate([np.ravel(x) for x in v])
 
     def seen(s, name, f):
         """False while a layer is not in the picture"""

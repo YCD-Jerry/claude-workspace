@@ -182,8 +182,6 @@ def night():  # 3
     pat(at("c303", 97), (cel, box), 60, 0.30, hold=2.6)
     s = at("c303", 112)
     e = at("c305")
-    for p, q, d, k in ((vc, "G2 D3", 3.8, 60), (va, "B3 D4", 3.8, 54), (vc, "E2 B2", 2.2, 58), (va, "G3 B3", 2.2, 52), (vc, "C3 G3", 2.6, 56), (va, "E4 C4", 2.6, 52)):
-        pass
     vc.n(s, 4.0, "G2 D3", 60).n(s + 4.0, e - s - 4.0, "C3 G3", 56)
     va.n(s, 4.0, "B3", 54).n(s + 4.0, e - s - 4.0, "E4", 50)
     v2.n(s + 1.0, 3.0, "D4", 50).n(s + 4.0, e - s - 4.0, "C4", 48)
@@ -395,7 +393,6 @@ def tail():  # 9
     box.n(at("c905", 30), 0.4, "D6", 44).n(at("c905", 38), 0.4, "D6", 40).n(at("c905", 46), 1.6, "B5", 46)
     # both tunes at once
     a = at("c906", 66)
-    B = 20 / 24 / 3 * 1.5  # a push of the nose every two beats
     B = (at("c906", 86) - a) / 1.5
     t = a - B  # its first pat falls on the first push
     n = song(t, B, (0, 1, 2, 3), fox=((cla, 2, 0),), lamb=((cel, 2, 0), (box, -10, 0)), v=66, under=56)

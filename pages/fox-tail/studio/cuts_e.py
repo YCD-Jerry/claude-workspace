@@ -10,7 +10,7 @@ class C701(Cold):
     """it did it! .. There is a warm breath on its neck"""
 
     AT, M, DOWN = (900, 1010), 1040, 4
-    LOOK, BLUR = (760, 620, 1.5), 3.4
+    LOOK, BLUR = (1096, 620, 1.5), 3.4
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
     BREATH, TURN = 40, 56
 
@@ -76,7 +76,7 @@ class C703(Giants):
     """the wolves are gone. One after the other notices what it is standing next to"""
 
     AT, M, DOWN = (960, 950), 560, 6
-    LOOK, BLUR = (1100, 580, 1.2), 1.0
+    LOOK, BLUR = (1436, 580, 1.2), 1.0
     ROWS = (("bear", ("bear",), 1.0), ("lynx", ("lynx",), 0.40), ("elder", ("elder",), 0.35), ("badger", ("badger",), 0.0), ("kid", ("kid",), -0.10))
     BEATS = dict(badger=20, lynx=52, elder=84, bear=116)
 
@@ -140,7 +140,7 @@ class C802(After):
     """better to go. Not looking back"""
 
     AT, M, DOWN = (900, 915), 560, 6
-    LOOK, BLUR = (960, 590, 1.15), 0.8
+    LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, lamb)
     ROWS = (("lamb", ("lamb",), 0.30), ("kid", ("kid",), 0.0))
     GO, STOP = 30, 84

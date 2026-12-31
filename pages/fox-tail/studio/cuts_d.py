@@ -82,7 +82,7 @@ class C502(Cold):
     """they close round the lamb. They are afraid as well, of something"""
 
     AT, M, DOWN = (980, 900), 440, 7
-    LOOK, BLUR = (960, 590, 1.15), 0.8
+    LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, big, lank, trim, low, lamb)
     ROWS = (("big", ("big",), 0.80), ("lank", ("lank",), 0.45), ("trim", ("trim",), 0.40), ("lamb", ("lamb",), 0.0), ("low", ("low",), -0.10), ("kid", ("kid",), -0.15))
 
@@ -103,7 +103,7 @@ class C503(Cold):
     """slowly. There is no hurry"""
 
     AT, M, DOWN = (960, 930), 600, 5
-    LOOK, BLUR = (1400, 590, 1.2), 1.0
+    LOOK, BLUR = (1736, 590, 1.2), 1.0
     WHO = (wolf1, wolf2, wolf3)
     ROWS = (("w3", ("wolf3",), 1.1), ("w2", ("wolf2",), 0.7), ("w1", ("wolf1",), 0.0))
     LENSMOVE = [(0, (960, 540, 1.0)), (95, (985, 560, 1.06))]
@@ -124,7 +124,7 @@ class C504(Cold):
     """the wolves. The lamb. The fleece. It makes up its mind"""
 
     AT, M, DOWN = (900, 1360), 1560, 3
-    LOOK, BLUR = (760, 640, 1.8), 6.0
+    LOOK, BLUR = (1096, 640, 1.8), 6.0
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
 
     def play(s, f):
@@ -185,7 +185,7 @@ class C506(Cold):
     """all its teeth. All its ribs"""
 
     AT, M, DOWN = (800, 1120), 1240, 3
-    LOOK, BLUR = (760, 640, 1.7), 5.0
+    LOOK, BLUR = (1096, 640, 1.7), 5.0
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
     LENSMOVE = [(0, (960, 540, 1.0)), (71, (1000, 520, 1.10))]
 
@@ -202,7 +202,7 @@ class C507(Cold):
     """one swing of a head is enough"""
 
     AT, M, DOWN = (1090, 905), 520, 6
-    LOOK, BLUR = (960, 590, 1.15), 0.8
+    LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, wolf1)
     ROWS = (("wolf", ("wolf1",), 0.06), ("kid", ("kid",), 0.0))
     HIT, LAND = 18, 32
@@ -238,7 +238,7 @@ class Rising(Cold):
     """on its feet again"""
 
     AT, M, DOWN = (900, 960), 900, 5
-    LOOK, BLUR = (760, 620, 1.5), 3.0
+    LOOK, BLUR = (1096, 620, 1.5), 3.0
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
     X = -0.10
 
@@ -274,7 +274,7 @@ class C509(Cold):
     """and again it is down. This time we only see the shadow of it"""
 
     AT, M, DOWN = (1000, 905), 520, 6
-    LOOK, BLUR = (960, 590, 1.15), 0.8
+    LOOK, BLUR = (1296, 590, 1.15), 0.8
     WHO = (kid, wolf1, wolf2)
     ROWS = (("w1", ("wolf1",), 0.35), ("kid", ("kid",), 0.0), ("w2", ("wolf2",), -0.30))
     HIT = 14
@@ -320,7 +320,7 @@ class C601(Cold):
     """fump. Another fleece has come down behind it, and the paws beside that are not hooves"""
 
     AT, M, DOWN = (960, 930), 900, 4
-    LOOK, BLUR = (1200, 620, 1.5), 3.0
+    LOOK, BLUR = (1536, 620, 1.5), 3.0
     WHO = (hide, elder)
     ROWS = (("legs", ("elder",), 0.18, 2), ("hide", ("hide",), 0.0))
     LAND = 30
@@ -346,7 +346,7 @@ class C602(Cold):
     """one, two. And then one as large as a tent, and a paw like a tree stump"""
 
     AT, M, DOWN = (960, 930), 640, 5
-    LOOK, BLUR = (1200, 620, 1.4), 2.4
+    LOOK, BLUR = (1536, 620, 1.4), 2.4
     WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, lynx, badger)
     ROWS = (("lynx", ("lynx",), 0.50, 2), ("badger", ("badger",), 0.40, 2), ("bear", ("bear",), 0.35), ("hide2", ("hide2",), 0.10), ("hide", ("hide",), 0.0), ("hide3", ("hide3",), -0.05))
     A, B, C = 12, 34, 64
@@ -383,7 +383,7 @@ class C603(Cold):
     """what do the wolves see, over the head of a very small fox?"""
 
     AT, M, DOWN = (960, 960), 640, 5
-    LOOK, BLUR = (1400, 590, 1.3), 1.4
+    LOOK, BLUR = (1736, 590, 1.3), 1.4
     WHO = (wolf1, wolf2, wolf3)
     ROWS = (("w3", ("wolf3",), 0.80), ("w2", ("wolf2",), 0.55), ("w1", ("wolf1",), 0.0))
 
@@ -425,10 +425,14 @@ class C604(Cold):
         return q
 
     def over(s, a, f):
-        B = []
+        B, r = [], np.random.default_rng(4)
         for x, y, i in ((-0.55, 0.0, 0), (0.35, 0.45, 1), (-1.25, 0.9, 2)):
-            for b in range(2 * i, 44, 5):
-                px, py = s.xy(x + 3.4 * (b - 2 * i) / 24 - 0.3, y)
-                B.append((b, px, py, 0.62, -1))
+            b = 2 * i
+            while b < 46:  # a heavy push of the hind feet, a light touch of the forefeet
+                for d, k in ((0, 0.85), (5, 0.40)):
+                    j = b + d + int(r.integers(-1, 2))
+                    px, py = s.xy(x + 3.4 * max(0, j - 2 * i) / 24 - 0.3 + r.uniform(-0.12, 0.12), y)
+                    B.append((max(0, j), px, py, k * r.uniform(0.7, 1.15) * s.big(y) / s.M, -1))
+                b += 11
         q = puff(f, B, [(0.62, 0.68, 0.88), (0.50, 0.57, 0.80), (0.40, 0.46, 0.70), (0.33, 0.38, 0.60)], seed=9)
         return super().over(over(a, *q) if q else a, f)

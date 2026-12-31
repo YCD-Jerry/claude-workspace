@@ -2,8 +2,8 @@
 
 from cuts_0 import *
 
-TITLE, LANG, POSTER = "狐狸尾巴", "zh", ("c906", 100)
-ALT = "雪原黎明，一只羊羔用鼻子把小狐狸露在外面的红尾巴轻轻塞回羊皮底下。"
+TITLE, LANG, POSTER = "狐狸尾巴", "zh", ("c107", 78)
+ALT = "旧谷仓里，一只瘦瘦的小狐狸披上了羊皮，红尾巴还露在外面。"
 
 
 def hungry(p):

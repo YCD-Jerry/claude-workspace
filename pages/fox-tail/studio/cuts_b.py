@@ -31,7 +31,7 @@ class C201(Scene):
 class Row(Scene):
     """the flock as the fox sees it: five faces"""
 
-    PIC, LOOK, BLUR = "plain", (1010, 620, 1.35), 1.6
+    PIC, LOOK, BLUR = "plain", (1346, 620, 1.35), 1.6
     AT, M, DOWN = (960, 930), 500, 6
     WHO = (big, lank, trim, low, lamb)
     ROWS = (("big", ("big",), 0.95), ("lank", ("lank",), 0.50), ("trim", ("trim",), 0.45), ("low", ("low",), -0.15), ("lamb", ("lamb",), -0.25))
@@ -69,7 +69,7 @@ class C202(Row):
 class C203(Scene):
     """not one step more"""
 
-    PIC, LOOK, BLUR = "plain", (560, 640, 1.9), 5.0
+    PIC, LOOK, BLUR = "plain", (896, 640, 1.9), 5.0
     AT, M, DOWN = (900, 1330), 1400, 3
     WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
     SKYLINE, BLADE = 640, 60
@@ -132,7 +132,7 @@ def in_mouth(st):
 class C205(Scene):
     """see? Grass. Lovely"""
 
-    PIC, LOOK, BLUR = "plain", (640, 700, 1.7), 3.0
+    PIC, LOOK, BLUR = "plain", (976, 700, 1.7), 3.0
     AT, M, DOWN = (800, 1010), 1120, 4
     WHO, ROWS = (kid, straw), (("kid", ("kid", "straw"), 0.0),)
     SKYLINE, BLADE = 600, 52
@@ -176,7 +176,7 @@ class C206(Row):
 class C207(Scene):
     """ptooey. And somebody has been standing there all the time"""
 
-    PIC, LOOK, BLUR = "plain", (520, 690, 1.6), 2.6
+    PIC, LOOK, BLUR = "plain", (856, 690, 1.6), 2.6
     AT, M, DOWN = (900, 1000), 900, 5
     WHO = (kid, lamb, straw)
     ROWS = (("lamb", ("lamb",), 0.42), ("kid", ("kid",), 0.0), ("straw", ("straw",), 0.0))

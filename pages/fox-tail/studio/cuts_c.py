@@ -90,7 +90,7 @@ class C404(Snowed):
     """it digs. Under the snow there is grass, and the grass is not for itself"""
 
     AT, M, DOWN = (880, 905), 700, 6
-    LOOK, BLUR = (980, 600, 1.2), 0.8
+    LOOK, BLUR = (1316, 600, 1.2), 0.8
     WHO = (kid, lamb)
     ROWS = (("lamb", ("lamb",), 0.10), ("kid", ("kid",), 0.0))
     DIG, DONE = (10, 74), 90
@@ -159,7 +159,7 @@ class C405(Snowed):
     """the lamb gives it a blade. This time it does not spit"""
 
     AT, M, DOWN = (960, 1010), 1060, 4
-    LOOK, BLUR = (760, 640, 1.6), 3.0
+    LOOK, BLUR = (1096, 640, 1.6), 3.0
     WHO = (kid, lamb, straw)
     ROWS = (("lamb", ("lamb",), 0.03), ("kid", ("kid", "straw"), 0.0))
     GIVE, TAKE, CHEW = 26, 48, 62
@@ -235,7 +235,7 @@ class C407(Snowed):
     """so now somebody has to sit up and keep watch"""
 
     PIC, SUN, SHADE = "snownight", NIGHT, None
-    LOOK, BLUR = (1130, 600, 1.35), 2.0
+    LOOK, BLUR = (1466, 600, 1.35), 2.0
     AT, M, DOWN = (930, 960), 860, 5
     WHO = (kid, lamb)
     ROWS = (("both", ("lamb", "kid"), -0.05),)
@@ -247,11 +247,11 @@ class C407(Snowed):
         eyes = path([(0, [1]), (n - 40, [1]), (n - 16, [0.25]), (n, [0]), (n + 2, [1]), (n + 28, [1]), (124, [0.35]), (132, [0.35])], f)[0]
         jolt = path([(0, [0]), (n, [0]), (n + 4, [1]), (n + 18, [0]), (132, [0])], f)[0]
         look = path([(0, [0]), (n + 8, [0]), (n + 16, [1]), (n + 30, [1]), (n + 38, [0]), (132, [0])], f)[0]
-        p = stay("sit", -0.12, 0.05, 40, neck=(6 + 30 * nod, 0, 0), head=(26 * nod - 4, 4 * nod, -10 + 30 * look))
+        p = stay("sit", 0.14, -0.16, 70, neck=(6 + 30 * nod, 0, 0), head=(26 * nod - 4, 4 * nod, -24 + 34 * look))
         # its own tail, brought round over the lamb. Nobody is looking, it thinks
-        p.update(tail=(-8, 0, 42), wrap=1.0, up=-30, flat=0.3)
-        l = asleep(stay("sleep", 0.40, -0.12, -70), f, 1)
-        return dict(kid=worn(p, out=1.0, eyes=float(eyes), wide=0.7 * float(jolt), brow=-0.3 - 0.7 * float(jolt), flop=0.5 * float(jolt)), lamb=l)
+        p.update(tail=(-10, 0, 0), wrap=0.0, up=24, flat=0.5)
+        l = asleep(stay("sleep", -0.34, 0.12, 80), f, 1)
+        return dict(kid=worn(p, out=1.35, eyes=float(eyes), wide=0.7 * float(jolt), brow=-0.3 - 0.7 * float(jolt), flop=0.5 * float(jolt)), lamb=l)
 
     def over(s, a, f):
         a = flakes(a, f, n=260, op=0.75)

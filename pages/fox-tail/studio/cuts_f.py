@@ -57,26 +57,26 @@ class C902(Morning):
 
 @cut("c903", 132)
 class C903(Morning):
-    """the lamb. It pushes the bear's paw back under the wool, as if it did so every morning"""
+    """the lamb. It pulls the hood over the bear's face, as if it did so every morning"""
 
     AT, M, DOWN = (860, 930), 860, 5
     LOOK, BLUR = (1010, 700, 1.5), 2.6
     WHO = (bear, lamb)
-    ROWS = (("bear", ("bear",), 0.35, 2), ("lamb", ("lamb",), 0.0))
-    PUSH = (50, 70, 88)
+    ROWS = (("bear", ("bear",), 0.35), ("lamb", ("lamb",), 0.0))
+    TUG = (50, 72)
 
     def play(s, f):
-        a, b, c = s.PUSH
-        p = path([(0, [0]), (a, [0]), (a + 8, [0.40]), (b, [0.40]), (b + 9, [1]), (132, [1])], f)[0]
-        q = askew(0.70, 0.40, -70, f, 1, 0.05, hood=0.0)
-        # one enormous paw sticks out in front
-        q["paws"] = ((0.02, -0.26, 0, -58), (-0.06, lerp(-0.62, -0.20, p), 0, -58), *q["paws"][2:])
-        go = gait(f / 24, "walk", 0.31, heading=82, stop=(a - 14) / 24, to=(-0.74, 0.0, 0))
-        nudge = max(path([(0, [0]), (k - 6, [0]), (k + 7, [1]), (k + 14, [0.2]), (132, [0])], f)[0] for k in (a, b))
-        low = path([(0, [0]), (a - 16, [0]), (a - 4, [1]), (c + 6, [1]), (c + 18, [0]), (132, [0])], f)[0]
-        l = add(go, neck=(56 * low, 0, 0), head=(-18 * low + 10 * nudge, 0, 0), at=(0.10 * nudge + 0.10 * p, 0, 0))
-        nod = path([(0, [0]), (c + 18, [0]), (c + 23, [1]), (c + 30, [0]), (132, [0])], f)[0]
-        l = add(l, head=(14 * nod, 0, -26 * ease((f - c - 16) / 8)))
+        a, b = s.TUG
+        on = path([(0, [0]), (a, [0]), (a + 10, [0.65]), (b, [0.65]), (b + 10, [1]), (132, [1])], f)[0]
+        q = askew(0.70, 0.40, -70, f, 1, 0.05, hood=float(on))
+        q = add(q, head=(3 * path([(0, [0]), (b + 6, [0]), (b + 12, [1]), (b + 20, [0]), (132, [0])], f)[0], 0, 0))
+        go = gait(f / 24, "walk", 0.31, heading=82, stop=(a - 14) / 24, to=(-0.52, 0.02, 0))
+        # it reaches up, takes hold, leans back
+        up = path([(0, [0]), (a - 14, [0]), (a - 4, [1]), (b + 12, [1]), (b + 22, [0]), (132, [0])], f)[0]
+        pull = max(path([(0, [0]), (k - 1, [0]), (k + 9, [1]), (k + 16, [0]), (132, [0])], f)[0] for k in s.TUG)
+        l = add(go, neck=(-20 * up + 12 * pull, 0, 0), head=(-16 * up + 16 * pull, 0, 0), at=(0.05 * up - 0.09 * pull, 0, 0), jaw=0.25 * float(up) * (1 - float(pull)))
+        nod = path([(0, [0]), (b + 28, [0]), (b + 33, [1]), (b + 40, [0]), (132, [0])], f)[0]
+        l = add(l, head=(14 * nod, 0, -26 * ease((f - b - 26) / 8)))
         return dict(bear=q, lamb=dict(l, eyes=blink(f, 100)))
 
 
@@ -105,7 +105,7 @@ class C904(Morning):
         l["turn"], l["at"] = (0, 0, lerp(-80, 84, turn)), (lerp(-0.05, w["at"][0], turn), 0, 0)
         low = path([(0, [0.8]), (t0, [1]), (t0 + 24, [1]), (t0 + 32, [0]), (e0 - 14, [0]), (e0 - 4, [0.75]), (e0 + 16, [0.75]), (e0 + 26, [0]), (156, [0])], f)[0]
         n = max(path([(0, [0]), (k - 5, [0]), (k + 6, [1]), (k + 12, [0]), (156, [0])], f)[0] for k in (t0, t0 + 14, e0 + 2))
-        l = add(l, neck=(56 * low, 0, 0), head=(-18 * low + 10 * n, 0, 0), at=((-0.09 if f < t0 + 28 else 0.09) * n, 0, 0))
+        l = add(l, neck=(40 * low, 0, 0), head=(-34 * low + 14 * n, 0, 0), graze=0.55 * low, at=((-0.09 if f < t0 + 28 else 0.09) * n, 0, 0))
         return dict(elder=e, lynx=x, lamb=dict(l, eyes=blink(f, 20, 74, 130)))
 
 
@@ -148,12 +148,15 @@ class C906(Tail):
         k = asleep(s.sleeper(), f)
         k = add(k, z=0.004 * math.sin(f * 1.3) * (20 < f < 60))
         q = worn(k, out=float(out), eyes=0.0 if glad else float(peek), glad=1 if glad else 0, brow=-0.7 * float(sm(18, 26, f)), tear=float(sm(184, 212, f)), look=(-0.6, 0))
-        x0 = -0.86
+        x0 = -0.655
         go = gait(f / 24, "walk", 0.31, heading=84, stop=(a - 16) / 24, to=(x0, -0.10, 0))
         low = path([(0, [0.15]), (a - 20, [0.2]), (a - 6, [1]), (c + 12, [1]), (c + 24, [0.35]), (166, [0.35]), (180, [0]), (216, [0])], f)[0]
         n = max(path([(0, [0]), (k_ - 6, [0]), (k_ + 8, [1]), (k_ + 15, [0.1]), (216, [0])], f)[0] for k_ in s.PUSH)
-        far = 1 - out / 1.35  # it follows the tail in
-        l = add(go, neck=(60 * low, 0, 0), head=(-20 * low + 12 * n, 0, -6), at=(0.10 * n + 0.20 * far, 0, 0))
+        l = go
+        for k_, d in zip(s.PUSH, (0.095, 0.087, 0.05)):  # a small step with every push: its nose stays on the tail
+            if f >= k_ - 3:
+                l = change(l, dict(STAND, turn=go["turn"]), (f - k_ + 3) / 13, d, 0.31)
+        l = add(l, neck=(40 * low, 0, 0), head=(-34 * low + 14 * n, 0, -6), at=(0.02 * n, 0, 0), graze=0.78 * low)
         p = max(path([(0, [0]), (k_ - 7, [0]), (k_ - 2, [1]), (k_ + 2, [0.25]), (k_ + 6, [0]), (216, [0])], f)[0] for k_ in s.PAT)
         if p > 0.01:
             l["paws"] = (tuple(l["paws"][0]), (0.0, -0.36 * p, 0.42 * p, 30 * p), *map(tuple, l["paws"][2:]))

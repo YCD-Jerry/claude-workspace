@@ -161,7 +161,7 @@ def tree(base, up, rng, H=4.6, spread=2.3, leaves=5200, lean=(-.55, .35), r0=.42
     k = 16; t = np.linspace(0, 1, k)
     c = np.stack([base[0] + lean[0] * H * t ** 1.5 + .22 * np.sin(t * 5.2 + 1), base[1] + lean[1] * H * t ** 1.4 + .16 * np.sin(t * 4.1),
                   base[2] + H * t * .82], 1)
-    wood = tube(c, r0 * (1 - .72 * t) * (1 + .12 * np.sin(t * 19)), BARK, 1, 18, wob=.10)
+    wood = tube(c, r0 * (1 - .72 * t) * (1 + .12 * np.sin(t * 19)) * (1 + 1.0 * np.exp(-t * 15)), BARK, 1, 26, wob=.10)
     tips = []
     for i in range(11):
         j = int(5 + i * .9); a = i * 2.4 + rng.normal() * .3; L = spread * rng.uniform(.65, 1.15) * (1.15 - .4 * i / 11)

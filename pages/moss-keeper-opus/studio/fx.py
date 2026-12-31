@@ -89,11 +89,11 @@ class Plume:
     """a cloud of puffs that is born, billows, rolls and breaks up. px units, seconds."""
     def __init__(s, seed=0): s.r = np.random.default_rng(seed); s.p = []
 
-    def emit(s, n, x, y, vx, vy, r=(20, 60), life=(1.5, 3), sx=20, sy=10, grow=1.6, drag=1.2, rise=0.0, shade=0.0, t=0.0, vj=.35):
+    def emit(s, n, x, y, vx, vy, r=(20, 60), life=(1.5, 3), sx=20, sy=10, grow=1.6, drag=1.2, rise=0.0, shade=0.0, t=0.0, vj=.35, flat=None):
         for _ in range(n):
             g = s.r; k = g.random()
             s.p.append([x + g.normal() * sx, y + g.normal() * sy, vx * (1 + g.normal() * vj), vy * (1 + g.normal() * vj), g.uniform(*r), g.uniform(*life), t, g.random() * 100,
-                        g.uniform(.82, 1.0), g.random() * 6.28, g.normal() * .5, grow, drag, rise, shade + g.normal() * .08])
+                        g.uniform(*(flat or (.82, 1.0))), g.normal() * .10 if flat else g.random() * 6.28, 0.0 if flat else g.normal() * .5, grow, drag, rise, shade + g.normal() * .08])
 
     def step(s, dt, wind=0.0):
         for q in s.p:
@@ -120,9 +120,10 @@ class Cloud3:
     """smoke that lives in the scene: puffs in world space, seen through any camera"""
     def __init__(s, seed=0): s.r = np.random.default_rng(seed); s.p = []
 
-    def emit(s, n, P, V, r=(.6, 1.2), life=(1.5, 3), jp=.3, jv=.3, grow=2.2, drag=1.2, rise=0.0, shade=0.0, t=0.0):
+    def emit(s, n, P, V, r=(.6, 1.2), life=(1.5, 3), jp=.3, jv=.3, grow=2.2, drag=1.2, rise=0.0, shade=0.0, t=0.0, flat=None):
+        """flat: (lo, hi) squash of puffs that hug the ground"""
         g = s.r; P, V = np.asarray(P, float), np.asarray(V, float)
-        for _ in range(n): s.p.append(dict(P=P + g.normal(size=3) * jp, V=V + g.normal(size=3) * jv * (np.linalg.norm(V) + .5), r=g.uniform(*r), life=g.uniform(*life), t=t, sd=g.random() * 100, sq=g.uniform(.82, 1), rot=g.random() * 6.28, spin=g.normal() * .4, grow=grow, drag=drag, rise=rise, sh=shade + g.normal() * .08))
+        for _ in range(n): s.p.append(dict(P=P + g.normal(size=3) * jp, V=V + g.normal(size=3) * jv * (np.linalg.norm(V) + .5), r=g.uniform(*r), life=g.uniform(*life), t=t, sd=g.random() * 100, sq=g.uniform(*(flat or (.82, 1))), rot=g.normal() * .10 if flat else g.random() * 6.28, spin=0.0 if flat else g.normal() * .4, grow=grow, drag=drag, rise=rise, sh=shade + g.normal() * .08))
 
     def step(s, dt, wind=(0, 0, 0)):
         w = np.asarray(wind, float)
@@ -139,6 +140,47 @@ class Cloud3:
             if r > 1400 or not (-r < x < W + r and -r < y < H + r): continue
             o.append((x, y, r, q["sd"] + math.floor(t * 12) * .013, q["sq"], q["rot"], q["sh"], max(0, (a - dis) / (1 - dis)), 1.0, -f * math.log(d)))
         o.sort(key=lambda v: v[9]); return shaded(o, light, k0)
+
+
+# a ring of wind, seen from above ----------------------------------------------------------
+@njit(cache=True, fastmath=True)
+def _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd):
+    """is there mist at height z above this spot? also the distance behind the front"""
+    gy = (y0 + z * up) / q; r = math.sqrt(x * x + gy * gy) + 1e-6; p = r - R
+    if p > wf * 2.2 or p < -lb * 3.4: return False, p
+    a, b = x / r, gy / r; K = 7.5; am = .30 + 1.25 * _vn(a * K * .33 + 40, b * K * .33 + 40, t * .35 + 9, sd + 7); p -= (_vn(a * K * .5 + 40, b * K * .5 + 40, t * .4 + 3, sd + 8) - .5) * wf * 2.0
+    c0, _, _, _ = _cell(a * K + 40, b * K + 40, z / (hh * 1.5) + t * .7 + 40, sd); c1, _, _, _ = _cell(a * K * 2.4 + 40, b * K * 2.4 + 40, z / (hh * .62) + t * 1.2 + 40, sd + 1); b0, b1 = 1 - min(c0, 1.0), 1 - min(c1, 1.0); F = am * (.42 + .85 * b0 + .42 * b1)
+    if p >= 0: u, v = p / (wf * 1.5 * F + 1e-3), z / (hh * 1.35 * F + 1e-3); return u * u + v * v < 1, p
+    s = .58 * _vn(a * K * 2.4 + 9, b * K * 2.4 + 9, p / (lb * 1.3) + t * .8, sd + 3) + .42 * _vn(a * K * 6.0, b * K * 6.0, p / (lb * .8) + t * 1.3, sd + 4)
+    e = hh * 1.35 * F * math.exp(p / lb) * min(1.2, max(0.0, (s - .33 - tear * .35 + p / lb * .10) * 4.5 + max(0.0, 1 + p / (wf * 1.2)))); return e > z + .4, p
+
+
+@njit(cache=True, parallel=True, fastmath=True)
+def _ring(h, w, st, cx, cy, q, R, hh, wf, lb, t, tear, sd):
+    """height map of a wall of mist rolling outward over the ground plane (squash q). each pixel looks down through the wall
+    and stops at the first bit of mist. returns height above the trees (0 = none) and the distance behind the front"""
+    Z = np.zeros((h // st, w // st), np.float32); D = np.zeros((h // st, w // st), np.float32); up = math.sqrt(1 - q * q); n = 13; top = hh * 2.6
+    for j in prange(Z.shape[0]):
+        for i in range(Z.shape[1]):
+            x = float(i * st - cx); y0 = float(j * st - cy); g0 = y0 / q; g1 = (y0 + top * up) / q; r0 = math.sqrt(x * x + min(g0 * g0, g1 * g1) * (0.0 if g0 * g1 < 0 else 1.0)); r1 = math.sqrt(x * x + max(g0 * g0, g1 * g1))
+            if r0 > R + wf * 2.2 or r1 < R - lb * 3.4: continue
+            for k in range(n + 1):
+                z = top * (1 - k / n); ok, p = _rin(x, y0, z, q, up, R, hh, wf, lb, t, tear, sd)
+                if ok:
+                    lo, hi = z, z + top / n
+                    for _ in range(4):
+                        m = (lo + hi) * .5; o2, p2 = _rin(x, y0, m, q, up, R, hh, wf, lb, t, tear, sd)
+                        if o2: lo = m; p = p2
+                        else: hi = m
+                    Z[j, i] = lo + .5; D[j, i] = p; break
+    return Z, D
+
+
+def ring(cx, cy, q, R, hh, wf, lb, t, tear=0.0, seed=3, tones=((1.0, .965, .86), (.93, .90, .82), (.74, .78, .79), (.58, .66, .72)), w=W, h=H, st=2):
+    """flat-toned mist wall: premultiplied colour, alpha"""
+    Z, D = _ring(h, w, st, float(cx), float(cy), q, float(R), hh, wf, lb, t, tear, seed); A = (Z > 0).astype(np.float32); V = cv2.GaussianBlur(A, (0, 0), 1.7) + 1e-4; B = cv2.GaussianBlur(Z, (0, 0), 1.7) / V; gx = cv2.Sobel(B, cv2.CV_32F, 1, 0, ksize=5) / 128; gy = cv2.Sobel(B, cv2.CV_32F, 0, 1, ksize=5) / 128
+    m = np.sqrt(gx * gx + gy * gy + .5); l = (-gx * .90 + gy * .10) / m + B / (hh * 1.5) * .62 - .30; l = cv2.GaussianBlur(l * A, (0, 0), 1.4) / V; T = np.asarray(tones, np.float32); C = np.where((l > .42)[..., None], T[0], np.where((l > .05)[..., None], T[1], np.where((l > -.42)[..., None], T[2], T[3])))
+    a = A * np.where(D < -lb * .9, .50, np.where(D < -lb * .35, .74, .93)).astype(np.float32); C, a = cv2.GaussianBlur(C * a[..., None], (0, 0), .8), cv2.GaussianBlur(a, (0, 0), .8); return cv2.resize(C, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1), cv2.resize(a, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
 # pouring soil --------------------------------------------------------------------------

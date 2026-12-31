@@ -261,6 +261,10 @@ def tube(path, rad, cls=IRON, pid=0, segs=10, cap=True, rnd=0.0, wob=0):
         F += [(a0, j, (j + 1) % segs) for j in range(segs)]
         o = (n - 1) * segs
         F += [(a1, o + (j + 1) % segs, o + j) for j in range(segs)]
+    if cls == BARK:                                          # length and girth, so that the bark can be inked along the grain
+        L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]) + 20 + 7 * (pid % 13); ed = np.repeat(L, segs); up = (np.abs(a - np.pi)[None] * rad[:, None]).ravel()
+        if cap: ed = np.concatenate([ed, L[:1], L[-1:]]); up = np.concatenate([up, [0, 0]])
+        return M().add(V, F, cls, pid, sn, rnd, ed=ed, up=up)
     return M().add(V, F, cls, pid, sn, rnd)
 
 

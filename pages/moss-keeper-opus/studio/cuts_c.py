@@ -34,42 +34,41 @@ def jets(st, bl, legs=True, reach=6.0):
 class C12:
     c, q, f0 = (960, 640), .50, 12                                                      # clearing in the painting (frame px), squash of the ground plane, blast
 
-    def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 1750 * (1 - math.exp(-.62 * t)) + 60 * t
+    def R(s, f): t = max(0.0, (f - s.f0) / 24); return 30 + 420 * (1 - math.exp(-3.0 * t)) + 215 * t
 
     def __init__(s): s.fr = None
 
     def still(s):
-        g = np.random.default_rng(4); P = fx.Plume(5); T_ = fx.Plume(6); s.fr = []; cx, cy = s.c
+        g = np.random.default_rng(4); T_ = fx.Plume(6); s.fr = []; cx, cy = s.c
         for f in range(s.n):
             t = f / 24
-            if f >= s.f0:
-                r = s.R(f); v = (s.R(f + 1) - r) * 24; n = int(5 + r / 46) if f < 80 else 6
-                for a in g.uniform(0, 2 * math.pi, n):
-                    k = .55 + .45 * (math.sin(a) + 1) / 2; P.emit(1, cx + math.cos(a) * r, cy + math.sin(a) * r * s.q, math.cos(a) * v * .80, math.sin(a) * v * s.q * .80, (9 * k + r * .012, 20 * k + r * .034), (.5, 1.15), 5, 4, 2.0, 1.4, 12, .12, t, .10)
-                T_.emit(3, cx, cy - 4, g.normal() * 46, -150 - 60 * g.random(), (12, 30), (1.4, 2.8), 16, 8, 2.3, .9, 26, .18, t, .35)
-            P.step(1 / 24, 0); T_.step(1 / 24, 14); s.fr.append((P.draw(t), T_.draw(t)))
-        s.lv = fx.Leaves(150, 7, (0, 0, W, H), (3, 7), (-46, 10), (-30, 40), swirl=30); s.b = bg("bg12", 2208, 1242)
+            if f >= s.f0 - 3: T_.emit(2, cx, cy - 4, g.normal() * 30, -95 - 50 * g.random(), (8, 20), (1.2, 2.4), 13, 5, 2.4, 1.0, 22, .18, t, .35)
+            T_.step(1 / 24, 10); s.fr.append(T_.draw(t))
+        s.lv = fx.Leaves(46, 7, (0, 0, W, H), (3, 8), (-46, 10), (-60, 60), swirl=40); s.b = bg("bg12", 2208, 1242); l = s.b.mean(-1); s.lit = np.clip((l - cv2.GaussianBlur(l, (0, 0), 14)) * 3.2 + .42, 0, 1)
 
     def shoot(s, f):
+        from geo import fbm
         if s.fr is None: s.still()
-        d = f - f % 2; t = d / 24; cx, cy = s.c; ox, oy = (2208 - W) / 2, (1242 - H) / 2; yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; an = np.arctan2(dy, dx); a = s.b
-        if f >= s.f0:
-            R_ = s.R(d); w = 60 + R_ * .07; st = cv2.resize(field(1, 1, 0, 0, 0, 1, 1, 8, 8), (8, 8))
-            # streaks that run outward with the gust
-            G = np.stack([(an * 26).ravel() * 1.0, (r / 210 - t * 2.6).ravel(), np.full(r.size, t * .8, np.float32)], 1).astype(np.float64)
-            from geo import fbm
-            n1 = fbm(G, 1.0, 2, 4).reshape(r.shape) - .5; n2 = field(26, 20, 0, 0, d * 1.7, 2, 9, 2208, 1242) - .5
-            fr = np.exp(-((r - R_ - n1 * 90) / w) ** 2); be = np.exp(-np.clip(R_ - r, 0, None) / (150 + R_ * .30)) * (r < R_); fade = 1 - .55 * float(sm(50, 96, f)); k = (11 + 260 / (1 + R_ * .012)) * fade
-            D = fr * k * .55 + be * (n1 * 16 + n2 * 9) * fade; a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-            # leaves show their pale undersides in the front, shade gathers behind it
-            pale = np.clip(fr * (.62 + 1.3 * n1) + be * np.clip(n2 * 2.0 + n1, 0, 1) * .34, 0, 1) * fade; low = np.exp(-((R_ - r - w * 1.5) / (w * 1.2)) ** 2) * .24 * fade; a = a * (1 - low[..., None] * np.float32([1, .8, .62])); a = a * (1 - pale[..., None] * .62) + np.float32([.90, .95, .72]) * (pale[..., None] * .62)
-        z = 1.10 - .10 * io(0, 96, f); e = 0 if f < s.f0 else 5 * math.exp(-(f - s.f0) / 9); sh = np.random.default_rng(d).normal(size=2) * e; a = view(a, 1104 + sh[0], 621 + sh[1] + 30 * (z - 1), z)
-        Q = lambda L: [((x - 960) * z + 960 - sh[0], (y - 540) * z + 540 - sh[1], r_ * z, *k_) for x, y, r_, *k_ in L]; P, T_ = s.fr[d]
-        if P: C, A = fx.smoke(Q(P), [(1.0, .97, .88), (.95, .87, .78), (.80, .76, .78), (.62, .64, .72)], soft=2.0); a = a * (1 - A[..., None] * .80) + C * .80
-        gl = np.exp(-(((X - cx) ** 2 + ((Y - cy + 8) / .8) ** 2) ** .5) / (34 + 40 * float(f >= s.f0))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
-        if T_: C, A = fx.smoke(Q(T_), SMOKE, soft=1.8); a = a * (1 - A[..., None] * .94) + C * .94
+        d = f - f % 2; t = (d - s.f0) / 24; cx, cy = s.c; ox, oy = (2208 - W) / 2, (1242 - H) / 2; a = s.b; R_ = s.R(d); on = f >= s.f0
+        z = 1.10 - .10 * io(0, 96, f); e = 0 if not on else 6 * math.exp(-(f - s.f0) / 9); sh = np.random.default_rng(d).normal(size=2) * e; zx, zy = (cx - 960) * z + 960 - sh[0], (cy - 540) * z + 540 - sh[1] - 30 * (z - 1) * z
+        if on:
+            yy, xx = np.mgrid[0:1242, 0:2208].astype(np.float32); dx, dy = xx - ox - cx, (yy - oy - cy) / s.q; r = np.hypot(dx, dy) + 1e-3; p = r - R_; w = 40 + R_ * .10; fade = math.exp(-t * .30)
+            G = np.stack([(dx / r * 7).ravel(), (dy / r * 7).ravel(), (p / (90 + R_ * .22) + t * 1.2).ravel()], 1).astype(np.float64); n1 = fbm(G, 1.0, 3, 4).reshape(r.shape).astype(np.float32) - .5; n2 = field(22, 15, 0, 0, d * 1.9, 2, 9, 2208, 1242) - .5
+            # the crowns bow outward under the front, spring back, and shiver after it has gone by
+            wave = np.where(p > 0, np.exp(-(p / (w * .8)) ** 2), np.exp(p / (w * 2.6)) * np.cos(p / (w * .72))); shiver = np.exp(-np.clip(-p, 0, None) / (180 + R_ * .5)) * (p < 0)
+            D = (wave * (12 + 17 * fade) * (1 + 1.2 * n1) + shiver * (n1 * 16 + n2 * 10) * fade); a = cv2.remap(a, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); lit = cv2.remap(s.lit, xx - D * dx / r, yy - D * dy / r * s.q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            # leaves turned over show pale undersides on the lit crowns; the hollow of the wave lies in shade
+            pale = np.clip((np.exp(-((p - w * .15) / (w * .85)) ** 2) * 1.25 + shiver * np.clip(n2 * 2.2 + n1 * 1.6, 0, 1) * .75) * (.35 + 1.1 * lit) + n1 * .3 * wave, 0, 1); pale = np.where(pale > .62, 1, np.where(pale > .34, .55, 0)).astype(np.float32); pale = cv2.GaussianBlur(pale, (0, 0), 1.1) * fade
+            low = np.exp(-((p + w * 2.2) / (w * 1.0)) ** 2) * .30 * fade; a = a * (1 - low[..., None] * np.float32([1, .82, .62])); a = a * (1 - pale[..., None] * .58) + np.float32([.93, .97, .74]) * (pale[..., None] * .58)
+        a = view(a, 1104 + sh[0] / z, 621 + sh[1] / z + 30 * (z - 1), z)
+        if on:
+            k = math.exp(-t * .34); C, A = fx.ring(zx, zy, s.q, R_ * z, (26 + R_ * .040) * k * z, (16 + R_ * .038) * z, (70 + R_ * .24) * z, t, min(1.2, t * .42), seed=5); o = .96 - .30 * float(sm(1.2, 3.4, t))
+            Sh = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, -26 * k - 6], [0, 1, 12 * k + 4]]), (W, H)), (0, 0), 3) * (1 - A); a = a * (1 - Sh[..., None] * np.float32([.42, .34, .24]) * o); a = a * (1 - A[..., None] * o) + C * o
+        T_ = [((x - cx) * z + zx, (y - cy) * z + zy, r_ * z, *k_) for x, y, r_, *k_ in s.fr[d]]
+        gl = np.exp(-(((X - zx) ** 2 + ((Y - zy + 6) / .75) ** 2) ** .5) / (30 + 44 * float(on))) * (.35 + .65 * float(sm(s.f0 - 8, s.f0 + 1, f))) * (1 + .1 * math.sin(d * 2.1))
+        if T_: C, A = fx.smoke(T_, SMOKE, soft=1.4); a = a * (1 - A[..., None] * .94) + C * .94
         a = screen(a, np.float32([1.0, .80, .46]) * np.clip(gl * 1.15, 0, 1)[..., None])
-        if f >= s.f0 + 6: C, A = s.lv.draw(t, 1.0, (1.1, 1.05, .9), wrap=True); q = float(sm(18, 34, f)); a = a * (1 - A[..., None] * q) + C * A[..., None] * q
+        if f >= s.f0 + 6: C, A = s.lv.draw(d / 24, 1.0, (1.1, 1.05, .9), wrap=True); q = float(sm(18, 34, f)); a = a * (1 - A[..., None] * q) + C * A[..., None] * q
         if f in (s.f0, s.f0 + 1): a = screen(a, np.float32([1, .92, .72]) * (.42 if f == s.f0 else .18))
         return finish(a, f, .74, .32, con=1.02)
 
@@ -119,13 +118,18 @@ class C13:
         s.J = pts_load("c13", "pts"); bl.camera(*s.cam); s.fpx = W * s.cam[2] / 36; T_ = fx.Cloud3(3); g = np.random.default_rng(5); s.fr = []
         for f in range(-30, s.n):
             t = f / 24; q = s.J[str(min(max(f, 0), 61))]; b = f - s.jump
-            # jets hit the ground and roll out in a low ring; at lift-off the whole floor bursts outward
-            for _ in range(2 if b < 0 else (11 if b < 6 else (5 if b < 18 else (2 if b < 30 else 0)))):
-                a = g.uniform(0, 6.283); v = 8.5 if b < 0 else 15 * math.exp(-max(b - 4, 0) / 14); v *= 1 - .45 * max(0, math.sin(a)); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, .05 if b < 0 else 1.5), (.26, .60) if b < 0 else (.55, 1.25), (1.1, 1.9) if b < 0 else (2.4, 3.8), (.5, .5, .12), .16, 1.9 if b < 0 else 2.1, 1.9 if b < 0 else 1.5, .12 if b < 0 else .30, .06, t)
-            # the column it climbs on
+            # jets hit the ground and the dust runs out low and flat; at lift-off the whole floor bursts outward
+            if b < 0:
+                for _ in range(5): a = g.uniform(0, 6.283); v = 10.5 * (1 - .45 * max(0, math.sin(a))) * g.uniform(.45, 1.1); T_.emit(1, (math.cos(a) * 1.7, .4 + math.sin(a) * 1.3, .02), (math.cos(a) * v, math.sin(a) * v, 0), (.16, .46), (.7, 1.5), (.5, .5, .03), (.12, .12, .0), 2.3, 1.7, .02, .04, t, flat=(.42, .70))
+            else:
+                for _ in range(12 if b < 6 else (5 if b < 18 else (2 if b < 30 else 0))): a = g.uniform(0, 6.283); v = 15 * math.exp(-max(b - 4, 0) / 14) * (1 - .45 * max(0, math.sin(a))); T_.emit(1, (math.cos(a) * 1.8, .4 + math.sin(a) * 1.4, .10), (math.cos(a) * v, math.sin(a) * v, .6), (.55, 1.25), (2.4, 3.8), (.5, .5, .10), (.14, .14, .03), 2.1, 1.5, .22, .06, t)
+            # the column it climbs on, laid along the way so that it never comes apart into balls
             if 0 <= b < 19:
-                for m in q["mouth"]:
-                    for _ in range(2): T_.emit(1, np.array(m) + [0, 0, -2.4 - 3.0 * g.random()], (g.normal() * 1.2, g.normal() * 1.2, -7), (.55, 1.1), (1.1, 2.3), .5, .3, 2.3, 1.6, .3, .0, t)
+                for m0, m1 in zip(s.J[str(max(f - 1, 0))]["mouth"], q["mouth"]):
+                    m0, m1 = np.array(m0), np.array(m1); L = float(np.linalg.norm(m1 - m0)); n = max(1, min(40, int(L / .42)))
+                    for i in range(n):
+                        P = m0 + (m1 - m0) * (i + g.random()) / n + [0, 0, -3.0 - 1.4 * g.random()]
+                        if P[2] < 15: T_.emit(1, P, (g.normal() * .9, g.normal() * .9, -5), (.46, 1.05), (1.3, 2.6), (.22, .22, .3), .25, 2.3, 1.6, .3, .0, t)
             T_.step(1 / 24, (.25, .1, .10))
             if f >= 0: d = q["d"] if f < 62 else 60.; s.fr.append((T_.draw(t, bl.proj, s.fpx, near=d + .5, dis=.5), T_.draw(t, bl.proj, s.fpx, near=4.2, far=d + .5, dis=.5)))
         s.b = bg("bg13", 2208, 1242); s.lv = fx.Leaves(90, 31, (0, -200, W, H), (10, 28), (60, 190), (-60, 60), swirl=100); s.lu = fx.Leaves(120, 33, (300, 500, 1600, 1100), (8, 26), (-1500, -300), (-1100, 1100), swirl=80)
@@ -321,37 +325,47 @@ class C14b:
 # the clearing again ----------------------------------------------------------------------------------
 @cut("c15", 240)
 class C15:
-    cam = ((-3.4, -7.2, 2.2), (-.15, 0, 1.95), 60)
-    sc = dict(GOLD, sun=(-.60, .52, -.60), weight=1.0, moss=.2)
-    foot = np.array([.62, -.10, 1.335])
+    """what stayed behind: the piece missing from its hat brim, mossed over in the grass"""
+    cam = ((0, -6.0, .42), (0, 0, .784), 60)
+    sc = dict(GOLD, sun=(-.80, .10, -.60), weight=.80, moss=.12, wear=1.0, zthr=.0008)
+    foot = np.array([.80, .22, .705])
+
+    def shard(s):
+        """the notch in the brim, turned inside out: same profile, bands and break as robot.hat; stands on its point in the ground"""
+        from geo import M, T, spline, unit, fbm, nvec, PAINT, VERM, UNDER, IRON, cyl
+        p = spline([(2.02, .0), (2.0, .03), (1.86, .10), (1.66, .19), (1.47, .37), (1.30, .62)], 16); p = p[(p[:, 0] > 1.485)]; nr, nc = len(p), 61; u = np.linspace(-1, 1, nc); r = p[:, :1]
+        jag = lambda sd: (fbm(np.stack([p[:, 0], p[:, 1], np.full(nr, sd)], 1).astype(float), 7.0, 3, 8) - .5)[:, None] * 5.5
+        w = 8.5 * np.clip((r - 1.46) / .5, 0, 1) ** .7; a = np.radians(41 + u[None] * w + jag(.3) * np.clip(-u, 0, 1) ** 2 + jag(4.1) * np.clip(u, 0, 1) ** 2); G = np.stack([r * np.sin(a), -r * np.cos(a), np.repeat(p[:, 1:], nc, 1)], -1); G += (nvec(G.reshape(-1, 3), 2.2, 9) * .012).reshape(G.shape)
+        N = unit(np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0)).reshape(-1, 3)); N = N if N[:, 2].mean() > 0 else -N; V = G.reshape(-1, 3); n = len(V); th = .075 + .02 * fbm(V * 1.0, 3.0, 2, 4)[:, None]
+        i = (np.arange(nr - 1)[:, None] * nc + np.arange(nc - 1)).ravel(); F = np.stack([i, i + 1, i + nc + 1, i + nc], 1)
+        if (np.cross(V[F[0, 1]] - V[F[0, 0]], V[F[0, 3]] - V[F[0, 0]]) @ N[0]) < 0: F = F[:, ::-1]
+        ring = np.concatenate([np.arange(nc), np.arange(1, nr) * nc + nc - 1, (nr - 1) * nc + np.arange(nc - 2, -1, -1), np.arange(nr - 2, 0, -1) * nc]); q = np.roll(ring, -1); B = np.stack([ring, ring + n, q + n, q], 1); fr = np.hypot(V[F].mean(1)[:, 0], V[F].mean(1)[:, 1])
+        cls = np.concatenate([np.where(fr > 1.80, VERM, PAINT), np.full(len(F), UNDER), np.full(len(B), IRON)]); pid = np.concatenate([np.where(fr > 1.80, 61, 50), np.full(len(F), 90), np.full(len(B), 91)]); m = M(); m.add(np.concatenate([V, V - N * th]), np.concatenate([F, F[:, ::-1] + n, B]), cls, pid, np.concatenate([N, -N])); m.wear()
+        A = math.radians(41); er = np.array([math.sin(A), -math.cos(A), 0]); et = np.array([math.cos(A), math.sin(A), 0]); ez = np.array([0, 0, 1.0]); t1 = unit(.825 * er - .565 * ez); nn = unit(.565 * er + .825 * ez)
+        for d in (-5.6, 0.2, 5.3): j = np.argmin(np.abs(np.degrees(np.arctan2(V[:, 0], -V[:, 1])) - 41 - d) + 40 * np.abs(np.hypot(V[:, 0], V[:, 1]) - 1.755)); R3 = np.eye(4); z = N[j]; x = unit(np.cross([0, 1.0, .2], z)); R3[:3, :3] = np.stack([x, np.cross(z, x), z], 1); R3[:3, 3] = V[j] - z * .012; m.join(cyl(.020, .034, IRON, 70, 20, bev=.010), R3, 0)
+        S = np.stack([t1, nn, np.cross(t1, nn)], 1); D = np.stack([[0, 0, 1.0], [0, -1.0, 0], [1.0, 0, 0]], 1); Rm = np.eye(4); Rm[:3, :3] = D @ S.T; o = np.eye(4); o[:3, 3] = -(er * 1.50 + ez * .34)
+        return M().join(m, T(.86, 0, -.10, rx=-17, ry=-12, rz=20, s=1.36) @ Rm @ o)
 
     def cels(s, h):
         import stage, bl
-        from geo import M, tube, BARK, MOSS, unit, nvec
-        from growth import tufts, flowers, blades, rnddir, leafcards
-        st = stage.Stage(grown=False, fine=1.0); st.solo(True); g = np.random.default_rng(6)
-        # a mossy bough at the lower right, with a sprig
-        n = 40; u = np.linspace(0, 1, n)[:, None]; P = np.array([[2.9, .5, .55]]) * (1 - u) + np.array([[-.55, -.45, 1.42]]) * u + np.array([0, 0, .28]) * np.sin(u * 3.1) + nvec(np.repeat(u, 3, 1) * 4, 1.1, 5) * .10 * (1 - u * .5); rad = .20 * (1 - .82 * u[:, 0]) + .012
-        m = tube(P, rad, BARK, 1, 16, wob=.16); q = P[16]; w = np.linspace(0, 1, 16)[:, None]; m.join(tube(q + np.array([-.55, -.3, .85]) * w + nvec(np.repeat(w, 3, 1) * 3 + 5, 1.3, 7) * .10 * w, .055 * (1 - .8 * w[:, 0]), BARK, 2, 9))
-        tg = unit(np.gradient(P, axis=0)); k = 900; i = g.integers(0, n - 7, k); a = g.normal(0, .75, k); e1 = unit(np.cross(tg, [0, 1.0, .1])); e1 = np.where(e1[:, 2:] < 0, -e1, e1); e2 = np.cross(tg, e1); N = e1[i] * np.cos(a)[:, None] + e2[i] * np.sin(a)[:, None]; B = P[i] + N * (rad[i] * .96)[:, None] + tg[i] * g.uniform(-.05, .05, (k, 1)); m.join(tufts(B, N, g, .055, 5, MOSS)); j = g.random(k) < .05; m.join(flowers(B[j], N[j], g, (.06, .13), .032)); j = g.random(k) < .45; D = unit(N[j] + rnddir(g, j.sum()) * .5); m.join(blades(B[j], D, np.cross(D, rnddir(g, j.sum(), .2)), g.uniform(.07, .22, j.sum()), .010, g.uniform(.1, .4, j.sum()), 12, g.random(j.sum()), np.array([0, 0, 1.0])))
-        tips = [P[-1], q + np.array([-.55, -.3, .85]), P[-9], P[24]]
-        for c in tips: r = 11; d = unit(rnddir(g, r) + [-.6, -.3, .5]); m.join(leafcards(np.asarray(c) + rnddir(g, r) * .05, d, unit(rnddir(g, r) * .6 + [0, -.4, .8]), g.uniform(.20, .36, r), g.uniform(.10, .17, r), 12, g.random(r), [0, 0, 1], bend=.2))
-        o = bl.add("bough", m, 95); V0, sn = m.arr(); wt = np.clip((2.9 - V0[:, :1]) / 3.4, 0, 1) ** 2; st.camera(*s.cam)
-        for f in range(0, s.n, 3):
-            t = f / 24; dip = -.07 * math.exp(-max(f - 116, 0) / 15) * math.cos(max(f - 116, 0) * .42) * (f >= 116) - .012 * (f >= 116); V = V0 + wt * np.array([.012 * math.sin(t * 2.1), 0, .014 * math.sin(t * 2.1 + .6) + dip]); bl.move(o, V)
-            for x, *_ in st.rigid: x.hide_render = True
-            h.draw(st, "bough", f // 3, s.sc, 0)
-        o.hide_render = True; b = Perch(st, h, "c15", *s.cam, size=.42)
+        from geo import M, MOSS, unit
+        from growth import tufts, flowers, blades, rnddir, sample, mossfn
+        g = np.random.default_rng(6); st = stage.Stage(grown=False, fine=1.0); st.solo(True)
+        sh = s.shard(); V, _ = sh.arr(); q, t, *_ = sh.faces(); P, N, _ = sample(V, q, t, 2600, g); f = np.sum(N * [.1, -.75, .65], 1); k = mossfn(P * 1.6, 7) + .20 * np.clip(N[:, 2], 0, 1) - .55 * (P[:, 2] - .22); on_ = (f > .1) & (k > .52); m = M(); m.join(tufts(P[on_], unit(N[on_] + [0, 0, .5]), g, .036, 5, MOSS)); j = on_ & (g.random(len(P)) < .05); m.join(flowers(P[j], unit(N[j] * .4 + [0, 0, 1.0]), g, (.05, .13), .028))
+        fl = stage.flora([(.75, -.10, .75, .55), (1.75, .15, .9, .5), (1.2, -.9, .9, .5), (-.35, -.35, .8, .30), (-1.4, -.2, .8, .22), (.1, -1.3, .8, .35), (2.1, -.8, .8, .5), (-1.0, -1.9, .8, .45), (.55, -2.0, .9, .45), (1.7, -1.8, .8, .45)], 8, fs=.42).join(stage.turf(-3.2, -2.9, 3.6, 1.6, .05, .06, 5, ((1.35, .1, 1.25, .20), (.75, -.05, .45, .07)))); fl = fl.join(m)
+        go = st.add("gobo", stage.gobo(s.sc["sun"], (.8, -1.62, 0), soft=1.35, n=420, size=(.07, .24), seed=9)); go.visible_camera = False                     # leaf shade over the near grass
+        o1 = bl.add("shard", sh, 71); st.flo = bl.add("flora", fl, 97); st.fV, _ = fl.arr(); st.camera(*s.cam); z = V[(np.abs(V[:, 0] - s.foot[0]) < .02)]; print("rim top", z[z[:, 2].argmax()].round(3), "x", V[:, 0].min().round(2), V[:, 0].max().round(2))
+        for x, *_ in st.rigid: x.hide_render = True
+        for f in range(0, s.n, 3): st.sway(f / 24, .10); go.location = np.array([.1, 1.0, 0]) * .045 * math.sin(f / 24 * 1.7) + np.array([0, 0, .02]) * math.sin(f / 24 * 2.9); h.draw(st, "ground", f // 3, s.sc, 0)
+        o1.hide_render = True; st.flo.hide_render = True; go.hide_render = True; b = Perch(st, h, "c15", *s.cam, size=.30)
         for f in range(84, s.n):
             i = s.bi(f)
-            if i == f: b.draw(i, scene=s.sc, **s.act(f))
+            if i == f: b.draw(i, scene=dict(s.sc, zthr=.0008), **s.act(f))
 
     def bi(s, f): return f if f < 122 else f - f % 2
 
-    def dip(s, f): k = max(f - 116, 0); return (-.07 * math.exp(-k / 15) * math.cos(k * .42) - .012) * (f >= 116) * .42
-
     def act(s, f):
-        c = s.cam; L = s.foot + [0, 0, s.dip(f)]; path = [(84, aim_px(c, 2020, 120, 6.4)), (94, aim_px(c, 1700, 250, 6.9)), (104, aim_px(c, 1460, 330, 7.3)), (116, s.foot)]
+        c = s.cam; L = s.foot; path = [(84, aim_px(c, 2040, 150, 5.2)), (94, aim_px(c, 1800, 330, 5.6)), (104, aim_px(c, 1600, 440, 5.9)), (116, s.foot)]
         if f < 116: P = hermite(path, f); fl, fo = [(62, 0), (14, 0), (-34, .05), (4, .45)][f % 4]; return dict(P=P, yaw=-118 + 30 * float(sm(104, 116, f)), pitch=float(np.interp(f, [84, 104, 112, 116], [8, -4, -34, -14])), roll=-8, flap=fl, fold=fo, tuck=1 if f < 106 else 0, spread=.3 if f < 104 else .7)
         k = dict(yaw=-88, head_yaw=0, spread=.25)
         if f < 118: k.update(flap=44, fold=.35, bob=-.04)
@@ -367,12 +381,16 @@ class C15:
 
     def shoot(s, f):
         if s.b is None: s.still()
-        d = f - f % 2; t = d / 24; a = view(s.b, 1008 - 10 * f / s.n, 567 + 34 - 68 * io(0, 230, f), 1.0)
+        d = f - f % 2; t = d / 24; a = view(s.b, 1008, 567 + 12, 1.0)
         for sx, sy, v, y0, y1, o, sd in ((900, 90, 12, 560, 860, .42, 3), (600, 60, -8, 640, 900, .32, 9)): m = np.clip(field(sx, sy, 100 + t * v, 0, t * .10, seed=sd) * 1.6 - .42, 0, 1) * sm(y0, y0 + 90, Y) * (1 - sm(y1 - 80, y1, Y)); a = over(a, np.float32([.99, .89, .72]), m * o)
         b1 = beams((1560, -380), 112, 34, 3 + t * .22, 12, reach=2500, soft=13); a = screen(a, np.float32([.80, .62, .34]) * b1[..., None] * .62)
         C, A = s.l1.draw(t, 1.0, (1.1, 1.0, .76)); li = np.clip(.55 + b1 * 1.2, 0, 1.25)[..., None]; a = a * (1 - A[..., None]) + C * A[..., None] * li
         a = screen(a, np.float32([1.0, .88, .58]) * (fx.motes(t, 120, 6, r=(.9, 2.6), drift=(-8, 8)) * np.clip(b1 * 2.4, 0, 1) * .85)[..., None])
-        C, A = cel("c15", "bough", (f - f % 3) // 3); C2, A2 = cel("c15", "bird", s.bi(f), "auto") if f >= 84 else (None, None); a = over(a, C, A)
+        C, A = cel("c15", "ground", (f - f % 3) // 3); C2, A2 = cel("c15", "bird", s.bi(f), "auto") if f >= 84 else (None, None); a = over(a, C, A)
         if A2 is not None: a = over(a, C2, A2)
         C, A = s.l2.draw(t, 1.0, (1.1, 1.0, .76)); a = a * (1 - A[..., None]) + C * A[..., None]; a = screen(a, np.float32([.70, .52, .27]) * b1[..., None] * .16)
-        a = finish(a, f, .76, .36, con=1.02); return a * (1 - io(204, 238, f))
+        a = a * (1 - .20 * sm(830, 1080, Y))[..., None]; z = 1 + .035 * io(0, 250, f); a = finish(view(a, 960, 540 + 10 * (z - 1) / .035, z), f, .76, .36, con=1.02) * (1 - io(200, 231, f))
+        if f > 182:                                                              # おわり
+            if not hasattr(s, "ti"): from title import owari; s.ti = owari(78)
+            h, w = s.ti.shape; y, x = 540 - h // 2, 960 - w // 2; o = float(sm(184, 208, f) * (1 - sm(228, 239, f))); q = (s.ti * o)[..., None]; a[y:y + h, x:x + w] = a[y:y + h, x:x + w] * (1 - q) + np.float32([.97, .95, .89]) * q
+        return a

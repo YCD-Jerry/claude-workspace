@@ -366,6 +366,7 @@ def paint(d, scene, scale, boil=0):
     tone = np.where(f > .62, 1.24, np.where(f > .22, 1.04, np.where(f > -.18, .84, .66)))
     tint = np.stack([tone * (1 + .06 * (r - .5)), tone, tone * (1 - .10 * (r - .5))], -1)
     k = fol & (cls != FLW) & (cls != FLY) & (cls != FLB); C[k] *= tint[k] * np.float32(scene.get("fol", (1, 1, 1)))
+    _bark(C, d, cls, sn, scale)
     K = np.asarray(scene["key"], np.float32); S_ = np.asarray(scene["amb"], np.float32); D_ = np.asarray(scene.get("dark", np.array(scene["amb"]) * .72), np.float32)
     if "sky" in scene:
         q = -np.asarray(scene["skydir"], np.float32); q /= np.linalg.norm(q)
@@ -407,6 +408,24 @@ def paint(d, scene, scale, boil=0):
 
 
 _MK = None
+
+
+def _bark(C, d, cls, sn, scale):
+    """old bark: ridges and crevices inked along the grain, pale worn ridges, moss on the upper side"""
+    m = (cls == BARK) & (d["ed"] > 15)
+    if m.sum() < 400: return
+    ys, xs = np.nonzero(m); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1; B = m[y0:y1, x0:x1]; s, g, o = d["ed"][y0:y1, x0:x1], d["up"][y0:y1, x0:x1], d["oid"][y0:y1, x0:x1].astype(np.float64)
+    e = np.abs(np.diff(g, axis=1, prepend=0))[B]; px = float(np.median(e)) + 1e-6                             # girth per pixel: too far away, no lines
+    P = np.stack([g[B], s[B], o[B] * 1.3], 1).astype(np.float64); wv = (fbm(P * [1.4, 1.4, 1], 1.0, 2, 41) - .5)[:, None] * [.16, 0, 0]
+    def F(ks, oc, sd): f = np.full(B.shape, .5, np.float32); f[B] = fbm((P + wv) * ks, 1.0, oc, sd); return f
+    n2 = F([5.0, .75, 1], 2, 43); up = sn[y0:y1, x0:x1, 2]; c = C[y0:y1, x0:x1]; soft = lambda q: cv2.GaussianBlur(q.astype(np.float32), (0, 0), 1.1 * scale) > .5
+    if px < .02: c[soft((n2 > .60) & B) & B] *= np.float32([1.22, 1.20, 1.16]); c[soft((n2 < .385) & B) & B] *= np.float32([.74, .75, .80])
+    n3 = F([1.9, 1.5, 1], 3, 47); c[soft((n3 + .20 * up > .63) & B) & B] = np.float32([112, 136, 70])
+    if px < .012:
+        l = np.zeros(B.shape, np.float32)
+        for ks, sd, w in (([7.5, .62, 1], 44, 1.0), ([15., 1.5, 1], 45, .62)):
+            n = F(ks, 2, sd); gy, gx = np.gradient(cv2.GaussianBlur(n, (0, 0), .8 * scale)); q = np.abs(n - .5) / np.maximum(np.hypot(gx, gy), 1e-5); pr = np.clip((F([2.6, 1.7, 1], 2, sd + 5) - .40) * 5, 0, 1.25); l = np.maximum(l, np.clip(w * 1.5 * scale * pr - q + .5, 0, 1) * (pr > .12))
+        l = l * cv2.erode(B.astype(np.uint8), np.ones((3, 3), np.uint8)); c[...] = c * (1 - .74 * l[..., None]) + np.float32([44, 36, 36]) * .74 * l[..., None]
 
 
 def _mark(cls, oid, op):

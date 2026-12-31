@@ -36,7 +36,7 @@ class C01:
 
     def cels(s, h):
         import stage, robot
-        st = stage.Stage(fine=2.0, density=1.3); st.pose(robot.KNEEL); st.settle(20); D, az = 26, math.radians(40)
+        st = stage.Stage(fine=1.5, density=1.3); st.pose(robot.KNEEL); st.settle(20); D, az = 26, math.radians(40)
         loc = (-D * math.sin(az), -D * math.cos(az), 1.2); st.camera(loc, (loc[0] + math.sin(az) * 10, loc[1] + math.cos(az) * 10, 1.2), 35, shift=(-.012, .155), crop=s.crop)
         for f in range(-72, 72):
             st.step(1 / 24, wind(f / 24, 3.0))
@@ -45,9 +45,9 @@ class C01:
     def __init__(s): s.b = None
 
     def still(s):
-        b = s.b = bg("bg01"); s.low = np.concatenate([b[34:], b[-1:].repeat(34, 0)])
+        b = s.b = bg("bg01"); s.low = cv2.remap(b, X, Y + 34 * (1 - sm(850, 1078, Y)), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         # low bushes and grass in front of it, cut from the painting itself
-        s.g = grassline([0, 700, 760, 830, 900, 980, 1060, 1140, 1220, 1300, 1920], [835, 800, 806, 812, 822, 828, 826, 816, 802, 792, 835], seed=5, blade=20, thick=3.4, dens=1.3)
+        s.g = grassline([0, 700, 760, 830, 900, 980, 1060, 1140, 1220, 1300, 1920], [812, 772, 776, 782, 792, 797, 794, 786, 773, 764, 812], seed=5, blade=20, thick=3.4, dens=1.3)
 
     def shoot(s, f):
         if s.b is None: s.still()
@@ -283,7 +283,7 @@ class C06:
         for f in range(0, s.n, 2):
             k = dict(yaw=snap([(0, 52), (20, 52), (84, 40)], f), head_yaw=snap([(0, 24), (20, 40), (56, 48), (64, 30), (66, 48), (100, 10), (102, -24)], f), head_tilt=snap([(0, -20), (18, 0), (20, 6), (84, -12), (88, -26), (100, 0)], f),
                      head_pitch=snap([(0, -12), (20, -20), (100, 0)], f), bob=snap([(0, 0), (18, -.03), (20, .02), (56, -.04), (60, 0)], f), tlift=snap([(0, 0), (58, 24), (62, 0), (104, 22), (108, 0)], f))
-            b.draw(f // 2, SIT, scene=s.sc, **k)
+            b.draw(f // 2, SIT, scene=dict(s.sc, key=(1.08, 1.04, .95)), **k)                  # its back stays blue in the warm light
 
     def shoot(s, f):
         t = f / 24; i = f // 2; C, A = cel("c06", "robot", i); g = glow("c06", "robot", i); Cb, Ab = cel("c06", "bird", i, "auto")

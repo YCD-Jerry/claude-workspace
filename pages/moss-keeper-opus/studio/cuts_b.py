@@ -230,8 +230,10 @@ class C08:
             if 49 <= f < 92:
                 k = on(f, 50, 74, 3, 18); E.emit(260 * k, (ax, ay), (bx, by), (0, 30), (.9, 9.5), t, 6, 1.0, .6 * k)
                 for x, y, _ in q["tips"]: E.emit(16 * k, (x - 26, y), (x + 26, y), (0, 30), (.9, 5), t, 2, 2.0, .1)
-            if f in (50, 51, 52, 54): D.emit(9, q["base"][0], q["base"][1] + 6, (-1 if f % 2 else 1) * 240, -70, (20, 58), (1.0, 2.0), 120, 12, 2.0, 1.8, 14, .3, t, .7)
-            if 12 < f < 48 and f % 5 == 0: D.emit(2, q["base"][0], q["base"][1] + 10, 0, -34, (12, 30), (.7, 1.3), 170, 10, 1.8, 1.4, 10, .3, t, .6)
+            # the grip breaks: dust bursts out low to both sides, big lumps at the wrist, thin tongues ahead
+            if 50 <= f < 58:
+                k = 1 - (f - 50) / 9
+                for sg in (-1, 1): D.emit(int(2 + 3 * k), q["base"][0] + sg * 60, q["base"][1] + 34, sg * 520 * k, -16, (18, 52), (.9, 1.9), 90, 10, 2.1, 2.6, 5, .12, t, .6, flat=(.46, .78)); D.emit(int(3 * k), q["base"][0] + sg * 30, q["base"][1] + 10, sg * 170 * k, -150 * k, (26, 74), (.7, 1.5), 70, 14, 2.0, 2.8, 8, .10, t, .6); D.emit(2, q["base"][0] + sg * 200, q["base"][1] + 44, sg * 760 * k, -4, (12, 30), (.5, 1.1), 70, 8, 2.0, 2.6, 3, .06, t, .5, flat=(.34, .52))
             E.step(1 / 24, 4, q["base"][1] + 60); D.step(1 / 24, 4); s.fr.append((D.draw(t), E.G.astype(np.float32).copy(), E.d.draw(t)))
 
     def __init__(s): s.J = None
@@ -241,7 +243,7 @@ class C08:
         d = f - f % 2; t = d / 24; b = bg("bg02", 2016, 1134); a = cv2.GaussianBlur(view(b, 1008 + 8 * t, 560, 1.0), (0, 0), 1.6); a = a * np.float32([1.10, .98, .80]) + np.float32([.05, .03, .0]); a = screen(a, np.float32([.60, .43, .20]) * (np.exp(-((X - 1650) / 700) ** 2 - ((Y - 200) / 420) ** 2) * .75)[..., None])
         m = np.clip(field(700, 130, t * 30, 0, t * .16, seed=4) * 1.6 - .5, 0, 1) * sm(200, 420, Y) * (1 - sm(560, 720, Y)); a = over(a, np.float32([.92, .80, .62]), m * .4)
         C, A = cel("c08", "hand", d // 2); a = over(a, C, A); P, G, V = s.fr[d]
-        tone = [(.95, .84, .68), (.80, .69, .60), (.62, .55, .55), (.47, .42, .47)]; C, A = fx.smoke(P, tone, soft=2.4); a = a * (1 - A[..., None] * .78) + C * .78
+        tone = [(1.0, .90, .72), (.88, .75, .60), (.68, .58, .54), (.52, .45, .48)]; C, A = fx.smoke(P, tone, soft=1.0); a = a * (1 - A[..., None] * .92) + C * .92
         if len(G): C, A = fx.soil(G, V, ((.33, .23, .19), (.52, .37, .26), (.82, .62, .39)), tone, .45); a = a * (1 - A[..., None]) + C
         a = screen(a, np.float32([.60, .44, .22]) * beams((2300, -500), 142, 26, 3 + t * .3, 5, reach=3200, soft=14)[..., None] * .34)
         e = .8 * on(f, 8, 24, 8, 10) + 1.5 * on(f, 30, 50, 10, 6) + 2.8 * on(f, 50, 54, 1, 12); sh = np.random.default_rng(d).normal(size=2) * e * np.array([1.6, 3.0]); z = 1.012 + .03 * io(0, 96, f); a = view(a, 960 + sh[0], 540 + sh[1] - 6 * io(50, 96, f), z)

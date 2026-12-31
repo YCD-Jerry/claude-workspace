@@ -24,7 +24,7 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 | 0 | `bash <本 skill>/scripts/setup.sh 项目目录`。装工具约 2 分钟，模型 15 GB 在后台下 | 末尾出现 `ready` |
 | 1 | 写 `briefs.py`，`./py briefs.py`：画稿进队列，画家在后台自己开工，画完自己退出。读 `references/painter.md` | 画在排队，人去做第 2、3 关，不用等 |
 | 2 | 写 `cast.py`，反复看 `./py film.py sheet 名字 光`（光用全片那一种，如 `gold`、`night`）。读 `references/engine.md` | 剪影认得出，四面都对 |
-| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`./py film.py still c01 30` 只画这一帧要用的几张。`./py check.py board` 把每镜一张拼在一起看 | 不加解释就看得懂故事，光同向，脚踩地 |
+| 3 | 写 `cuts.py`，**每一镜先出一张静帧**：`./py film.py still c01 30` 只画这一帧要用的几张。`./py check.py board` 把每镜一张拼在一起看。再 `still c01`（不给帧号）出九张，从头到尾看走位 | 不加解释就看得懂故事，光同向，脚踩地，要紧的东西没有出画 |
 | 4 | 后台 `./py run.py` 画全片，`check.py strip` 逐张看动作 | 重量、停顿、风向一致 |
 | 5 | 加特效：抄 `recipes.py`。读 `references/effects.md` | 同一处不超过三轮 |
 | 6 | `check.py count / pops / swing` 查数字；`check.py sweep c01` 把每一镜从头看到尾，**改过角色就全部重看**，不能只看改的那几帧；`check.py stills` 点名几帧，打开原图看。能开子 agent 就让它只看画面挑毛病：自己画的看久了会瞎 | 全过，抽不出毛病 |

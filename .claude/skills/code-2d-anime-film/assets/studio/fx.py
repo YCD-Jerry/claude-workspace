@@ -502,11 +502,23 @@ LEAF_SH = np.array([(0, 0), (0.16, -0.17), (0.42, -0.245), (0.70, -0.16), (1, 0)
 
 
 class Leaves:
-    """tumbling leaves with weight: swing, stall, slip. positions in px, drawn on twos"""
+    """tumbling leaves with weight: swing, stall, slip. positions in px, drawn on twos. kind: maple plane oak beech willow petal ginkgo, in its own colours if pal
+    is left out; none is a plain green leaf"""
 
     def __init__(
-        s, n, seed=1, box=(0, -200, W, H), size=(9, 20), vy=(60, 120), vx=(-40, 20), pal=None, swirl=60, spiral=0.0, centre=(W / 2, 0)
+        s, n, seed=1, box=(0, -200, W, H), size=(9, 20), vy=(60, 120), vx=(-40, 20), pal=None, swirl=60, spiral=0.0, centre=(W / 2, 0), kind=None
     ):
+        s.sh, s.side, s.rib, s.stem = LEAF_SH, [0, 1, 2, 3, 4], (0, 4), 0.0
+        s.bare = kind in ("petal", "willow")  # too light or too thin for an outline
+        if kind:
+            from plants import LEAVES, _outline
+
+            th, r, c, _ = _outline(kind)
+            s.sh = np.stack([r * np.cos(th) + c - 0.42, r * np.sin(th)], 1)
+            s.side, s.rib, s.stem = np.flatnonzero(th >= 0), (0, len(th) // 2), 0.0 if kind == "petal" else 0.42
+            a, b = LEAVES[kind][-2:]
+            a, b = np.array(a) / 255, np.array(b or a) / 255 * (1 if b else (1, 0.90, 0.80))
+            pal = [a, b, (0.96 if kind == "petal" else 0.82) * a, 0.5 * (a + b)] if pal is None else pal
         g = s.r = np.random.default_rng(seed)
         s.n = n
         s.x = g.uniform(box[0], box[2], n)
@@ -539,7 +551,8 @@ class Leaves:
             s.dep = np.sin(an)
         return x, y, q
 
-    def draw(s, t, lit=1.0, tint=(1, 1, 1), line=(0.20, 0.17, 0.12), w=W, h=H, big=15, shade=(0.62, 0.70, 0.74), wrap=False):
+    def draw(s, t, lit=1.0, tint=(1, 1, 1), line=0.52, w=W, h=H, big=15, shade=(0.86, 0.80, 0.82), wrap=False):
+        """-> colour, alpha. Those longer than big pixels get an outline: their own colour times line, or a colour of its own"""
         m = np.zeros((h * 2, w * 2, 4), np.uint8)
         x, y, q = s.pos(t)
         ti = np.asarray(tint, float)
@@ -555,19 +568,21 @@ class Leaves:
             f = math.cos(q[i] * 1.27 + s.ph[i])
             f = math.copysign(max(abs(f), 0.14), f)
             c, si = math.cos(an), math.sin(an)
-            P = LEAF_SH * [z, z * f]
+            P = np.vstack([s.sh, [[s.sh[0, 0] - s.stem, 0.10 * s.stem]]]) * [z, z * f]
             P[:, 1] += np.sin((P[:, 0] / z + 0.5) * np.pi) * z * 0.10
             P = P @ np.array([[c, si], [-si, c]]) + [x[i], y[i]]
             col = s.pal[s.c[i]] * ti * (lit if f > 0 else np.asarray(shade))
             k = lambda C: tuple(int(v) for v in (np.clip(C[::-1], 0, 1) * 255)) + (255,)
-            poly = [(P * 32).astype(np.int32)]
-            cv2.fillPoly(m, poly, k(col), cv2.LINE_AA, 4)
+            Q = (P * 32).astype(np.int32)
+            ink = k(np.asarray(line) if np.ndim(line) else col * line)
+            if s.stem:
+                cv2.line(m, tuple(int(v) for v in Q[s.rib[0]]), tuple(int(v) for v in Q[-1]), ink if z > big and not s.bare else k(col * 0.8), 2 if z < 26 else 3, cv2.LINE_AA, 4)
+            cv2.fillPoly(m, [Q[:-1]], k(col), cv2.LINE_AA, 4)
             if z > big * 0.75:
-                half = [np.concatenate([P[:5], P[:1]])]
-                cv2.fillPoly(m, [(half[0] * 32).astype(np.int32)], k(col * [0.80, 0.86, 0.88]), cv2.LINE_AA, 4)
-            if z > big:
-                cv2.polylines(m, poly, True, k(np.asarray(line)), 2 if z < 26 else 3, cv2.LINE_AA, 4)
-                cv2.line(m, tuple((P[0] * 32).astype(int)), tuple((P[4] * 32).astype(int)), k(np.asarray(line)), 2, cv2.LINE_AA, 4)
+                cv2.fillPoly(m, [Q[s.side]], k(col * [0.89, 0.87, 0.89]), cv2.LINE_AA, 4)
+            if z > big and not s.bare:
+                cv2.polylines(m, [Q[:-1]], True, ink, 2 if z < 26 else 3, cv2.LINE_AA, 4)
+                cv2.line(m, *(tuple(int(v) for v in Q[i]) for i in s.rib), ink, 2, cv2.LINE_AA, 4)
         o = cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
         return _un(o[..., 2::-1] * 1.0, o[..., 3])
 

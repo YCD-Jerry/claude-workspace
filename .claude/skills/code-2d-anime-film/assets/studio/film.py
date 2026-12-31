@@ -3,6 +3,7 @@
 python film.py list                        the cuts and how far they are
 python film.py cel c03 [worker workers]    draw all cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py, cast*.py, animals, birds, plants or motion has changed; FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
 python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
+python film.py still c03                   nine frames from its first to its last: who leaves the picture, who is hidden, is the pose clear? Before run.py draws it all
 python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
 python film.py shoot c03 [from to step]    composite frames
 python film.py sheet snail [gold [-60]]    a turnaround of a character in cast*.py, or of an animal of the kit, and its poses seen from that angle, in the light
@@ -324,6 +325,8 @@ def main(cmd, *a):
             os.replace(p + ".tmp", p)
         print(f"{c} {f0}-{min(f1, o.n)} shot in {time.time() - t:.0f} s", flush=True)
     elif cmd in ("look", "still"):
+        whole = not a
+        a = a or [int(f) // 2 * 2 for f in np.linspace(0, o.n - 1, 9)]
         if cmd == "still":
             still(c, *a)
         LOOK = True
@@ -331,12 +334,12 @@ def main(cmd, *a):
         p = f"{R}/cels/{c}/recipe"
         if os.path.exists(p) and open(p).read() != recipe(c):
             print(f"{c}: these drawings are older than cels() or the cast. For new ones: film.py cel {c}")
-        for f in a:
+        for f in sorted(a, key=lambda f: -abs(f - o.n / 2)) if whole else a:  # its middle last: that one goes on check.py's board
             p = f"{R}/look/{c}_{int(f):04d}.png"
             cv2.imwrite(p, (np.clip(o.shoot(int(f)), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8))
             print(p, flush=True)
         if len(a) > 1:
-            page([f"{R}/look/{c}_{int(f):04d}.png" for f in a], 960, 2, f"{R}/look/{c}.png")
+            page([f"{R}/look/{c}_{int(f):04d}.png" for f in a], *((640, 3) if len(a) > 4 else (960, 2)), f"{R}/look/{c}.png")
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ gold.
 | 13b | 2 s | Straight up, through the leaves into the gold. |
 | 14a | 4.5 s | Beside it in the air. The bird has kept up. |
 | 14b | 8 s | Golden sky. A curving trail of light and mist. |
-| 15 | 10 s | The empty clearing. A piece of its hat, a bird, leaves in the beams. おわり |
+| 15 | 10 s | The empty clearing. A piece of its hat, a bird, leaves in the beams. X logo, @ycdjry |
 
 ## Learned on the way
 

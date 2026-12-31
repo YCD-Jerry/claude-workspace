@@ -458,7 +458,7 @@ class C15:
         if A2 is not None: a = over(a, C2, A2)
         C, A = s.l2.draw(t, 1.0, (1.1, 1.0, .76)); a = a * (1 - A[..., None]) + C * A[..., None]; a = screen(a, np.float32([.70, .52, .27]) * b1[..., None] * .16)
         a = a * (1 - .20 * sm(830, 1080, Y))[..., None]; z = 1 + .035 * io(0, 250, f); a = finish(view(a, 960, 540 + 10 * (z - 1) / .035, z), f, .76, .36, con=1.02) * (1 - io(200, 231, f))
-        if f > 182:                                                              # おわり
-            if not hasattr(s, "ti"): from title import owari; s.ti = owari(78)
+        if f > 182:                                                              # X @ycdjry
+            if not hasattr(s, "ti"): from title import handle; s.ti = handle(size=78)
             h, w = s.ti.shape; y, x = 404 - h // 2, 960 - w // 2; o = float(sm(184, 208, f) * (1 - sm(228, 239, f))); q = (s.ti * o)[..., None]; a[y:y + h, x:x + w] = a[y:y + h, x:x + w] * (1 - q) + np.float32([.97, .95, .89]) * q
         return a

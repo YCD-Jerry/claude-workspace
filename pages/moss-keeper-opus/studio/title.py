@@ -1,15 +1,18 @@
-"""The closing title, おわり, written with a brush: centre lines with pressure."""
+"""The closing title: the X logo and a handle written with a brush, centre lines with pressure."""
 import numpy as np, cv2
 
-# (points, pressure along the stroke) in a 100 x 100 box per character
-OWARI = [
-    [([(14, 33), (34, 31), (60, 26)], [.9, .62, .8]),
-     ([(38, 9), (39.5, 30), (39, 56), (37, 76), (30, 83), (20, 79), (17, 69), (26, 58), (44, 50), (64, 49), (78, 57), (80, 71), (70, 83), (54, 89)], [1.0, .85, .82, .85, .8, .7, .66, .62, .64, .74, .9, .95, .75, .25]),
-     ([(68, 17), (78, 23), (87, 33)], [.55, .85, 1.0])],
-    [([(31, 8), (32, 34), (31, 62), (30, 92)], [1.0, .84, .84, .95]),
-     ([(12, 31), (24, 30), (39, 25), (36, 36), (24, 56), (10, 75), (16, 70), (32, 53), (50, 42), (68, 39), (82, 48), (85, 63), (76, 79), (57, 90)], [.8, .6, .85, .7, .6, .72, .5, .56, .62, .78, .95, .98, .75, .22])],
-    [([(27, 17), (24, 34), (25, 50), (30, 60), (37, 49)], [.95, .85, .85, .75, .2]),
-     ([(66, 10), (69, 30), (68, 52), (60, 74), (43, 94)], [1.0, .88, .86, .7, .18])]]
+# brush letters: (advance, [(points, pressure along the stroke)]); x-height 40, baseline 76, descender 99
+HAND = {
+    "@": (88, [([(50, 47), (39, 41), (28, 47), (24, 59), (30, 69), (41, 66), (49, 54)], [.7, .75, .85, .9, .85, .7, .6]),
+               ([(52, 41), (50, 57), (53, 68), (62, 68), (71, 58), (73, 43), (63, 25), (43, 16), (21, 23), (7, 44), (8, 70), (25, 89), (47, 93), (64, 87)], [.9, .85, .75, .7, .75, .8, .8, .75, .8, .9, .9, .8, .7, .25])]),
+    "y": (48, [([(4, 40), (11, 57), (20, 73)], [1.0, .85, .7]), ([(38, 39), (30, 60), (19, 83), (4, 99)], [1.0, .85, .75, .22])]),
+    "c": (45, [([(36, 47), (25, 40), (11, 46), (5, 59), (11, 72), (23, 76), (38, 69)], [1.0, .75, .85, .95, .85, .75, .25])]),
+    "d": (52, [([(36, 47), (24, 40), (10, 46), (5, 59), (10, 72), (21, 76), (32, 69), (38, 57)], [.75, .75, .85, .95, .85, .75, .7, .6]), ([(39, 9), (38.5, 36), (39, 62), (44, 76)], [1.0, .85, .85, .6])]),
+    "j": (30, [([(16, 40), (16.5, 66), (14, 88), (5, 99), (-5, 95)], [1.0, .85, .8, .65, .22]), ([(15.5, 22), (17.5, 25)], [1.05, 1.1])]),
+    "r": (39, [([(7, 39), (8, 57), (7, 76)], [1.0, .85, .9]), ([(8, 56), (15, 45), (25, 40), (34, 44)], [.55, .7, .85, .95])])}
+# outline of the X logo in its 24 x 24 box, and the slot in its broad bar
+XLOGO = [[(18.901, 1.153), (22.581, 1.153), (14.541, 10.343), (24, 22.846), (16.594, 22.846), (10.794, 15.262), (4.156, 22.846), (.474, 22.846), (9.074, 13.016), (0, 1.154), (7.594, 1.154), (12.837, 8.086)],
+         [(17.61, 20.644), (19.649, 20.644), (6.486, 3.24), (4.298, 3.24)]]
 
 
 def spline(P, n=160):
@@ -21,15 +24,17 @@ def spline(P, n=160):
     return np.concatenate(o)
 
 
-def owari(size=92, gap=1.10, w=7.6, seed=3):
-    """alpha mask of the title, `size` px per character"""
-    S = 4; k = size * S / 100; W, H = int((gap * 200 + 110) * k), int(108 * k); m = np.zeros((H, W), np.uint8); g = np.random.default_rng(seed)
-    for c, strokes in enumerate(OWARI):
-        for P, q in strokes:
-            L = spline(P); q = np.interp(np.linspace(0, len(P) - 1, len(L)), range(len(P)), q); n = np.linspace(0, 1, len(L)); wob = np.interp(n, np.linspace(0, 1, 14), g.normal(0, .045, 14)); r = w * .5 * (q + wob) * k; r[:40] *= np.linspace(.55, 1, 40)[:len(r[:40])]
-            for (x, y), a in zip((L + [4 + c * 100 * gap, 4]) * k, r): cv2.circle(m, (int(x * 16), int(y * 16)), int(max(a, .6) * 16), 255, -1, cv2.LINE_AA, 4)
+def handle(text="@ycdjry", size=92, w=7.6, seed=3, logo=64, space=30):
+    """alpha mask of the X logo and a brush-written handle, `size` px per 100 units"""
+    S = 4; k = size * S / 100; W, H = int((logo + space + sum(HAND[c][0] for c in text) + 8) * k), int(108 * k); m = np.zeros((H, W), np.uint8); g = np.random.default_rng(seed)
+    cv2.fillPoly(m, [np.int32((np.array(q) * logo / 24 + [4, 80 - logo]) * k * 16) for q in XLOGO], 255, cv2.LINE_AA, 4); x0 = 4 + logo + space
+    for c in text:
+        for P, q in HAND[c][1]:
+            L = spline(P); q = np.interp(np.linspace(0, len(P) - 1, len(L)), range(len(P)), q); n = np.linspace(0, 1, len(L)); wob = np.interp(n, np.linspace(0, 1, 14), g.normal(0, .045, 14)); r = w * .5 * (q + wob) * k; r[:40] *= np.linspace(.55, 1, 40)
+            for (x, y), a in zip((L + [x0, 4]) * k, r): cv2.circle(m, (int(x * 16), int(y * 16)), int(max(a, .6) * 16), 255, -1, cv2.LINE_AA, 4)
+        x0 += HAND[c][0]
     m = m.astype(np.float32) / 255; n = cv2.GaussianBlur(g.normal(size=m.shape).astype(np.float32), (0, 0), 2.2 * S); n /= n.std(); e = cv2.GaussianBlur(m, (0, 0), 1.3 * S); m = np.clip((e + n * .035 - .5) * 6 + .5, 0, 1)      # soft paper edge
     return cv2.resize(m, (W // S, H // S), interpolation=cv2.INTER_AREA)
 
 
-if __name__ == "__main__": import sys; cv2.imwrite(sys.argv[1], (255 - owari(220) * 225).astype(np.uint8))
+if __name__ == "__main__": import sys; cv2.imwrite(sys.argv[1], (255 - handle(size=220) * 225).astype(np.uint8))

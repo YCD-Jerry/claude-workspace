@@ -34,7 +34,7 @@ def read(m):
         elif isinstance(n, ast.Import):
             I.update({q.asname or q.name: (q.name, None) for q in n.names})
         else:
-            for q in [n.name] if hasattr(n, "name") else made(n):
+            for q in [n.name] if hasattr(n, "name") else sorted(made(n)):
                 D.setdefault(q, []).append(n)
     return D, I, S
 
@@ -62,7 +62,7 @@ def members(m, k):
             for b in reversed(n.bases):
                 r = isinstance(b, ast.Name) and find(m, b.id)
                 r and r[1] and q.update(members(*r))
-            own = {v: (m, t) for t in n.body for v in ([t.name] if hasattr(t, "name") else made(t))}
+            own = {v: (m, t) for t in n.body for v in ([t.name] if hasattr(t, "name") else sorted(made(t)))}
             q.update({"super." + v: [*q.get("super." + v, ()), q[v]] for v in own if v in q})  # what it overrides, for super().cels(h)
             q.update(own)
     return q

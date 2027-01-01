@@ -1,44 +1,57 @@
-"""The sounds of the sample, placed to the picture, and the mix.  python score.py && python sound.py"""
+"""Quiet sounds under the song, each on its drawing: rain, the bus, steps in puddles, drops on the umbrella and on a shoulder.  python sound.py each"""
 
-from foley import Bus, at, boom, chirp, cicadas, cloth, creak, grains, leaves, mix, pop, shape, slide, whoosh, wind
+import numpy as np
+from foley import Bus, SR, T_, at, boom, clank, cloth, drip, grains, lp, mix, noise, plop, pop, rainfall, shape, slide, whoosh
 
-near, air = Bus(), Bus("wood", 0.30)
-
-
-def climb():
-    near.bed(0, 4.4, lambda s: wind(4.4, 300, s), -27)
-    air.bed(0, 4.4, lambda s: cicadas(4.4, s), -35, 0.3)
-    air.add(0.2, chirp(1, 2), -26, 0.7)
-    air.add(2.5, chirp(3, 5), -27, -0.8)
-    for k in range(5):
-        near.add(at("c01", 6 + k * 19), slide(0.7, k), -28, -0.2)
-        air.add(at("c01", 12 + k * 19), creak(0.35, 9, 16, 1.9, k, 0.03), -29, -0.1)  # it creeps, the house on its back creaks
-    air.add(at("c01", 4), cloth(3.6, 3.2, 1, 0.8), -24, -0.4)
+near, road = Bus(), Bus("valley", 0.22)
+END = at("c06", 108)
 
 
-def gust():
-    near.add(at("c02", 4), whoosh(2.6, 180, 2400, 700, 0.40, 0.9, 3), -15, 0.9, -0.7)
-    near.bed(at("c02", 0), at("c03", 30), lambda s: wind(4, 560, s) + 0.5 * leaves(4, s), -24, 0.4)
-    air.add(at("c02", 12), cloth(3.0, 9, 4, 1.1), -20, -0.5)
-    air.add(at("c02", 14), creak(1.1, 8, 34, 1.4, 9, 0.04), -26, -0.3)
-    near.add(at("c02", 24), pop(820, 300, 0.10), -19, 0.25)
-    near.add(at("c02", 27), pop(900, 340, 0.09), -20, 0.4)  # two eyes go in ..
-    near.add(at("c02", 42), pop(300, 760, 0.11), -25, 0.25)
-    near.add(at("c02", 45), pop(330, 820, 0.10), -23, 0.4)  # .. and look out again
+def rain():
+    near.bed(0, END, lambda s: rainfall(END, s), -30, 0.5)
+    for c, a, b, level in (("c01", 0, 60, -31), ("c02", 0, 120, -33), ("c03", 0, 90, -32), ("c04", 0, 60, -30), ("c05", 0, 90, -30), ("c06", 0, 108, -35)):  # the nearer the umbrella, the louder it drums
+        d = (b - a) / 24
+        near.bed(at(c, a), at(c, b), lambda s, d=d: grains(d, 46, 500, 2600, (0.003, 0.014), None, s), level, 0.15)
 
 
-def away():
-    near.add(at("c03", 9), pop(500, 1500, 0.05), -23, 0.3)
-    near.add(at("c03", 9), boom(0.30, 190, 90, 0.6), -19, 0.3)
-    air.add(at("c03", 9), shape(cloth(2.8, 6, 7, 1.6), (0, 1), (3.1, 0.1)), -20, 0.35, -0.5)  # the peg gives, the sheet claps and is gone
-    near.add(at("c03", 6), whoosh(1.8, 200, 1900, 300, 0.35, 0.9, 8), -13, 0.7, -0.8)
-    near.bed(at("c03", 24), at("c03", 95), lambda s: wind(2.9, 360, s), -27)
-    air.add(at("c03", 14), grains(1.4, 60, 2500, 9000, (0.002, 0.014), ((0, 0), (0.4, 1), (1.4, 0)), 3), -23, -0.2, -0.8)
-    air.add(at("c03", 60), chirp(0, 9), -27, -0.6)
+def engine(d, f0=46, f1=30):
+    t = T_(d)
+    f = f0 + (f1 - f0) * np.minimum(1, t / 1.3)
+    p = 2 * np.pi * np.cumsum(f) / SR
+    return np.tanh(np.sin(p) + 0.6 * np.sin(2.02 * p) + 0.35 * np.sin(3.1 * p)) + 0.25 * lp(noise(d, 60, 900), 500)
 
 
-climb()
-gust()
-away()
+def bus():
+    road.add(at("c01", 36), shape(engine(7.0), (0, 0), (1.2, 0.8), (2.2, 1), (3.2, 0.45), (5.5, 0.35), (7, 0)), -27, -0.9, -0.35)
+    near.add(at("c02", 2), whoosh(1.5, 300, 2600, 500, 0.3, 0.8, 3), -25, -0.8, -0.3)  # tyres in the wet
+    near.add(at("c02", 30), shape(noise(0.5, 1800, 9000), (0, 0), (0.03, 1), (0.5, 0)), -26, -0.3)  # the brakes let go of their air
+    near.add(at("c02", 33), slide(0.5, 2), -23, -0.3)
+    near.add(at("c02", 45), clank(1.6, 0.4, 3), -25, -0.35)
+
+
+def steps():
+    near.add(at("c02", 60), plop(420, 3), -19, -0.15)  # both feet in a puddle, on the beat
+    near.add(at("c02", 60), boom(0.25, 130, 70, 0.4), -23, -0.15)
+    for c, last, first, level, far in (("c03", 90, 0, -26, near), ("c04", 60, 0, -27, near), ("c05", 90, 0, -27, near), ("c06", 90, 0, -28, road)):
+        for k, f in enumerate(range(first, last, 15)):
+            fade = -1.0 * k if c == "c06" else 0
+            far.add(at(c, f), plop(300 + 40 * (k % 2), 10 + k), level + fade, -0.15 + 0.3 * (k % 2))
+
+
+def shoulder():
+    for k in range(0, 60, 15):  # a heavy drop on wool on every beat
+        near.add(at("c04", k), pop(300, 130, 0.07), -23, -0.35)
+    for k in (0, 15, 30):
+        near.add(at("c05", k), pop(300, 130, 0.07), -25, -0.35)
+    near.add(at("c05", 31), cloth(0.5, 9, 4, 0.6), -24, 0.0)
+    near.add(at("c05", 46), shape(grains(0.5, 130, 900, 4200, (0.002, 0.010), None, 5), (0, 1), (0.5, 0)), -24, 0.4)  # the water runs off the other side
+    for c, f in (("c03", 64), ("c03", 79), ("c05", 62), ("c05", 77)):
+        near.add(at(c, f), drip(1300 + 9 * f), -29, 0.3)
+
+
+rain()
+bus()
+steps()
+shoulder()
 if __name__ == "__main__":
-    mix([near, air], music=dict(pluck=1.25, wind=1.2, strings=1.1), duck=((0, 1), (4, 1), (4.3, 0.85), (6.3, 0.9), (6.6, 1)))
+    mix([near, road])

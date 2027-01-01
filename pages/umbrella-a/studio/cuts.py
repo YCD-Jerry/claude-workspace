@@ -26,12 +26,19 @@ def stroll(f, pup_size, phase, speed=0.71, heading=0.0, at=(0, 0, 0), swing=0.7)
         people.GAITS["walk"] = (0.84, duty, 1.02, lift, bounce, lean)
 
 
+def dash(x0, y0, x1, y1, wd, op):
+    """a short stroke for fx.strokes: it tapers at both ends, so two points alone would have no width at all"""
+    u = np.linspace(0, 1, 5)
+    return np.stack([x0 + (x1 - x0) * u, y0 + (y1 - y0) * u], 1), wd, op
+
+
 class Rain(Scene):
     """what all cuts share: the light, the rain behind and in front of them, the drops that burst on the canopy and run off its ribs"""
 
     SUN = dict(LIGHT["cloudy"])
+    TINT = (0.86, 0.90, 0.95)  # a shade darker than painted, or the rain is lost against the sky
     WIND = (-0.5, 0.2, 0.0)
-    DARK = 0.22  # an overcast sky throws hardly a shadow
+    DARK = 0.32  # an overcast sky throws hardly a shadow
     FAR, NEAR, FLOOR = 300, 70, (0.72, 1.0)  # strokes behind, strokes in front, where on the picture drops burst on the ground
 
     def brolly(s, st, M, f):
@@ -49,10 +56,10 @@ class Rain(Scene):
 
     def under(s, a, f):
         y0, y1 = s.FLOOR
-        return over(a, *rain(f / 24, n=s.FAR, wind=-0.10, op=0.30, floor=(y0 * H, y1 * H) if y0 < 1 else None))
+        return over(a, *rain(f / 24, n=s.FAR, wind=-0.10, op=0.46, floor=(y0 * H, y1 * H) if y0 < 1 else None))
 
     def over(s, a, f):
-        C, A = rain(f / 24 + 7, n=s.NEAR, wind=-0.10, op=0.40, seed=8)
+        C, A = rain(f / 24 + 7, n=s.NEAR, wind=-0.10, op=0.50, seed=8)
         tips, L = s.noted("tips", f), []
         k = s.M * s.nearness()[2]  # pixels to a metre
         if tips:
@@ -64,7 +71,7 @@ class Rain(Scene):
             g = np.random.default_rng(70 + f // 2)
             for x, y in s.noted("skin", f):  # every drop that hits the cloth: two or three short strokes
                 z = k * g.uniform(0.018, 0.036)
-                L += [(np.array([[x + 0.3 * z * v, y - 0.2 * z], [x + z * v, y - z * w]]), max(1.3, 0.0030 * k), 0.75) for v, w in ((-0.9, 0.7), (0.1, 1.1), (0.9, 0.6))]
+                L += [dash(x + 0.3 * z * v, y - 0.2 * z, x + z * v, y - z * w, max(1.5, 0.0040 * k), 0.8) for v, w in ((-0.9, 0.7), (0.1, 1.1), (0.9, 0.6))]
             for i in range(len(t)):  # and it runs to the ends of the ribs and falls
                 age = (f + i * 7) % 15
                 was = s.noted("tips", f - age)
@@ -72,7 +79,7 @@ class Rain(Scene):
                     x, y = was[i]
                     y = y + 0.5 * 9.8 * (age / 24) ** 2 * k
                     n = (0.02 + 0.10 * age / 24) * k
-                    L.append((np.array([[x, y - n], [x, y + 0.01 * k]]), max(1.8, 0.0055 * k), 0.85))
+                    L.append(dash(x, y - n, x, y + 0.01 * k, max(2.0, 0.0065 * k), 0.85))
         a = over(a, C, A)
         L += s.hits(f, k)
         return over(a, np.float32((0.93, 0.97, 1.0)), strokes(L)) if L else a
@@ -84,10 +91,11 @@ class Rain(Scene):
             return L
         g = np.random.default_rng(40 + f // 2)
         big = (f % 15) < 4  # on the beat a heavy one
-        for _ in range(3 if big else 2):
-            x, y, z = q[0] + g.normal() * 0.05 * k, q[1] + g.uniform(-0.01, 0.05) * k, k * g.uniform(0.030, 0.045) * (1.7 if big else 1)
-            L += [(np.array([[x + 0.3 * z * v, y - 0.25 * z], [x + z * v, y - z * w]]), max(2.0, 0.0058 * k), 1.0) for v, w in ((-1.0, 0.6), (-0.35, 1.1), (0.4, 1.0), (1.0, 0.5))]
-            L.append((np.array([[x + 0.03 * k, y - 0.36 * k], [x, y - 0.07 * k]]), max(2.0, 0.0050 * k), 0.95))
+        for _ in range(2 if big else 1):
+            x, y, z = q[0] - 0.035 * k + g.normal() * 0.035 * k, q[1] + g.uniform(-0.01, 0.04) * k, k * g.uniform(0.022, 0.032) * (1.6 if big else 1)
+            L += [dash(x + 0.4 * z * v, y - 0.35 * z, x + z * v, y - z * w, max(1.6, 0.0032 * k), 0.85) for v, w in ((-1.0, 0.55), (-0.3, 1.05), (0.5, 0.95), (1.1, 0.5))]
+            L += [dash(x + 1.5 * z * v, y - 1.3 * z * w, x + 1.58 * z * v, y - 1.42 * z * w, max(2.2, 0.0055 * k), 0.9) for v, w in ((-0.8, 0.8), (0.1, 1.2), (0.8, 0.6))]  # beads that fly off
+            L.append(dash(x + 0.018 * k, y - 0.20 * k, x + 0.003 * k, y - 0.05 * k, max(1.6, 0.0030 * k), 0.7))
         return L
 
     def bare(s, f):
@@ -97,12 +105,12 @@ class Rain(Scene):
 
 # the stop ---------------------------------------------------------------------------------------------
 class Stop(Rain):
-    PIC, HORIZON = "station", 500
-    AT, M = (1130, 950), 300
-    FLOOR = (0.66, 1.0)
-    POST = (0.98, 0.30, 0)
+    PIC, HORIZON = "station", 535  # the painted road lies between rows 660 and 742: the bus has to roll there, three metres behind her
+    AT, M = (1130, 775), 235
+    FLOOR = (0.62, 1.0)
+    POST = (1.04, 0.25, 0)
 
-    def alone(s, st, f, p, tilt=(-7, 0, 0), grip=(0.17, -0.17, 0.99)):
+    def alone(s, st, f, p, tilt=(-11, 0, 0), grip=(0.16, -0.25, 1.0)):
         """she holds the umbrella upright before her"""
         A = T(*p["at"], *p["turn"])
         st.pose("granny", p)
@@ -115,7 +123,7 @@ class Stop(Rain):
 class C01(Stop):
     """she waits, and looks down the road"""
 
-    LOOK = (1190, 560, 1.34)
+    LOOK = (1205, 536, 1.74)
     CAST, LAYERS = (granny, post, umbrella), ("post", "granny umbrella")
 
     def play(s, st, f):
@@ -124,7 +132,7 @@ class C01(Stop):
                  hips=(0, -0.02 * lean, 0), look=(-0.6 * up(f, 8, 12), 0.1), eyes=blink(f, 9, 40), brow=-0.3 * up(f, 20, 30) * (1 - up(f, 44, 48)), smile=0.1 + 0.8 * up(f, 44, 52), wide=0.4 * up(f, 42, 46))
         p = add(p, hand_R=(0.03, -0.05 * lean, 0.02 * lean))
         st.pose("post", dict(at=s.POST))
-        st.pose("granny", s.alone(st, f, p, tilt=(-7 - 3 * lean, -3 * lean, 0)))
+        st.pose("granny", s.alone(st, f, p, tilt=(-11 - 3 * lean, -3 * lean, 0)))
 
     def over(s, a, f):
         """the lamps of the bus reach her before it does"""
@@ -141,41 +149,57 @@ class C01(Stop):
 class C02(Stop):
     """the bus comes in, the door slides, he jumps down and the umbrella is there"""
 
-    LOOK = (960, 560, 1.0)
+    LOOK = (925, 582, 1.42)
     CAST = (bus, boy, post, granny, umbrella)
     LAYERS = ("bus boy", "bus", "boy", "post", "granny umbrella")
-    HALT = -3.05  # where the middle of the bus comes to rest
+    HALT = -3.45  # where the middle of the bus comes to rest
     DOORX = property(lambda s: s.HALT - sum(DOOR) / 2)
+
+    def middle(s, f):
+        """of the bus: on the second beat it stands"""
+        left = 1 - f / 30
+        return s.HALT - (4.6 * left**2 if 0 < left <= 1 else 4.6 + 9.2 * (left - 1) if left > 1 else 0)
+
+    def under(s, a, f):
+        """the dark under the bus, and its blurred colours on the wet road"""
+        x = s.middle(f)
+        m = patch(*(s.px(x + u, v) for u, v in ((-2.9, 2.15), (2.85, 2.15), (2.8, 4.2), (-2.9, 4.2))), soft=5)
+        a = a * (1 - 0.58 * m[..., None])
+        m = patch(*(s.px(x + u, v) for u, v in ((-2.9, 1.25), (2.75, 1.25), (2.85, 2.3), (-2.9, 2.3))), soft=14)
+        a = over(a, np.float32((0.30, 0.44, 0.43)), m, 0.34)
+        return super().under(a, f)
 
     def seen(s, name, f):
         out = f >= 58  # he has left the bus: from now on he is a layer of his own, with a shadow of his own
         return {"bus+boy": not out, "bus": out, "boy": out}.get(name, True)
 
     def play(s, st, f):
-        left = 1 - f / 30  # it stands on the second beat
-        x = s.HALT - (3.7 * left**2 if 0 < left <= 1 else 3.7 + 7.4 * (left - 1) if left > 1 else 0)
+        x = s.middle(f)
         rock = math.exp(-max(f - 30, 0) / 5) * math.cos(max(f - 30, 0) * 0.75) if f >= 30 else min(1, max(0, (f + 4) / 16))
-        st.pose("bus", dict(at=(x, 1.95, 0), turn=(0, 0, 90), roll=x, nod=1.3 * rock, sink=0.006 * math.sin(f * 1.1), door=up(f, 33, 45, "heave")))
+        st.pose("bus", dict(at=(x, 3.25, 0), turn=(0, 0, 90), roll=x, nod=1.3 * rock, sink=0.006 * math.sin(f * 1.1), door=up(f, 33, 45, "heave")))
         # he stands on the step, looks for her, and jumps
-        inside = dict(STAND, at=(x - sum(DOOR) / 2, 1.24, SILL + 0.03), turn=(0, 0, 10), smile=0.6, look=(0.6, 0), head=(0, 0, 22 * up(f, 40, 46)), hand_L=(0, -0.03, 0.02))
-        land = dict(STAND, at=(s.DOORX + 0.06, 0.36, 0), turn=(0, 0, 34), smile=0.9, head=(-10, 0, 12), look=(0.3, 0.5))
+        inside = dict(STAND, at=(x - sum(DOOR) / 2, 2.52, SILL + 0.03), turn=(0, 0, 10), smile=0.6, look=(0.6, 0), head=(0, 0, 22 * up(f, 40, 46)), hand_L=(0, -0.03, 0.02))
+        land = dict(STAND, at=(s.DOORX + 0.10, 1.72, 0), turn=(0, 0, 24), smile=0.9, head=(-10, 0, 12), look=(0.3, 0.5))
         p = change(inside, land, (f - 47) / 13, 1.14)
         air = math.sin(math.pi * min(max((f - 47) / 13, 0), 1))
         bend = up(f, 42, 47) * (1 - up(f, 47, 52)) + math.exp(-(((f - 62) / 3.0) ** 2))  # down before it, down after it
         p["at"] = (p["at"][0], p["at"][1], p["at"][2] + 0.10 * air)
         p = add(p, hips=(0, 0.01 * bend, -0.055 * bend), torso=(9 * bend, 0, 0), hand_L=(0.10 * air, -0.05 * air, 0.16 * air), hand_R=(-0.10 * air, -0.05 * air, 0.16 * air))
-        p = change(p, dict(land, at=(s.DOORX + 0.20, 0.22, 0), turn=(0, 0, 48)), (f - 70) / 16, 1.14) if f > 70 else p
+        for a, x_, y_, r in ((64, 0.26, 1.36, 36), (74, 0.42, 1.04, 50)):  # two quick steps to her
+            p = change(p, dict(land, at=(s.DOORX + x_, y_, 0), turn=(0, 0, r)), (f - a) / 12, 1.14) if f > a else p
         p.update(mouth=0.35 * up(f, 62, 66) * (1 - up(f, 92, 100)), eyes=blink(f, 66, 104), glad=False)
         st.pose("boy", p)
         # she goes to meet him, the umbrella first
         g = dict(STAND, at=(0.10, 0, 0), turn=(0, 0, -34), head=(2, 0, -14), look=(-0.5, 0), smile=0.9, eyes=blink(f, 24, 88))
-        to = dict(g, at=(-0.34, 0.02, 0), turn=(0, 0, -58), torso=(8, 0, 0), head=(15, 0, -8), look=(-0.2, -0.4))
-        q = change(g, to, (f - 46) / 24)
-        reachout = up(f, 48, 64)
+        to = dict(g, at=(-0.52, 0.86, 0), turn=(0, 0, -74), torso=(8, 0, 0), head=(15, 0, -8), look=(-0.2, -0.4))
+        mid = dict(to, at=(-0.20, 0.42, 0), turn=(0, 0, -62))
+        q = change(g, mid, (f - 45) / 15)
+        q = change(q, to, (f - 60) / 15) if f > 60 else q
+        reachout = up(f, 58, 76)
         q["torso"] = tuple(np.add(q["torso"], (4 * math.sin(math.pi * up(f, 46, 76)), 0, 0)))
         q = add(q, hand_R=(0.02, -0.10 * up(f, 84, 96), 0.05 * up(f, 84, 96)))
         st.pose("post", dict(at=s.POST))
-        st.pose("granny", s.alone(st, f, q, tilt=(-7 + 21 * reachout, -3 * reachout, 0), grip=(0.17 - 0.13 * reachout, -0.17 - 0.20 * reachout, 0.99 + 0.02 * reachout)))
+        st.pose("granny", s.alone(st, f, q, tilt=(-11 + 25 * reachout, -3 * reachout, 0), grip=(0.16 - 0.12 * reachout, -0.25 - 0.12 * reachout, 1.0 + 0.02 * reachout)))
 
 
 # the way home -----------------------------------------------------------------------------------------
@@ -248,8 +272,8 @@ class C04(Close):
     def play(s, st, f):
         see = up(f, 18, 26)
         s.both(st, f, 26, T(0, 0, 0), wet=lerp(WET[1], WET[2], f / 60),
-               g=dict(head=(1, 3, 6), look=(0.1, 0.0), smile=0.5, torso=(0, 2, 0), eyes=blink(f, 44) - 1),
-               b=dict(head=(-9 * see, 0, -30 * see), look=(-0.75 * up(f, 14, 17), 0.35 * up(f, 14, 17)), smile=0.5 - 0.95 * up(f, 24, 32), brow=-0.85 * up(f, 24, 32), wide=0.35 * up(f, 16, 20), eyes=blink(f, 13) - 1, blush=0.2))  # fmt: skip
+               g=dict(head=(7, 3, 6), look=(0.1, 0.0), smile=0.6, torso=(0, 2, 0), eyes=blink(f, 44) - 1),
+               b=dict(head=(5 - 11 * see, 0, -30 * see), look=(-0.75 * up(f, 14, 17), 0.35 * up(f, 14, 17)), smile=0.5 - 0.95 * up(f, 24, 32), brow=-0.85 * up(f, 24, 32), wide=0.35 * up(f, 16, 20), eyes=blink(f, 13) - 1, blush=0.2))  # fmt: skip
 
 
 @cut("c05", 90)
@@ -265,8 +289,8 @@ class C05(Close):
         push = up(f, 31, 46)
         sly = 1 - up(f, 50, 58)  # then he looks ahead as if nothing had been
         s.both(st, f, 26 - 21 * push + 1.5 * math.sin(f * 0.5) * push * (1 - up(f, 46, 62)), T(0, 0, 0), wet=lerp(WET[2], WET[3], f / 90), hand=up(f, 8, 24),
-               g=dict(head=(1, 3 - 2 * push, 6), look=(0.1, 0.0), smile=0.5, torso=(0, 2, 0), eyes=blink(f, 62) - 1),
-               b=dict(head=(-9 * sly, 0, -30 * sly * (1 - 0.35 * up(f, 6, 12) * (1 - up(f, 46, 50)))), look=(-0.5 * sly, 0.5 * sly), smile=-0.45 + 1.25 * up(f, 48, 60), brow=-0.85 * (1 - up(f, 40, 52)), eyes=blink(f, 52) - 1, blush=0.2 + 0.4 * up(f, 50, 60), torso=(0, 0, 5 * push)))  # fmt: skip
+               g=dict(head=(7, 3 - 2 * push, 6), look=(0.1, 0.0), smile=0.6, torso=(0, 2, 0), eyes=blink(f, 62) - 1),
+               b=dict(head=(5 - 11 * sly, 0, -30 * sly * (1 - 0.35 * up(f, 6, 12) * (1 - up(f, 46, 50)))), look=(-0.5 * sly, 0.5 * sly), smile=-0.45 + 1.25 * up(f, 48, 60), brow=-0.85 * (1 - up(f, 40, 52)), eyes=blink(f, 52) - 1, blush=0.2 + 0.4 * up(f, 50, 60), torso=(0, 0, 5 * push)))  # fmt: skip
 
 
 @cut("c06", 108)

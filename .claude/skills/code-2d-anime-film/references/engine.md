@@ -138,6 +138,31 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 - 戏的顺序：耳朵 → 头 → 身子，各差 2–4 帧。吃惊是先定住 6 帧，不是先跳。
 - 小鸟飞一拍一，扇一阵、收翅滑一阵。落地：身子立起来，尾巴张开，脚先到，被踩的东西沉一下。
 
+## 人（`people.py`，样子见 [`people.jpg`](people.jpg)）
+
+六个现成的：GIRL BOY WOMAN MAN GRANNY GRANDPA，改几个数就是另一个人。`./py film.py sheet girl noon` 看四面、脸和每个姿势。
+
+```python
+# cast.py
+from geo import *; from people import *
+def nana(): return person("nana", **dict(GRANNY, top=("coat", (120, 104, 92)), hair=("bun", (226, 222, 220)), glasses=(70, 60, 60)))
+def straw(): return hat("straw", r=nana())                                   # "straw" 草帽，"cap" 鸭舌帽；戴上以后头发自动压进去
+
+# cuts.py，LAYERS = "nana straw"。动物和人的动作同名，一部片子里都有，就 import people，写 people.gait
+from people import POSES, add, change, gait, on, reach
+p = gait(t, "walk", 1.5, heading=90, stop=1.2, to=(0, 0, 0))                 # walk run sneak；1.5 是身高，和 person 的 size 一样；stop 之后 0.6 秒才站定
+p = change(p, dict(POSES["wave"], turn=(0, 0, 40)), (t - 1.8) / .6)          # stand sit floor kneel crouch sleep wave point hold cheer bow think hide call
+p = add(p, head=(-12, 0, 0), smile=.6, hand_R=(.05 * math.sin(t * 11), 0, 0))
+st.pose("nana", p); st.pose("nana", reach(st.cast["nana"], p, "R", (.4, -.3, .9), ease((t - 3) / .5)))   # 手伸到世界里的这一点：拿、按、牵
+st.pose("straw", on(st.cast["nana"]))                                        # 手里的东西放在 st.at(*st.cast["nana"].palm["R"], "nana")
+```
+
+- 头发 short bob long pony braids bun crown（秃顶留一圈）none；上衣 shirt sweater dress coat；下身 trousers shorts skirt；还有 `heads` 几头身、`build` 胖瘦、`age`、`stoop`、`beard`、`scarf`、`socks`。
+- 身子：`pelvis` `torso` `neck` `head`＝（低头，歪，转向自己左边）；`hips` 整个人移动；`hand_L` `hand_R` 离垂下的位置多远（向自己左边，向后，向上）；`palm` 转手腕，`grip` -1 张开 1 握拳；`feet` 两只脚。左右反了用 `mirror`。
+- 脸：`smile` -1 到 1，`mouth` 张开，`eyes` `brow` `wide` `look` `tear` `glad` 和动物一样，`blush` 脸红。惊、怕是嘴圆眼大，大笑是嘴上平下圆，已经分开画了。
+- **镜头怎么摆**：中景、四分之三侧面最好看；正脸顶满画面、长时间盯着手指，都撑不住。情绪靠头的角度、肩、停顿，脸只补最后一下。穿裙子的人坐地上用 `kneel`；`floor`、`crouch` 裙摆会散开，难看。
+- 群众：同一个人换头发、衣服颜色、身高，再错开步子的相位（`phase=`），别让两个人同时迈同一只脚。
+
 ## 会摆的东西（`Hang`，试出来的数）
 
 | | stiff | air | fall | 说明 |
@@ -186,28 +211,3 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 | 太阳方向不对 | 你转了相机 |
 | 远景里的叶子像雪花 | `leafrnd` 调低，`leafrim=False` |
 | 画面突然跳 | 模拟里用了没有固定种子的随机数，或两个进程算出不同的动作 |
-
-## 人（`people.py`，样子见 [`people.jpg`](people.jpg)）
-
-六个现成的：GIRL BOY WOMAN MAN GRANNY GRANDPA，改几个数就是另一个人。`./py film.py sheet girl noon` 看四面、脸和每个姿势。
-
-```python
-# cast.py
-from geo import *; from people import *
-def nana(): return person("nana", **dict(GRANNY, top=("coat", (120, 104, 92)), hair=("bun", (226, 222, 220)), glasses=(70, 60, 60)))
-def straw(): return hat("straw", r=nana())                                   # "straw" 草帽，"cap" 鸭舌帽；戴上以后头发自动压进去
-
-# cuts.py，LAYERS = "nana straw"。动物和人的动作同名，一部片子里都有，就 import people，写 people.gait
-from people import POSES, add, change, gait, on, reach
-p = gait(t, "walk", 1.5, heading=90, stop=1.2, to=(0, 0, 0))                 # walk run sneak；1.5 是身高，和 person 的 size 一样；stop 之后 0.6 秒才站定
-p = change(p, dict(POSES["wave"], turn=(0, 0, 40)), (t - 1.8) / .6)          # stand sit floor kneel crouch sleep wave point hold cheer bow think hide call
-p = add(p, head=(-12, 0, 0), smile=.6, hand_R=(.05 * math.sin(t * 11), 0, 0))
-st.pose("nana", p); st.pose("nana", reach(st.cast["nana"], p, "R", (.4, -.3, .9), ease((t - 3) / .5)))   # 手伸到世界里的这一点：拿、按、牵
-st.pose("straw", on(st.cast["nana"]))                                        # 手里的东西放在 st.at(*st.cast["nana"].palm["R"], "nana")
-```
-
-- 头发 short bob long pony braids bun crown（秃顶留一圈）none；上衣 shirt sweater dress coat；下身 trousers shorts skirt；还有 `heads` 几头身、`build` 胖瘦、`age`、`stoop`、`beard`、`scarf`、`socks`。
-- 身子：`pelvis` `torso` `neck` `head`＝（低头，歪，转向自己左边）；`hips` 整个人移动；`hand_L` `hand_R` 离垂下的位置多远（向自己左边，向后，向上）；`palm` 转手腕，`grip` -1 张开 1 握拳；`feet` 两只脚。左右反了用 `mirror`。
-- 脸：`smile` -1 到 1，`mouth` 张开，`eyes` `brow` `wide` `look` `tear` `glad` 和动物一样，`blush` 脸红。惊、怕是嘴圆眼大，大笑是嘴上平下圆，已经分开画了。
-- **镜头怎么摆**：中景、四分之三侧面最好看；正脸顶满画面、长时间盯着手指，都撑不住。情绪靠头的角度、肩、停顿，脸只补最后一下。穿裙子的人坐地上用 `kneel`；`floor`、`crouch` 裙摆会散开，难看。
-- 群众：同一个人换头发、衣服颜色、身高，再错开步子的相位（`phase=`），别让两个人同时迈同一只脚。

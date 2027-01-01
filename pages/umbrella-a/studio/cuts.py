@@ -2,6 +2,7 @@
 22 seconds, six cuts, three paintings. The song goes at 96: a beat is 15 frames, a bar 60. Every step of both of them falls on a beat."""
 
 import people
+import passes
 import recipes
 from cast import DOOR, SHAFT, SILL, boy, bus, granny, post, umbrella, R as WIDE_
 from fx import rain, strokes
@@ -45,6 +46,9 @@ class Rain(Scene):
     def brolly(s, st, M, f):
         """opens nothing, carries everything: puts the umbrella there and remembers where its skin is in the picture"""
         st.pose("umbrella", dict(M=M))
+        for o in passes.objects():  # no sun, no edge of a shadow across a face, white hair or a white shirt
+            if o.name.startswith("umbrella"):
+                o.casts = False
         g = np.random.default_rng(900 + f // 2)
         u, a = np.sqrt(g.uniform(0.05, 1, 9)), g.uniform(0, 2 * np.pi, 9)
         P = np.stack([WIDE_ * u * np.cos(a), WIDE_ * u * np.sin(a), SHAFT - 0.27 * u**2.1 + 0.01], 1)
@@ -81,7 +85,7 @@ class Rain(Scene):
             for i in range(len(t)):  # and it runs to the ends of the ribs and falls
                 age = (f + i * 7) % 15
                 was = s.noted("tips", f - age)
-                if was and age < 13:
+                if was and age < 13 and abs(was[i][0] - np.mean([p[0] for p in was])) > 0.46 * k:  # those in the middle would fall across their faces
                     x, y = was[i]
                     y = y + 0.5 * 9.8 * (age / 24) ** 2 * k
                     n = (0.02 + 0.10 * age / 24) * k
@@ -104,7 +108,7 @@ class Rain(Scene):
         g = np.random.default_rng(40 + f // 2)
         big = (f % 15) < 4  # on the beat a heavy one
         for _ in range(2 if big else 1):
-            x, y, z = q[0] - 0.035 * k + g.normal() * 0.035 * k, q[1] + g.uniform(-0.01, 0.04) * k, k * g.uniform(0.022, 0.032) * (1.6 if big else 1)
+            x, y, z = q[0] + 0.012 * k + g.normal() * 0.022 * k, q[1] + g.uniform(0.0, 0.03) * k, k * g.uniform(0.022, 0.032) * (1.6 if big else 1)
             L += [dash(x + 0.4 * z * v, y - 0.35 * z, x + z * v, y - z * w, max(1.6, 0.0032 * k), 0.85) for v, w in ((-1.0, 0.55), (-0.3, 1.05), (0.5, 0.95), (1.1, 0.5))]
             L += [dash(x + 1.5 * z * v, y - 1.3 * z * w, x + 1.58 * z * v, y - 1.42 * z * w, max(2.2, 0.0055 * k), 0.9) for v, w in ((-0.8, 0.8), (0.1, 1.2), (0.8, 0.6))]  # beads that fly off
             L.append(dash(x + 0.018 * k, y - 0.20 * k, x + 0.003 * k, y - 0.05 * k, max(1.6, 0.0030 * k), 0.7))
@@ -135,17 +139,17 @@ class Stop(Rain):
 class C01(Stop):
     """she waits, and looks down the road"""
 
-    LOOK = (1175, 536, 1.74)
+    LOOK, FLOOR = (1225, 457, 2.3), (0.95, 1.0)
     MOVE = [(0, (960, 540, 1.0)), (60, (945, 530, 1.035))]
     CAST, LAYERS = (granny, post, umbrella), ("post", "granny umbrella")
 
     def play(s, st, f):
         lean = up(f, 13, 25) - 0.5 * up(f, 44, 54)
-        p = dict(STAND, at=(0.10, 0, 0), turn=(0, 0, -34), torso=(3 + 17 * lean + breath(f / 24), 0, -10 * lean), head=(4 - 4 * up(f, 10, 18), 3 * lean, 10 - 32 * up(f, 10, 20)),
+        p = dict(STAND, at=(0.10, 0, 0), turn=(0, 0, -34), torso=(3 + 12 * lean + breath(f / 24), 0, -4 * lean), head=(4 - 4 * up(f, 10, 18), 3 * lean, 10 - 32 * up(f, 10, 20)),
                  hips=(-0.01 * lean, -0.035 * lean, 0), look=(-0.6 * up(f, 8, 12), 0.1), eyes=blink(f, 9, 40), brow=-0.3 * up(f, 20, 30) * (1 - up(f, 44, 48)), smile=0.1 + 0.8 * up(f, 44, 52), wide=0.4 * up(f, 42, 46))
         p = add(p, hand_R=(0.03, -0.05 * lean, 0.02 * lean))
         st.pose("post", dict(at=s.POST))
-        st.pose("granny", s.alone(st, f, p, tilt=(-11 - 3 * lean, -3 * lean, 0)))
+        st.pose("granny", s.alone(st, f, p, tilt=(-11 + 3 * lean, -3 * lean, 0), grip=(0.16 - 0.03 * lean, -0.25 - 0.09 * lean, 1.0)))
 
     def over(s, a, f):
         """the lamps of the bus reach her before it does"""
@@ -154,7 +158,7 @@ class C01(Stop):
         if u:
             x = np.linspace(0, 1, W, dtype=np.float32)[None, :, None]
             y = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
-            a = screen(a, np.float32((1.0, 0.86, 0.58)) * 0.62 * u * np.clip(1 - x * 1.7, 0, 1) ** 1.6 * np.exp(-(((y - 0.74) / 0.20) ** 2)))
+            a = screen(a, np.float32((1.0, 0.86, 0.58)) * 0.62 * u * np.clip(1 - x * 1.7, 0, 1) ** 1.6 * np.exp(-(((y - 0.90) / 0.22) ** 2)))
         return a
 
 
@@ -223,6 +227,10 @@ class Pair(Rain):
     SHAFT_, G, B = (-0.015, -0.17, 1.01), (-0.265, 0, 0), (0.245, 0.02, 0)
     LEAN = -9  # degrees the umbrella leans back over them
 
+    def after(s, a, f):
+        """he was on the left at the stop, so he walks on the left: these cuts are staged the other way round and turned over at the very end"""
+        return np.ascontiguousarray(a[:, ::-1])
+
     def both(s, st, f, tilt, way, lift=0.0, hand=0.0, heading=0.0, g={}, b={}, wet=0.0, still=False):
         """tilt: degrees towards him. way: matrix of the middle of the two on the ground. hand: 0..1, his on the shaft. g, b: more of their faces"""
         nod = 0.010 * math.cos(4 * math.pi * (f / 30 - 0.15))
@@ -257,7 +265,7 @@ class C03(Pair):
         return f > 56
 
     def play(s, st, f):
-        tilt = 3 + 11 * up(f, 20, 32) + 12 * up(f, 50, 62)
+        tilt = 11 + 5 * up(f, 20, 32) + 10 * up(f, 50, 62)
         way = T(0, 2.35 - 0.71 * f / 24, 0)
         s.both(st, f, tilt, way, wet=WET[1] * up(f, 52, 90),
                g=dict(head=(7 * up(f, 8, 18), 3, 20 * up(f, 8, 18) - 6 * up(f, 66, 76)), look=(0.4, -0.2), smile=0.6, torso=(0, 2 * up(f, 20, 60), 0)),
@@ -272,18 +280,18 @@ class Close(Pair):
     FLOOR, FAR, NEAR, GONE = (1.0, 1.0), 260, 46, 0  # GONE: frames since the first of these cuts began
 
     def under(s, a, f):
-        z = 1.62 - 0.0016 * (f + s.GONE)
+        z = s.ZOOM - 0.0016 * (f + s.GONE)
         b = view(picture(s.PIC, W, (W / 2, H / 2, 1.0), 4.5, s.TINT), 960 + s.ASIDE, 520, z)
         return super().under(b, f)
 
-    ASIDE = 0
+    ASIDE, ZOOM = 0, 1.62
 
 
 @cut("c04", 60)
 class C04(Close):
     """her shoulder is out in the rain. He sees it"""
 
-    AT, M = (1180, 1880), 1060
+    AT, M, ZOOM = (1102, 2212), 1484, 1.95  # nearer than the next one: the wet shoulder and his eyes, of her just the smile
 
     def play(s, st, f):
         see = up(f, 18, 26)
@@ -303,9 +311,10 @@ class C05(Close):
 
     def play(s, st, f):
         push = up(f, 31, 46)
+        sees = up(f, 60, 70)  # she has felt it, and looks down at him
         sly = 1 - up(f, 50, 58)  # then he looks ahead as if nothing had been
         s.both(st, f, 26 - 21 * push + 1.5 * math.sin(f * 0.5) * push * (1 - up(f, 46, 62)), T(0, 0, 0), wet=lerp(WET[2], WET[3], f / 90), hand=up(f, 8, 24),
-               g=dict(head=(7, 3 - 2 * push, 6), look=(0.1, 0.0), smile=0.6, torso=(0, 2, 0), eyes=blink(f, 62) - 1),
+               g=dict(head=(7 + 9 * sees, 3 - 2 * push + 5 * sees, 6 + 24 * sees), look=(0.1 + 0.5 * sees, -0.5 * sees), smile=0.6 + 0.4 * sees, torso=(0, 2, 0), eyes=blink(f, 60) - 1),
                b=dict(head=(5 - 11 * sly, 0, -30 * sly * (1 - 0.35 * up(f, 6, 12) * (1 - up(f, 46, 50)))), look=(-0.5 * sly, 0.5 * sly), smile=-0.45 + 1.25 * up(f, 48, 60), brow=-0.85 * (1 - up(f, 40, 52)), eyes=blink(f, 52) - 1, blush=0.2 + 0.4 * up(f, 50, 60), torso=(0, 0, 5 * push)))  # fmt: skip
 
 
@@ -327,7 +336,7 @@ class C06(Pair):
         x, y = s.seat(906, 478)
         a = recipes.wisp(a, f, x, y, high=230, wide=30, tint=(0.95, 0.97, 1.0), op=0.55)
         g = np.zeros((H, W), np.float32)
-        for q, w in ((932, 626), 1.0), ((1001, 645), 0.8):
+        for q, w in ((890, 646), 1.0), ((977, 650), 0.6):
             u, v = s.seat(*q)
             cv2.circle(g, (int(u), int(v)), 17, w, -1, cv2.LINE_AA)
         g = 2.2 * cv2.GaussianBlur(g, (0, 0), 24) + 3.5 * cv2.GaussianBlur(g, (0, 0), 70)

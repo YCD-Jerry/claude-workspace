@@ -9,7 +9,7 @@ END = at("c06", 108)
 
 def rain():
     near.bed(0, END, lambda s: rainfall(END, s), -30, 0.5)
-    for c, a, b, level in (("c01", 0, 60, -31), ("c03", 0, 90, -27), ("c04", 0, 60, -25), ("c05", 0, 90, -25), ("c06", 0, 108, -35)):  # the nearer the umbrella, the louder it drums
+    for c, a, b, level in (("c01", 0, 60, -31), ("c03", 0, 90, -24), ("c04", 0, 60, -23), ("c05", 0, 90, -22), ("c06", 0, 108, -32)):  # the nearer the umbrella, the louder it drums
         d = (b - a) / 24
         near.bed(at(c, a), at(c, b), lambda s, d=d: grains(d, 46, 500, 2600, (0.003, 0.014), None, s), level, 0.15)
 
@@ -40,13 +40,13 @@ def steps():
 
 def shoulder():
     for k in range(0, 60, 15):  # a heavy drop on wool on every beat
-        near.add(at("c04", k), pop(300, 130, 0.07), -27, -0.35)
+        near.add(at("c04", k), pop(300, 130, 0.07), -27, 0.35)
     for k in (0, 15, 30):
-        near.add(at("c05", k), pop(300, 130, 0.07), -29, -0.35)
+        near.add(at("c05", k), pop(300, 130, 0.07), -29, 0.35)
     near.add(at("c05", 31), cloth(0.5, 9, 4, 0.6), -24, 0.0)
-    near.add(at("c05", 46), shape(grains(0.5, 130, 900, 4200, (0.002, 0.010), None, 5), (0, 1), (0.5, 0)), -24, 0.4)  # the water runs off the other side
+    near.add(at("c05", 46), shape(grains(0.5, 130, 900, 4200, (0.002, 0.010), None, 5), (0, 1), (0.5, 0)), -24, -0.4)  # the water runs off the other side
     for c, f in (("c03", 67), ("c03", 82), ("c05", 62), ("c05", 77)):
-        near.add(at(c, f), drip(1300 + 9 * f), -27, 0.3)
+        near.add(at(c, f), drip(1300 + 9 * f), -27, -0.3)
 
 
 rain()

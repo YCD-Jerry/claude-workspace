@@ -40,16 +40,20 @@ def soak(p, side, top):
     return p
 
 
+SKIN_ = (1.20, 1.06, 0.96)  # the kit warms the shade of skin for sunny days; in grey light it came out brighter than the lit side, like dirt on the face
 LILAC = (198, 174, 204)
 
 
 def granny():
-    p = person("granny", **dict(GRANNY, size=1.50, top=("sweater", LILAC), legs=("trousers", (78, 84, 108)), shoes=(70, 62, 66), hair=("bun", (224, 222, 222))))
+    p = person("granny", **dict(GRANNY, size=1.50, top=("sweater", LILAC), legs=("trousers", (78, 84, 108)), shoes=(70, 62, 66), hair=("bun", (206, 206, 212))))
+    SHADE[mat("granny skin")] = SKIN_
     return soak(p, "R", LILAC)
 
 
 def boy():
     p = person("boy", **dict(BOY, size=1.14, heads=4.7, top=("shirt", (250, 246, 234)), legs=("shorts", (66, 96, 146)), shoes=(232, 232, 226)))
+    SHADE[mat("boy skin")] = SKIN_
+    SHADE[mat("boy top")] = (1.24, 1.24, 1.24)  # white stays white under the umbrella, it must not turn into a grey shirt
     BAG, FLAP, STRAP = c("bag", (244, 190, 72)), c("bag flap", (222, 156, 54)), c("bag strap", (206, 138, 48))
     b = M().join(rbox(0.205, 0.100, 0.230, 0.040, BAG, 0), T(0, 0.118, -0.012)).join(rbox(0.155, 0.040, 0.095, 0.018, BAG, 2), T(0, 0.172, -0.062))
     b.join(rbox(0.212, 0.108, 0.085, 0.034, FLAP, 3), T(0, 0.120, 0.070))
@@ -80,7 +84,7 @@ def umbrella():
 
     top.skin = gores
     m = M().join(tube([(0, 0, -0.10), (0, 0, SHAFT + 0.005)], 0.0085, STEEL, 20, 8)).join(tube([(0, 0, SHAFT - 0.01), (0, 0, SHAFT + 0.075)], [0.016, 0.006], STEEL, 21, 8))
-    m.join(tube([(0, 0, 0.06), (0, 0, -0.10), (0, 0, -0.16), (0.012, 0, -0.195), (0.045, 0, -0.212), (0.078, 0, -0.195), (0.088, 0, -0.16)], 0.0145, WOOD, 22, 10))
+    m.join(tube([(0, 0, 0.06), (0, 0, -0.10)] + [(0.044 - 0.044 * math.cos(q), 0, -0.166 - 0.046 * math.sin(q)) for q in np.linspace(0, np.pi, 13)] + [(0.088, 0, -0.15)], 0.0145, WOOD, 22, 10))
     for i in range(n):
         t = 2 * np.pi * i / n
         rib = [(R * v * math.cos(t) * 0.995, R * v * math.sin(t) * 0.995, SHAFT - 0.27 * v**2.1 - 0.012) for v in np.linspace(0.05, 1, 7)]

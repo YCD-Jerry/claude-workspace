@@ -48,6 +48,8 @@ BRIEFS = {
     "entrance": brief(
         "Interior of the ground-floor entrance hall of an old city apartment block in the evening, seen straight on from standing height. A floor of pale cream and terracotta tiles, open and empty, fills the bottom quarter of the picture. A plain flat wall fills the rest, the lower half painted soft teal green, the upper half cream, completely bare and empty in the middle. On the far left an open glass street door shows a peach pink evening sky and a few violet towers outside. On the far right the first steps of a staircase with a simple coral handrail. Warm evening light from the upper left. No letter boxes, no signs, no furniture.",
         17,
+        init="entrance_layout.png",
+        noise=[0.55, 0.35],
     ),
     "flat": brief(
         "Interior of a very small plain rented room high up in a big city in the evening, seen straight on from standing height. A wide wooden floor of warm brown boards, open and empty, fills the bottom third of the picture, the wall meets the floor in one level line well above the bottom edge. A plain flat wall in soft dusty blue fills the rest, bare and empty in the middle and on the right. On the left side of the wall one large square window with a cream frame looks out on many tall city towers in plum and violet with hundreds of small glowing yellow windows under a deep pink and violet evening sky. At the far right edge the end of a narrow single bed with a coral blanket. Nothing stands on the floor, nothing hangs on the wall.",

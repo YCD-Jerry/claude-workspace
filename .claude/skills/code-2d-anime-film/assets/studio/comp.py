@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 R = os.path.abspath(os.environ.get("STUDIO", f"{HERE}/work"))  # cels, frames, sound: gigabytes, never committed
 # the paintings: commit them, they are the one thing that cannot be made again bit for bit
 PAINT = os.path.abspath(os.environ.get("PAINT", f"{HERE}/paint"))
-W, H, FPS = 1920, 1080, 24  # a film for phones: 1080, 1920. Then ask for upright paintings too (briefs.py)
+W, H, FPS = 1920, 1080, 24  # a film for phones: 1080, 1920. Paintings follow by themselves (briefs.py)
 
 
 def img(p, size=None):
@@ -90,13 +90,13 @@ def shadow(A, y0, lean=0.7, squash=0.12, soft=4.0, xs=None):
     return S if xs is None else cv2.remap(S, X, Y - d + y0, cv2.INTER_LINEAR)
 
 
-def painting():
-    """is the painter at work? It leaves its process number in work/painter.pid"""
+def at_work(what="painter"):
+    """is this program at work? Its process number, which it leaves in work/painter.pid, or 0"""
     try:
-        n = int(open(f"{R}/painter.pid").read())
-        return n != os.getpid() and b"painter" in subprocess.run(["ps", "-o", "args=", "-p", str(n)], capture_output=True).stdout
+        n = int(open(f"{R}/{what}.pid").read())
+        return n if n != os.getpid() and f"{what}.py".encode() in subprocess.run(["ps", "-o", "args=", "-p", str(n)], capture_output=True).stdout else 0
     except (OSError, ValueError):
-        return False
+        return 0
 
 
 def patch(*points, soft=1.2):
@@ -106,26 +106,42 @@ def patch(*points, soft=1.2):
     return cv2.GaussianBlur(m, (0, 0), soft)
 
 
+def slant(way, u, soft=0.06, w=W, h=H):
+    """a soft edge that has gone the share u of its way over the picture, as a mask, 1 where it has passed: way (1, .4) = to the right and a little down. The sun comes in, a shadow leaves"""
+    q = way[0] * np.linspace(0, 1, w, dtype=np.float32)[None] + way[1] * np.linspace(0, 1, h, dtype=np.float32)[:, None]
+    q = (q - q.min()) / max(np.ptp(q), 1e-6)
+    return sm(-soft, soft, u * (1 + 2 * soft) - soft - q)
+
+
 def screen(bg, l):
     return 1 - (1 - bg) * (1 - np.clip(l, 0, 1))
 
 
-def title(txt, size=96, font=None, x=0.5, y=0.5, gap=0.06, seed=2, w=W, h=H):
-    """lettering as an alpha mask, its edge a little eaten by the paper:  a = over(a, np.float32([.97, .95, .9]), title("The Washing") * ease(..))
-    font: a file or a name fc-match knows. A sign the font lacks is an error, not an empty box. For Chinese: apt-get install fonts-lxgw-wenkai, font="LXGW WenKai" """
-    from PIL import Image, ImageDraw, ImageFont
-    import subprocess
+def typeface(txt, font=None, size=96):
+    """the font for these words. font: a file, or a name out of fc-list : family, also "LXGW WenKai:bold". Chinese without one comes in a brush hand, LXGW WenKai. What the machine lacks is an error, not an empty box"""
+    from PIL import ImageFont
 
-    p = (
-        font
-        if font and os.path.exists(font)
-        else subprocess.run(["fc-match", "-f", "%{file}", font or "serif"], capture_output=True, text=True).stdout
-    )
-    F = ImageFont.truetype(p, size * 2)
+    font = font or ("LXGW WenKai" if any("\u2e80" < c < "\uffef" for c in txt) else "serif")
+    p, name = font, font.split(":")[0].strip().lower()
+    if not os.path.exists(font):  # weight 80 is regular: a bare name may bring the lightest of the family
+        q = ["fc-match", "-f", "%{file}|%{family}", font if ":" in font else font + ":weight=80"]
+        p, family = subprocess.run(q, capture_output=True, text=True).stdout.split("|")
+        if name not in family.lower() and name not in ("serif", "sans", "sans-serif", "monospace"):
+            raise ValueError(f"no font {font} here (fc-list : family). For Chinese: apt-get install fonts-lxgw-wenkai")
+    F = ImageFont.truetype(p, size)
     none = bytes(F.getmask("\uffff"))
     lack = [c for c in txt if not c.isspace() and bytes(F.getmask(c)) == none]
     if lack:
         raise ValueError(f"{p} has no {''.join(lack)}")
+    return F
+
+
+def title(txt, size=96, font=None, x=0.5, y=0.5, gap=0.06, seed=2, w=W, h=H):
+    """lettering as an alpha mask, its edge a little eaten by the paper:  a = over(a, np.float32([.97, .95, .9]), title("The Washing") * ease(..)), in after() of a Scene
+    font: see typeface"""
+    from PIL import Image, ImageDraw
+
+    F = typeface(txt, font, size * 2)
     n = [F.getlength(c) + gap * size * 2 for c in txt]
     im = Image.new("L", (w * 2, h * 2))
     d = ImageDraw.Draw(im)
@@ -369,6 +385,17 @@ def sway(g, t, mask, amp=7.0, to=1):
     k = amp * mask
     dx, dy = k * (to * gust + 1.5 * a * (0.5 + np.abs(gust))), k * (1.3 * b * (0.5 + np.abs(gust)) - 0.35 * gust)
     return cv2.remap(np.asarray(g, np.float32), X - dx.astype(np.float32), Y - dy.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT).clip(0, 1)
+
+
+def waft(g, t, mask, amp=24.0):
+    """painted cloth that hangs, a curtain, a banner, washing, breathes: slow swells run down it, it holds on at its top and swings at its hem. mask: patch(..) round it, soft=20.
+    amp: pixels. sway() is for leaves, it makes cloth shiver. Drawn on twos"""
+    t, (h, w) = math.floor(t * 12 + 1e-6) / 12, g.shape[:2]
+    y = np.flatnonzero(mask.max(1) > 0.5)
+    X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    u = np.clip((Y - y[0]) / max(y[-1] - y[0], 1), 0, 1)
+    dx = amp * mask * sm(0, 1, u) ** 0.8 * (0.55 * np.sin(1.5 * t - 3.0 * u) + 0.45 * np.sin(2.3 * t - 1.8 * u + X / (0.18 * H)))
+    return cv2.remap(np.asarray(g, np.float32), X - dx.astype(np.float32), Y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).clip(0, 1)
 
 
 class Track:

@@ -19,7 +19,7 @@ import numpy as np
 import torch
 from numba import njit, prange
 from PIL import Image
-from comp import R, PAINT, painting
+from comp import R, PAINT, at_work
 
 MODELS = os.path.expanduser(os.environ.get("PAINTER_MODELS", "~/.cache/anime-painter"))
 TE, VAE = f"{MODELS}/qwen3-4b", f"{MODELS}/zimage/split_files/vae/ae.safetensors"
@@ -233,7 +233,7 @@ def main():
             raise SystemExit(
                 f"the painter's models are not here yet ({f}). Run the skill's scripts/setup.sh again, it says how far they are. Meanwhile any 16:9 picture put into paint/ will do"
             )
-    if painting():
+    if at_work():
         raise SystemExit("a painter is at work already, it takes what is in the queue")
     here = lambda: open(f"{R}/painter.pid", "w").write(str(os.getpid()))  # run.py leaves room for us
     gone = lambda: os.path.exists(f"{R}/painter.pid") and os.remove(f"{R}/painter.pid")
@@ -296,7 +296,8 @@ def main():
                 guidance_scale=0.0,
                 generator=g,
             )
-            a["callback_on_step_end"] = lambda p, i, *_: (log(f"  {j['name']}: step {i + 1}, {time.time() - t:.0f} s" + (f", 8 bit error {np.mean(Whole.err):.3f} on average, {max(Whole.err):.3f} at worst, {len(Whole.err)} layers" if Whole.err and i == 0 else "")), {})[1]
+            tick = [time.time()]
+            a["callback_on_step_end"] = lambda p, i, *_: (log(f"  {j['name']}: step {i + 1} took {time.time() - tick[0]:.0f} s, {time.time() - t:.0f} s in all" + (f", 8 bit error {np.mean(Whole.err):.3f} on average, {max(Whole.err):.3f} at worst, {len(Whole.err)} layers" if Whole.err and i == 0 else "")), tick.__setitem__(0, time.time()), {})[2]
             if j.get("init"):
                 a.update(image=Image.open(j["init"]).convert("RGB").resize((j["w"], j["h"]), Image.LANCZOS), strength=1.0)
             if j.get("spots"):

@@ -159,6 +159,31 @@ def drip(f=1200):
     return np.sin(2 * np.pi * f * q * (1 + q * 1.6)) * np.exp(-q * 38)
 
 
+def plop(f=950, seed=0):
+    """one drop into a glass, a sink, a pool: the tick, the bubble that closes over it, and the glass that answers"""
+    y = np.zeros(int(0.8 * SR))
+    for at_, q in ((0, 0.3 * np.hanning(int(0.004 * SR))), (0.018, drip(f)), (0.09, 0.4 * drip(f * 1.42))):
+        i = int(at_ * SR)
+        y[i : i + len(q)] += q
+    x = np.zeros(len(y))
+    x[:40] = np.hanning(40)
+    return y + 0.14 * norm(modal(x, [f * 2.1 + 30 * seed, f * 3.4, f * 5.1], [0.30, 0.18, 0.10], [1, 0.5, 0.25]))
+
+
+def pour(d, seed=0):
+    """a thin stream into a cup or wet ground: small bubbles close together and a soft hiss; it climbs a little as the vessel fills. brook() is a brook"""
+    r = np.random.default_rng(seed)
+    t = T_(d)
+    y = 0.10 * bp(noise(d, 400, 7000, -0.5), (1300 + 900 * t / d) + 800 * lfo(d, 5, seed), 1.1)
+    for s in np.cumsum(r.exponential(1 / 55, int(60 * d))):
+        if s < d:
+            q = drip(r.uniform(560, 1700) * (1 + 0.25 * s / d))[: int(0.10 * SR)]
+            i = int(s * SR)
+            n = min(len(q), len(y) - i)
+            y[i : i + n] += q[:n] * r.lognormal(-1.7, 0.6)
+    return shape(y, (0, 0), (0.06, 1), (d - 0.12, 1), (d, 0))
+
+
 def brook(d, seed=0):
     r = np.random.default_rng(seed)
     y = bp(noise(d, 200, 5000, -0.4), 700 + 500 * lfo(d, 2.5, seed), 0.9) * 0.16
@@ -536,7 +561,7 @@ def lufs(x):
 
 
 def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0, hall="hall", music_level=-16.0):
-    """music: gain per stem (default 1), send: how much of a stem goes into the hall (default .42). duck and fx: (time, gain) curves over music and effects; let the music step back under a big blow, by a fifth, not more"""
+    """music: gain per stem (default 1), send: how much of a stem goes into the hall (default .42, none for a finished song). duck and fx: (time, gain) curves over music and effects; let the music step back under a big blow, by a fifth, not more"""
     [os.makedirs(f"{R}/{d}", exist_ok=True) for d in ("look", "snd")]
     tt = np.arange(N) / SR
     dry, wet = np.zeros((N, 2)), np.zeros((N, 2))
@@ -549,7 +574,7 @@ def mix(buses, music=None, send=None, duck=((0, 1),), fx=((0, 1),), level=-14.0,
         n = min(N, len(a))
         a = a[:n] * (music or {}).get(k, 1.0)
         dry[:n] += a
-        wet[:n] += a * (send or {}).get(k, 0.42)
+        wet[:n] += a * (send or {}).get(k, 0.0 if k == "song" else 0.42)  # a finished song (record.py) has its own room
     m = (dry * 0.86 + room(wet, hall) * 0.92) * cur(duck)
     if np.abs(m).max() > 1e-6:
         m *= 10 ** ((music_level - lufs(m)) / 20)
@@ -595,7 +620,7 @@ def picture(x):
     a = np.clip((20 * np.log10(a + 1e-6) + 40) / 80, 0, 1)
     a = cv2.applyColorMap(cv2.resize((a * 255).astype(np.uint8), (1600, 420)), cv2.COLORMAP_INFERNO)
     for c, f0 in S0.items():
-        u = int(f0 / FPS / DUR * 1600)
+        u = int((f0 / FPS * SR - w / 2) / (F.shape[1] * h) * 1600)
         cv2.line(a, (u, 0), (u, 420), (255, 255, 255), 1)
         cv2.putText(a, c, (u + 4, 14), 0, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
     cv2.imwrite(f"{R}/look/sound.png", a)

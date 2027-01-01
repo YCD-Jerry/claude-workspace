@@ -120,6 +120,25 @@ def breath(t, T=2.6):
     return math.sin(math.pi * min(t / T % 1 / 0.8, 1)) ** 2
 
 
+def stream(mouth, f, since=0, v=1.5, g=9.8, floor=0.0, n=80, longest=0.8):
+    """the points in the world of a thin stream out of a spout that moves, newest first: every bit of it flies on from where the spout was when it left, so the stream bends by itself.
+    mouth(f) -> (place, direction). floor: how high it is where it goes in. v, g in units of the set: where 1 is 10 cm, 98 would be true, 35 to 70 reads better.
+    -> points, has it arrived? For recipes.pour(a, f, [s.px(*p) for p in P], into=arrived). To hit a cup move the kettle sideways by what is missing at the last point,
+    and aim at the far half of the surface, which is seen over the rim: the stream is drawn in front of the cup"""
+    P, there = [], False
+    for s in np.linspace(0, longest, n):
+        if f - 24 * s < since:
+            break
+        p, d = (np.asarray(q, float) for q in mouth(f - 24 * s))
+        P.append(p + d / np.linalg.norm(d) * v * s + [0, 0, -g * s * s / 2])
+        if P[-1][2] < floor:  # it ends on the surface, not a step below it
+            there = True
+            if len(P) > 1 and P[-2][2] > floor:
+                P[-1] = lerp(P[-2], P[-1], (P[-2][2] - floor) / (P[-2][2] - P[-1][2]))
+            break
+    return P, there
+
+
 def flutter(t, a, b, T, swings=None, wide=0.35, face=40, tilt=46, spin=70, rest=(4, 0, 0), curl=0.3):
     """a leaf, a petal, a feather coming down from a to b in T seconds: it swings from side to side like a cradle, hangs at the end of every swing and
     dives in between; from T on it lies at b, turned as rest says. b may move meanwhile: st.at(*deer.crown, deer). swings: how many, wide: how far,

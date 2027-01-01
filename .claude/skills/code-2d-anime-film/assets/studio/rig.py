@@ -1,7 +1,7 @@
 """Joints. A Puppet is a tree of joints, stiff parts hung on them, soft parts made anew for every pose, and a way from a short pose
 description (positions of pelvis, hands and feet, a few angles) to all the joints."""
 
-import numpy as np, math
+import numpy as np, math, cv2
 from geo import T, unit
 
 
@@ -13,6 +13,17 @@ def turn(m):
     r = np.eye(4)
     r[:3, :3] = m[:3, :3]
     return r
+
+
+def between(A, B, u, high=0.0, spin=(0, 0, 0)):
+    """on the way from the matrix A to B: a lamp from one hand to another in five frames, a ball that is thrown, a hat in the wind. high: how far above the straight line it goes in the middle.
+    spin: degrees about its own axes until it arrives, whole turns, (360, 0, 0), or it lands crooked. Ease u yourself: evenly for what flies"""
+    u = min(max(u, 0.0), 1.0)
+    (qa, sa), (qb, sb) = ((m[:3, :3] / (k := np.cbrt(abs(np.linalg.det(m[:3, :3])))), k) for m in (A, B))
+    m = np.eye(4)
+    m[:3, :3] = qa @ cv2.Rodrigues(cv2.Rodrigues(qa.T @ qb)[0] * u)[0] @ rot(*(q * u for q in spin))[:3, :3] * (sa + (sb - sa) * u)
+    m[:3, 3] = A[:3, 3] + (B[:3, 3] - A[:3, 3]) * u + [0, 0, 4 * high * u * (1 - u)]
+    return m
 
 
 def aim(d, hinge):

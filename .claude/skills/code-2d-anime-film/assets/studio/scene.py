@@ -15,9 +15,10 @@ the light, the grass round their feet, wind, a slow move of the lens, bloom.
           st.pose("fox", gait(f / 24, "trot", .42, heading=90, stop=1, to=(0, 0, 0)))
           st.pose("robin", dict(at=tuple(st.at(*st.cast["fox"].crown, "fox")), turn=(0, 0, -82), **perk(f)))
 
-Everything else has a value below; a cut names only what is different in it. class Night(Hill): SUN, TINT = LIGHT["night"], (.28, .36, .6) is the same hill by moonlight.
-under() between() over() lay smoke, rain, a lamp, lettering behind everybody, behind one layer, in front of all. A cut that fits into none of this is written out with cels()
-and shoot(), like cuts.py of the sample."""
+Everything else has a value below; a cut names only what is different in it. SUN = lit("hill", (.62, .25, -.5)) takes the colours of the light from the painting, so that nobody looks pasted in.
+class Night(Hill): SUN, TINT = LIGHT["night"], (.28, .36, .6) is the same hill by moonlight; THEN = dict(SUN=.., TINT=..) in a cut: the light changes before our eyes.
+under() between() over() after() lay smoke, rain, a lamp behind everybody, behind one layer, in front of all; lettering where the lens does not move it.
+A cut that fits into none of this is written out with cels() and shoot(), like cuts.py of the sample."""
 
 import functools, math, os
 import cv2, numpy as np
@@ -61,14 +62,17 @@ def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
 
 class Scene:
     # the place, in pixels of the painting
-    PIC, HORIZON, DOWN = None, None, 4  # HORIZON: how high the eye of the painter is: where level ground would end. Or DOWN: degrees the ground is looked down upon
+    PIC, HORIZON, DOWN = None, None, None  # HORIZON: how high the eye of the painter is: where level ground would end; in a room, where the edges that run away from us would meet.
+    # DOWN: degrees the ground is looked down upon; it goes before HORIZON, 4 if there is neither. 30-50 for a close look from above, with BLUR: out of focus no painting looks wrong
     AT, M, LENS = (W / 2, 0.82 * H), 0.27 * W, 50
     GROUND, EDGE, BLADE = "floor", None, 20  # floor, grass or snow. EDGE: where the ground ends, ((x, y), ..), if that is not the horizon: a hill. All stand parallel to it
+    SLOPE = 0.0  # degrees the ground climbs to the right. Then at=(x, y, s.floor(x, y)) or at=s.on(pixel), and gait(slope=s.SLOPE)
     WIDE = W  # bg() width of a painting that is wider than the frame, for LOOK and MOVE to travel over
     TINT, SUN, DARK = None, LIGHT["noon"], 0.42  # TINT: times the painting. DARK: how dark the shadows are
     WIND = (-0.9, 0.3, 0.0)
     # the cut
-    LOOK, FACE = None, None  # FACE: ("fox", 40, (960, 430), 4): four times as near, and at frame 40 the head of the fox lies on this pixel of the picture
+    LOOK, FACE = None, None  # FACE: ("fox", 40, (960, 430), 4): four times as near, and at frame 40 the head of the fox lies on this pixel of the picture. Or a place of the world, (x, y, z), for "fox"
+    THEN = None  # the other light of a cut in which it changes, a sunrise, a lamp, a cloud: what is different in it, dict(SUN=.., TINT=.., PIC=.., DARK=..). Everybody is drawn twice
     BLUR, SOFT = 0.0, {}  # pixels out of focus: the painting, and {layer: pixels}
     CAST = ()
     LAYERS = ()  # far to near. "fox robin" in one string: they touch, and are drawn together. Left out: each by itself, the nearer in front
@@ -79,6 +83,10 @@ class Scene:
     def play(s, st, f):
         """everybody's pose at frame f"""
 
+    def then(s, f):
+        """how much of THEN there is at frame f: 0..1, or for every pixel of the picture: light that comes in from one side has an edge, slant((1, .4), u) makes one"""
+        return ease(f / s.n)
+
     def wind(s, t):
         return np.array(s.WIND) * (1 + 0.45 * math.sin(t * 1.9) + 0.25 * math.sin(t * 4.3 + 1))
 
@@ -87,8 +95,8 @@ class Scene:
         return True
 
     def floor(s, x, y):
-        """how high the ground is there: a step, a roof"""
-        return 0.0
+        """how high the ground is there. Write your own for a step, a bank, a roof"""
+        return x * math.tan(math.radians(s.SLOPE))
 
     # the set ---------------------------------------------------------------------------------------
     def set(s):
@@ -100,8 +108,8 @@ class Scene:
             s.near = (s.WIDE / 2, H / 2, 1.0)
             s.aim(st)
             s.play(st, s.f)
-            p = st.cast[n]
-            x, y = st.px(st.at(*(getattr(p, "crown", None) or ("head" if "head" in p.W else next(iter(p.W)), (0, 0, 0))), p))[0, :2]
+            p = st.cast[n] if isinstance(n, str) else None
+            x, y = st.px(n if p is None else st.at(*(getattr(p, "crown", None) or ("head" if "head" in p.W else next(iter(p.W)), (0, 0, 0))), p))[0, :2]
             s.near = x - (to[0] - s.WIDE / 2) / z, y - (to[1] - H / 2) / z, float(z)
         s.aim(st)
         return st
@@ -122,7 +130,7 @@ class Scene:
         return (x - a) * z + s.WIDE / 2, (y - b) * z + H / 2
 
     def down(s):
-        return s.DOWN if s.HORIZON is None else math.degrees(math.atan2(s.AT[1] - s.HORIZON, W * s.LENS / 36))
+        return s.DOWN if s.DOWN is not None else 4 if s.HORIZON is None else math.degrees(math.atan2(s.AT[1] - s.HORIZON, W * s.LENS / 36))
 
     def px(s, x, y=0.0, z=0.0):
         """a place of the world -> its pixel in the picture, for under() and over()"""
@@ -132,9 +140,11 @@ class Scene:
 
     def on(s, x, y):
         """a pixel of the painting, on the ground -> that place in the world: at=s.on(1320, 760)"""
-        a, d, q = math.radians(s.down()), W * s.LENS / 36 / s.M, (s.AT[1] - y) / s.M
-        b = q * d / (d * math.sin(a) - q * math.cos(a))
-        return (x - s.AT[0]) / s.M * (d + b * math.cos(a)) / d, b, 0.0
+        a, d, t = math.radians(s.down()), W * s.LENS / 36 / s.M, math.tan(math.radians(s.SLOPE))
+        p, q = (x - s.AT[0]) / s.M, (s.AT[1] - y) / s.M
+        b = (q - t * p * math.cos(a)) / (d * math.sin(a)) if a > 1e-3 else 0.0  # seen edge on, all ground is at depth 0
+        k = 1 / (1 - b * math.cos(a) + t * p / d * math.sin(a))  # so much farther than the origin
+        return p * k, b * d * k, t * p * k
 
     def note(s, name, P):
         """in play(): remembers where a place of the world is in the picture, a mouth, a lamp: s.note("lamp", st.at("hand", p, "girl"))"""
@@ -144,10 +154,18 @@ class Scene:
         """in under() and over(): where it was at frame f -> x, y, distance; None if it was not there"""
         return kept(s.name, "notes").get(name, {}).get(str(f))
 
+    def layers(s):
+        return tuple(L for L in ((s.LAYERS,) if isinstance(s.LAYERS, str) else s.LAYERS) if L)
+
     # drawing ---------------------------------------------------------------------------------------
     def cels(s, h):
         s.notes, feet = {}, {}
         st = s.set()
+        named, here = {n for L in s.layers() for n in L.split()}, {o.name.split(".")[0] for o in passes.objects()}
+        if named - here:
+            raise ValueError(f"{s.name}: LAYERS names {', '.join(sorted(named - here))}, who is not in this cut. There are: {', '.join(sorted(here))}")
+        if named and set(st.cast) - named:
+            print(f"! {s.name}: {', '.join(sorted(set(st.cast) - named))} is in CAST but in none of the LAYERS, so nobody will see it", flush=True)
         for f in range(-s.PRE, s.n):
             s.f = f
             s.play(st, f)
@@ -155,13 +173,14 @@ class Scene:
             if f < 0 or f % s.ON:
                 continue
             own = lambda o: o.name.split(".")[0]
-            for L in ((s.LAYERS,) if isinstance(s.LAYERS, str) else s.LAYERS) or dict.fromkeys(own(o) for o in passes.objects()):
+            for L in s.layers() or dict.fromkeys(own(o) for o in passes.objects()):
                 name, who = L.replace(" ", "+"), L.split()
                 if not s.seen(name, f):
                     continue
                 for o in passes.objects():
                     o.hidden = own(o) not in who
                 h.draw(st, name, f // s.ON, s.SUN)
+                s.THEN and h.draw(st, name + ".then", f // s.ON, s.THEN.get("SUN", s.SUN))
                 W_ = next(iter(st.cast[who[0]].W.values())) if who[0] in st.cast else st.obj(who[0]).W
                 feet.setdefault(name, {})[f] = st.px((*W_[:2, 3], s.floor(*W_[:2, 3])))[0].round(1).tolist()
             st.show()
@@ -176,6 +195,8 @@ class Scene:
         if s.FACE:  # a close-up of somebody at the edge: the painting stays inside itself, out of focus nobody sees that
             x, y = (min(max(v, q / 2 / z), q - q / 2 / z) for v, q in ((x, s.WIDE), (y, H)))
         a = picture(s.PIC, s.WIDE, (x, y, z), s.BLUR, s.TINT)
+        if s.THEN:
+            a = over(a, picture(s.THEN.get("PIC", s.PIC), s.WIDE, (x, y, z), s.BLUR, s.THEN.get("TINT", s.TINT)), s.share(f))
         if s.GROUND != "grass":
             return a
         xs, ys = s.edge()
@@ -190,8 +211,14 @@ class Scene:
         P = np.array([s.seat(*p) for p in s.EDGE or ((0, y), (s.WIDE, y))]).T
         return P[0], np.maximum(P[1], -200.0)
 
+    def share(s, f):
+        return np.broadcast_to(np.float32(s.then(f)), (H, s.WIDE)).copy()
+
     def layer(s, name, f):
         C, A = cel(s.name, name, f // s.ON, s.WIDE, H)
+        if s.THEN:
+            D, B = cel(s.name, name + ".then", f // s.ON, s.WIDE, H)
+            C, A = over(C, D, s.share(f)), np.maximum(A, B)
         k = s.SOFT.get(name)
         if k:
             B = cv2.GaussianBlur(np.dstack([C * A[..., None], A]), (0, 0), k)
@@ -210,18 +237,25 @@ class Scene:
         """something in front of everybody"""
         return a
 
+    def after(s, a, f):
+        """last of all, when the lens has moved: lettering, a fade. It stays where it is"""
+        return a
+
     def shoot(s, f):
         d, (xs, ys), snow = f - f % s.ON, s.edge(), s.GROUND == "snow"
         L = [(name, *q[str(d)]) for name, q in kept(s.name, "feet").items() if str(d) in q]
-        L = L if s.LAYERS else sorted(L, key=lambda q: -q[3])
-        x, y, z = s.SUN["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
+        order = [n.replace(" ", "+") for n in s.layers()]
+        L = sorted(L, key=(lambda q: order.index(q[0])) if order else lambda q: -q[3])
+        u = float(s.share(f).mean()) if s.THEN else 0.0
+        x, y, z = (s.THEN.get("SUN", s.SUN) if u > 0.5 else s.SUN)["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
+        dark = 0.75 if snow else lerp(s.DARK, (s.THEN or {}).get("DARK", s.DARK), u)
         lean, flat = max(min(-0.85 * x / z, 1.5), -1.5), math.copysign(max(0.12, min(abs(y / z), 2.5) * math.sin(math.radians(s.down() + 6))), y)
         a = g = s.under(s.back(f), f)
         out = []
         for name, x, y, _ in L:  # all the shadows first: they fall on the ground, not on those who stand there
             C, A = s.layer(name, f)
             foot = None if name in s.FLY else np.maximum(ys + y - np.interp(x, xs, ys), ys + 7.0 * (s.EDGE is not None))
-            g = g if foot is None else shade(g, A, xs, ys, foot, 0.75 if snow else s.DARK, lean, flat, (0.60, 0.70, 0.92) if snow else (0, 0, 0))
+            g = g if foot is None else shade(g, A, xs, ys, foot, dark, lean, flat, (0.60, 0.70, 0.92) if snow else (0, 0, 0))
             out.append((name, C, A, foot))
         a = g
         for i, (name, C, A, foot) in enumerate(out):
@@ -230,4 +264,4 @@ class Scene:
         a = s.over(a, f)
         if s.MOVE or s.WIDE != W:
             a = view(a, *(path(s.MOVE, f) if s.MOVE else (s.WIDE / 2, H / 2, 1.0)))
-        return bloom(a, 0.86, 0.2)
+        return s.after(bloom(a, 0.86, 0.2), f)

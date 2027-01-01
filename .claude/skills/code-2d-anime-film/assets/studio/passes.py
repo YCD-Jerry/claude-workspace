@@ -470,7 +470,7 @@ def _light(WP, NN, NG, CL, S, M, tx, L, out):
 
 def render():
     """dict of images: z distance, n normal, sn drawing normal, op place on the object, wp place in the world, cls material, pid panel, oid object,
-    rnd luck, ed distance to the nearest seam, up how open to the sky, lit 1 where the sun reaches"""
+    rnd luck, ed distance to the nearest seam, up how open to the sky, lit 1 where the sun reaches; eye: to the right, up, towards the camera, in the world"""
     cam, k, W, H, sh = _S["cam"]
     cx, cy, cw, ch = _S["crop"]
     s = _S["pct"] / 100
@@ -584,6 +584,7 @@ def render():
         lit=r(lit),
         wp=r(WP),
         px=1 / (W * k * s),
+        eye=cam[:, :3],
         skin={o.index: o.skin for o in vis if o.skin},
         brush={o.index: o.brush for o in vis if o.brush},
     )

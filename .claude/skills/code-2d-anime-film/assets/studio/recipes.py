@@ -7,9 +7,10 @@ a is the picture so far, f the frame. The places are those of a frame of 1920 x 
 import functools, math, os, sys
 import cv2, numpy as np
 import fx
-from comp import H, R, W, Track, beams, bloom, over, patch, screen, shadow, sm, streaks, view
+from comp import H, R, W, Track, _fld, beams, bloom, over, patch, screen, shadow, sm, streaks, view
 from film import bg
 from light import halo, lamplight, pool, strokes
+from motion import ease
 
 # dust, steam, blast in sunlight: four flat tones, light to dark
 SUNLIT = [
@@ -68,7 +69,7 @@ def landing(a, f, x=960, y=930):
 
 
 def steam(a, f, x=1000, y=800):
-    """a chimney, a kettle, a warm spring: one puff a drawing, born small and out of sight, it climbs, swells and leans with the wind"""
+    """a chimney, an engine, a warm spring: one puff a drawing, born small and out of sight, it climbs, swells and leans with the wind"""
     p = fx.Plume(2)
     g = np.random.default_rng(3)
     emit = lambda i, t: (
@@ -76,6 +77,103 @@ def steam(a, f, x=1000, y=800):
         and p.emit(1, x, y, 10 + g.normal() * 14, -260 - 60 * g.random(), (30, 46), (2.4, 3.8), 7, 5, 3.0, 0.55, 6, 0.06, t, 0.10)
     )
     return over(a, *fx.smoke(run(p, f, emit, 110, 80), SMOKE, soft=1.8, calm=0.7), 0.95)
+
+
+def wisp(a, f, x=960, y=700, high=420, wide=34, seed=0, tint=(1, 1, 1), op=1.0, since=None):
+    """a cup, a bowl, a bath: a thin ribbon that curls and tears, in two flat tones you can see through. Two or three side by side, each with its own high, wide and seed.
+    tint: the light it hangs in, (.7, .78, .92) before dawn. since: the frame at which it begins"""
+    t = f // 2 / 12
+    x0, x1, y0, y1 = (int(v) for v in (max(x - 5 * wide, 0), min(x + 5 * wide, W), max(y - high, 0), min(y + 4, H)))
+    if x1 - x0 < 8 or y1 - y0 < 8 or op <= 0 or (since is not None and f <= since):
+        return a
+    X, Y = np.meshgrid(np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32))
+    h = (y - Y) / high
+    c = x + wide * h * (1.5 * np.sin(h * 4.6 - t * 2.1 + seed) + 0.5 * np.sin(h * 10 - t * 3.3 + 2 * seed) + 0.9)
+    n = _fld(y1 - y0, x1 - x0, wide * 1.3, high * 0.24, 700.0 * seed, 5000 + y0 - y + t * high * 0.62, t * 0.5, 3, 11 + seed, 1)[: y1 - y0, : x1 - x0]
+    v = 0.92 - np.abs(X - c) / (wide * (0.30 + 1.35 * np.clip(h, 0, 1))) + 1.5 * (n - 0.5) - 0.75 * np.clip(h, 0, 1) ** 1.5
+    if since is not None:
+        v = v - 4 * np.clip(h - (f - since) / 24 * 0.62 + 0.3, 0, 1)
+    m = (0.42 * sm(0.12, 0.19, v) + 0.34 * sm(0.50, 0.57, v)) * sm(0.0, 0.05, h) * sm(1.0, 0.75, h) * op
+    a = a.copy()
+    a[y0:y1, x0:x1] = over(a[y0:y1, x0:x1], np.float32(tint), m.astype(np.float32))
+    return a
+
+
+def _ribbon(P, l, r):
+    """a band along the points P, from l pixels on its left to r on its right, as a mask"""
+    d = np.gradient(P, axis=0)
+    n = np.stack([d[:, 1], -d[:, 0]], 1) / (np.hypot(*d.T)[:, None] + 1e-6)
+    n *= np.where(n[:, :1] < 0, 1, -1)
+    m = np.zeros((H, W), np.float32)
+    q = np.concatenate([P + n * np.broadcast_to(l, len(P))[:, None], (P - n * np.broadcast_to(r, len(P))[:, None])[::-1]])
+    cv2.fillPoly(m, [np.int32(q * 16)], 1.0, cv2.LINE_AA, 4)
+    return m
+
+
+def _oval(x, y, p, q, line=-1):
+    m = np.zeros((H, W), np.float32)
+    cv2.ellipse(m, (int(x * 16), int(y * 16)), (max(int(p * 16), 1), max(int(q * 16), 1)), 0, 0, 360, 1, line, cv2.LINE_AA, 4)
+    return m
+
+
+WATER = (0.38, 0.48, 0.58), (0.80, 0.90, 0.95), (1.0, 1.0, 0.98)  # edge, body, light. Coffee: (.16, .08, .06), (.36, .17, .10), (.80, .48, .26). Milk: (.70, .66, .66), (.97, .95, .92), (1, 1, 1)
+
+
+def pour(a, f, P=((700, 300), (716, 420), (722, 560), (724, 720)), wide=14, tones=WATER, flat=0.35, into=True):
+    """a thin stream from a kettle, a jug, a tap. P: its points in the picture, from the spout down; for a spout that moves out of motion.stream(..). into: it has come down on something wet,
+    rings at its last point, as flat as that is seen"""
+    d = f - f % 2
+    P = np.asarray(P, float)
+    if len(P) < 3:
+        return a
+    u = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    P = np.stack([np.interp(np.linspace(0, u[-1], 90), u, P[:, i]) for i in (0, 1)], 1)
+    u = np.linspace(0, u[-1], 90)
+    w = wide / 2 * np.interp(u / u[-1], (0, 0.12, 0.6, 1), (1.25, 0.95, 0.74, 0.66)) * (1 + 0.09 * np.sin(u / 23 - d * 1.9) + 0.07 * np.sin(u / 9.5 - d * 2.7))
+    edge, body, light = np.float32(tones)
+    a = over(a, edge, _ribbon(P, w + 0.16 * wide, w + 0.16 * wide), 0.9)
+    a = over(a, body, _ribbon(P, w, w))
+    a = over(a, 0.55 * body + 0.45 * edge, _ribbon(P, -0.30 * w, w), 0.8)
+    on = np.sin(u / 31 - d * 1.3) > -0.55  # the light on it runs down with the water
+    a = over(a, light, _ribbon(P, 0.74 * w * on, -0.20 * w * on))
+    for i in range(2 * into):
+        q = (d / 10 + i / 2) % 1
+        a = over(a, light * 0.94, _oval(*P[-1], wide * (0.8 + 2.9 * q), flat * wide * (0.8 + 2.9 * q), 3), (1 - q) * 0.75)
+    return a
+
+
+def drops(a, f, x=960, top=420, low=800, hits=(-9, 4, 17, 29, 44), fall=8, size=1.0, tones=WATER, flat=0.3, wide=270):
+    """drop by drop: a tap, eaves, a filter. Each gathers at top and hangs there, lets go at its frame in hits, falls, and where it meets the surface at low a ring runs out, wide pixels at most.
+    hits: unevenly, with those just before and after the cut, or it looks like a loop. No two drops are alike"""
+    edge, body, light = np.float32(tones)
+    for n, hit in enumerate(hits):
+        e, own, X = f - hit, (0.95, 1.12, 0.84, 1.18, 0.9, 1.04)[n % 6], x + (-3, 2, 0, 4, -2, 1)[n % 6] * size
+        m = None
+        if -9 <= e < 0:
+            u = ease((e + 10) / 10) * size * own
+            m = _oval(X, top + 13 * u, 15 * u, 21 * u)
+        elif 0 <= e < fall:
+            y, c, t = top + 24 * size + (low - top - 24 * size) * ((e + 0.5) / fall) ** 1.8, 14 * size * own, (32 + 4 * e) * size * own
+            b = np.linspace(0, 2 * math.pi, 48)
+            k = np.clip((np.cos(b) - 0.45) / 0.55, 0, 1)  # round below, drawn out to a point above
+            q = np.stack([X + c * np.sin(b) * np.where(k > 0, np.sqrt(1 - k) * 0.98, 1), y - c * np.cos(b) - t * k], 1)
+            m = np.zeros((H, W), np.float32)
+            cv2.fillPoly(m, [np.int32(q * 16)], 1.0, cv2.LINE_AA, 4)
+        if m is not None:
+            i = np.ones((3, 3) if size < 0.8 else (5, 5))
+            a = over(over(a, edge, cv2.dilate(m, i)), body, m)
+            a = over(a, light, cv2.erode(m, i) * (1 - np.roll(cv2.erode(m, i), (round(5 * size), round(8 * size)), (0, 1))))
+        for lag, g in ((0, 1.0), (5, 0.7)):
+            u = (e - fall - lag) / 20
+            if 0 <= u < 1:
+                r = 16 * size + wide * size * own * (1 - (1 - u) ** 1.7)
+                a = over(a, light, _oval(X, low, r, r * flat, 5 if u < 0.4 else 3), (1 - u) ** 0.8 * g * 0.9)
+        if 0 <= e - fall < 7:
+            r = np.random.default_rng(40 + n)
+            for dx, hh in zip(r.uniform(-48, 48, 2 + n % 3), r.uniform(38, 96, 4) * own):
+                u = (e - fall + 1) / 8
+                a = over(a, body, _oval(X + dx * (0.5 + u) * size, low - 4 * hh * size * u * (1 - u), (8 - 3 * u) * own * size, (8 - 3 * u) * own * size))
+    return a
 
 
 def launch(a, f, x=960, y=430, r=62):
@@ -226,6 +324,9 @@ def lake(a, f, C=None, A=None, y=600, foot=886, sun=1450, rings=()):
 ALL = dict(
     landing=("hill", 14),
     steam=("hill", 60),
+    wisp=("hill", 60),
+    pour=("hill", 20),
+    drops=("hill", 27),
     launch=("valley", 40),
     soil=("valley", 40),
     gust=("hill", 30),
@@ -250,7 +351,7 @@ if __name__ == "__main__":
             cv2.putText(q, n, (16, 520), 0, 0.8, c, w, cv2.LINE_AA)
         out.append(q)
     c = 1 if len(out) == 1 else 2 if len(out) < 5 else 3
-    out += [np.zeros_like(out[0])] * (-len(out) % c)
+    out += [np.full_like(out[0], 238)] * (-len(out) % c)
     os.makedirs(f"{R}/look", exist_ok=True)
     cv2.imwrite(p := f"{R}/look/recipes.png", np.vstack([np.hstack(out[i : i + c]) for i in range(0, len(out), c)]))
     print(p)

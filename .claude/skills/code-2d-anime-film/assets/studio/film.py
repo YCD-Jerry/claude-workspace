@@ -4,9 +4,10 @@ python film.py list                        the cuts and how far they are
 python film.py cel c03 [worker workers]    goes through cels() of a cut and makes the drawings that are missing or not as they were: a change costs only what it changes (FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
 python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
 python film.py still c03                   nine frames from its first to its last: who leaves the picture, who is hidden, is the pose clear? Before run.py draws it all
+python film.py still                       the middle of every cut, all on one page -> work/look/board.png
 python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
 python film.py shoot c03 [from to step]    composite frames (skips those that are newer than their drawings, their paintings and all that shoot() uses; FORCE=1 shoots all again)
-python film.py sheet snail [gold [-60]]    a turnaround of a character in cast*.py, or of an animal of the kit, and its poses seen from that angle, in the light
+python film.py sheet snail [gold [-60]]    a turnaround of a character in cast*.py, or of an animal, a bird, a person of the kit, and its poses seen from that angle, in the light
                                            of the film (cel.LIGHT): judge the design before animating it
 python film.py grid hill 0,960 400,890     a painting under a pixel grid with these points joined: measure ground lines here, the eye is 20 px off
 """
@@ -131,7 +132,7 @@ def empty(c):
     for p in glob.glob(f"{R}/cels/{c}/*_[0-9][0-9][0-9][0-9].png"):
         q = p[:-4] + ".crop"
         L.setdefault(os.path.basename(p)[:-9], set()).add(open(q).read().strip() if os.path.exists(q) else "")
-    return sorted(l for l, q in L.items() if q == {"0 0 8 8"})
+    return sorted(l for l, q in L.items() if q == {"0 0 8 8"} and not l.endswith(".then"))
 
 
 def kept(c, name):
@@ -220,6 +221,7 @@ def page(P, w, cols, out, crop=None):
     x, y, cw, ch = crop or (0, 0, W, H)
     if ch > cw:  # a film for phones
         w, cols = w // 2, cols * 2
+    cols = min(cols, len(P))
     for p in P:
         h, name = w * ch // cw, os.path.basename(p)[:-4] if "/look/" in p else p.split("frames/")[1][:-4]
         a = cv2.resize(cv2.imread(p)[max(y, 0) : y + ch, max(x, 0) : x + cw], (w, h), interpolation=cv2.INTER_AREA if w < cw else cv2.INTER_CUBIC)
@@ -241,19 +243,20 @@ def modules(kind):
     return L
 
 
-def sheet(name, light="noon", side=-60):
+def sheet(name="", light="noon", side=-60):
     """a turnaround: front, one side, back, the other side; close-ups of what the character calls close = (joint, point, width); and up to eight of its poses = [{..}, ..],
     turned by side degrees: a tail that is fine at rest can look like a fish's in motion. Judge the design here, where it costs nothing"""
     import passes, stage
     from cel import LIGHT
 
-    f = next((getattr(m, name) for m in modules("cast") if hasattr(m, name)), None)
+    f = next((getattr(m, name) for m in modules("cast") if name and hasattr(m, name)), None)
     if not f:  # an animal straight out of the kit
-        import animals, birds
+        import animals, birds, people
 
-        kit = {k.lower(): (make, v) for m, make in ((animals, animals.beast), (birds, birds.bird)) for k, v in vars(m).items() if k.isupper() and isinstance(v, dict) and {"coat", "back"} & set(v)}
+        kit = ((animals, animals.beast), (birds, birds.bird), (people, people.person))
+        kit = {k.lower(): (make, v) for m, make in kit for k, v in vars(m).items() if k.isupper() and isinstance(v, dict) and {"coat", "back", "heads"} & set(v)}
         if name not in kit:
-            sys.exit(f"no {name} in cast*.py; out of the kit there are {', '.join(kit)}")
+            sys.exit(f"sheet of whom? There is no {name or 'name'} in cast*.py; out of the kit there are {', '.join(kit)}")
         f = lambda: kit[name][0](name, **kit[name][1])
     out = []
     dark = light in ("night", "dusk", "dawn")
@@ -310,7 +313,7 @@ def still(c, *frames):
 
 
 def grid(name, *pts):
-    """a painting (or work/frames/.. without its ending) as shoot() sees it, 1920 x 1080, a wide one as bg(name, 2592, H) does, with a line every 100 px"""
+    """a painting (or work/frames/.. without its ending) as shoot() sees it, as large as the picture, a wide one as bg(name, 2592, H) does, with a line every 100 px"""
     if name.startswith(("/", "work")):
         a = cv2.imread(name)
     else:
@@ -351,6 +354,17 @@ def main(cmd, *a):
         n = sum(k.n for k in CUTS.values())
         print(f"{'':6s} {n:5d} frames {n / FPS:6.2f} s")
         return
+    if cmd == "still" and not a:
+        import subprocess
+        from concurrent.futures import ThreadPoolExecutor
+
+        half = max(1, (os.cpu_count() or 4) // 2)
+        go = lambda c: subprocess.run([sys.executable, f"{HERE}/film.py", "still", c, str(CUTS[c].n // 4 * 2)], env=dict(os.environ, THREADS="2", NUMBA_NUM_THREADS="2", OMP_NUM_THREADS="2"), capture_output=True, text=True)
+        with ThreadPoolExecutor(half) as e:
+            for c, r in zip(CUTS, e.map(go, CUTS)):
+                print(c, "FAILED\n" + (r.stdout + r.stderr)[-1200:] if r.returncode else "done", *[l for l in r.stdout.splitlines() if l.startswith("! ")], flush=True)
+        q = [p for c in CUTS if os.path.exists(p := f"{R}/look/{c}_{CUTS[c].n // 4 * 2:04d}.png")]
+        return page(q, 960 if len(q) < 9 else 480, 2 if len(q) < 9 else 4, f"{R}/look/board.png")
     c, *a = a
     o = CUTS[c]()
     if cmd == "cel":

@@ -1,7 +1,7 @@
 """Eyes. Pages of small pictures hide half the faults, so open single frames as well.
 
 before anything is drawn, as soon as the cuts are written:
-python check.py flow [cuts]        goes through cels() without drawing: joints that jump, feet that slide, figures that stand dead still or leave the picture, how much there is to draw;
+python check.py flow [cuts]        goes through cels() without drawing: joints that jump, feet that slide, animals and people that stand dead still or leave the picture, how much there is to draw;
                                    who is there at both ends of every cut, where, facing which way, and what of that changes over the cut to the next
 with stills (film.py still c03, without frame numbers):
 python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
@@ -130,6 +130,8 @@ class Watch(film.Hand):
         import passes
         from motion import path
 
+        if layer.endswith(".then"):  # the same people in another light
+            return
         f = sys._getframe(1).f_locals.get("f", 2 * i)
         me, word, X = st.state(scene, boil, **k)
         q = s.X.get(layer)
@@ -142,22 +144,36 @@ class Watch(film.Hand):
         loc, look = (np.array(v, float) for v in st.cam[:2])
         ahead = (look - loc) / np.linalg.norm(look - loc)
         right = np.cross(ahead, [0, 0, 1.0])
-        there = {p.name for o, p, *_ in st.rigid + st.live if not o.hidden}
-        for n in there:
+        there = {}
+        for o, p, *_ in st.rigid + st.live:
+            if not o.hidden:
+                a, b = (o.V.min(0), o.V.max(0)) if (o, p) in [q[:2] for q in st.rigid] and len(o.V) else (None, None)
+                there.setdefault(p.name, []).extend([] if a is None else [[x, y, z] @ o.W[:3, :3].T + o.W[:3, 3] for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])])
+        me = sys._getframe(1).f_locals.get("s")
+        s.gap = getattr(s, "gap", {})
+        for i, who in enumerate(layer.split("+")) if hasattr(me, "floor") and layer not in me.FLY else ():  # the shadow and the grass before the feet lie where floor() says
+            p = st.cast.get(who)
+            if who not in there or who in me.FLY or (i and not hasattr(p, "feet")):  # a hat, a lamp: whoever carries it stands
+                continue
+            for q in [q for q, d in p.feet(p.W, p.now) if d] if hasattr(p, "feet") else [next(iter(p.W.values()))[:3, 3]]:
+                (_, y0), (_, y1) = st.px(np.array([q, [q[0], q[1], me.floor(q[0], q[1])]]))[:, :2]
+                s.gap.setdefault(who, {})[f] = max(float(y1 - y0), s.gap.get(who, {}).get(f, -9e9), key=abs) if f in s.gap.get(who, {}) else float(y1 - y0)
+        s.alive = getattr(s, "alive", set()) | ({layer} if any(hasattr(st.cast[n], "crown") or hasattr(st.cast[n], "feet") for n in there) else set())
+        for n, box in there.items():
             p = st.cast[n]
             J = np.array([T_[:3, 3] for T_ in p.W.values()])
             front = p.W[getattr(p, "front", next(iter(p.W)))][:3, :3] @ [0, -1, 0]
             front = front / (np.linalg.norm(front) + 1e-9)
             feet = p.feet(p.W, p.now) if hasattr(p, "feet") else []
             s.seen = getattr(s, "seen", {})
-            s.seen.setdefault(n, {})[f] = (eye(J), float(front @ right), float(front @ ahead), st.px(np.array([q for q, _ in feet]))[:, :2] if feet else None, [d for _, d in feet])
+            s.seen.setdefault(n, {})[f] = (eye(J), float(front @ right), float(front @ ahead), st.px(np.array([q for q, _ in feet]))[:, :2] if feet else None, [d for _, d in feet], eye(np.array([*J, *box])))
 
 
 def watch(c):
     """one cut -> lines to print, and who is there at its two ends"""
     h, n = Watch(c), film.CUTS[c].n
     film.CUTS[c]().cels(h)
-    seen, out, ends = getattr(h, "seen", {}), [], ({}, {})
+    seen, out, ends, way = getattr(h, "seen", {}), [], ({}, {}), ([], [])
     for who, q in seen.items():
         F = sorted(q)
         D = [(a, b, np.linalg.norm(q[b][0] - q[a][0], axis=1).max()) for a, b in zip(F, F[1:]) if b - a <= 8]
@@ -167,20 +183,34 @@ def watch(c):
         slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
         slip = [t for t in slip if t[2] > 5]
         len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
-        out_of = [f for f in F if (q[f][0].max(0) < 0).any() or (q[f][0].min(0) > [W, H]).any()]
-        out_of and out.append(f"{who} is out of the picture in {len(out_of)} of {len(F)} drawings, frames {out_of[0]} to {out_of[-1]}")
+        out_of = [f for f in F if (q[f][5].max(0) < 0).any() or (q[f][5].min(0) > [W, H]).any()]
+        there = [f for f in F if f not in out_of]
+        away = [f for f in out_of if there and there[0] < f < there[-1]]
+        if not there:
+            out.append(f"{who} is never in the picture")
+        elif away:
+            out.append(f"{who} is out of the picture from frame {away[0]} to {away[-1]}, and comes back")
+        there and there[0] > F[0] and way[0].append(f"{who} on frame {there[0]}")
+        there and there[-1] < F[-1] and way[1].append(f"{who} after frame {there[-1]}")
         for e, f, ok in ((0, F[0], F[0] < 8), (1, F[-1], F[-1] >= n - 8)):
             x, r, a = q[f][0][:, 0].mean() / W, q[f][1], q[f][2]
             if ok and f not in out_of:
                 ends[e][who] = ("left" if x < 0.38 else "right" if x > 0.62 else "middle") + (" looking " + ("right" if r > 0.45 else "left" if r < -0.45 else "away" if a > 0 else "at us"))
+    for who, q in getattr(h, "gap", {}).items():
+        far = {f: d for f, d in q.items() if abs(d) > 0.016 * H}
+        if len(far) > 2:
+            d = max(far.values(), key=abs)
+            out.append(f"{who} is up to {abs(d):.0f} px {'over' if d > 0 else 'under'} the ground, frames {min(far)} to {max(far)}: its shadow lies elsewhere (SLOPE, floor(). Right only if it sits on something, or jumps)")
+    still = []
     for layer, q in h.L.items():
         start = sorted({a for _, a in q})
-        for a in start:
+        len(start) == 1 and still.append(layer.replace("+", " "))
+        for a in start if layer in getattr(h, "alive", ()) else ():
             last = max(f for f, b in q if b == a)
             len(q) > 3 and last - a >= 36 and out.append(f"{layer} does not move at all from frame {a} to {last}")
     m = sum(map(len, h.L.values()))
     say = lambda e: ", ".join(f"{w} {t}" for w, t in e.items()) or "nobody"
-    return f"{c}  {n} frames, {m} drawings, {h.held} of them held: about {max(1, round((m - h.held) * 0.8 / 60))} min\n     begins: {say(ends[0])}\n     ends:   {say(ends[1])}" + "".join(f"\n   ! {t}" for t in out), ends
+    return f"{c}  {n} frames, {m} drawings, {h.held} of them held: about {max(1, round((m - h.held) * 0.8 / 60))} min\n     begins: {say(ends[0])}\n     ends:   {say(ends[1])}" + "".join(f"\n     {w} {', '.join(v)}" for w, v in zip(("comes in:", "goes out:"), way) if v) + (f"\n     never moves: {', '.join(still)}" if still else "") + "".join(f"\n   ! {t}" for t in out), ends
 
 
 def flow(*cuts):

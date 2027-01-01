@@ -7,7 +7,9 @@
 视角 + 地面和主体 + 由近到远的每一层 + 光从哪来 + 颜色 + 情绪，再接固定的 `STYLE`。照样片的两份改。
 
 - `STYLE` 全片同一句，整部片子才像一个人画的。"no outlines" 不能删：没有它会变成描线的绘本，角色就跳不出来了。
-- 角色要站的地方写 **"open and empty"**，否则模型会往那儿放树、石头或人。
+- 角色要站的地方写 **"open and empty"**，否则模型会往那儿放树、石头或人。室内和桌面照这两句写，一次就成：
+  `Interior of .., seen from standing height. A wide wooden floor, open and empty, fills the bottom third of the picture.`
+  `A broad wooden windowsill, seen slightly from above, fills the bottom quarter of the picture, completely open and empty, nothing stands on it.`
 - 不写工作室、画家、作品的名字。写出你喜欢它的哪一点（不透明水粉、小笔触堆出的树叶、发蓝的影子），效果更准，也不仿冒别人。
 - 太阳固定在左上（"lit from the upper left"），和 `cel.LIGHT` 的预设一致。换方向就两边一起换。
 - 地平线、地面占画面多少写成分数（"the bottom quarter"），模型会照做。
@@ -16,7 +18,8 @@
 - 同一句话画出来的蓝也不会一样。几张画放在一起看，不齐就用 `light.alike(这张, 那张)` 或 `light.night` 的两个系数校到同一个蓝。
 - 写“灯没开”“窗是黑的”它常常不听。同一扇窗的亮和暗自己做：`comp.patch` 圈出玻璃，压暗或染暖（`lantern-whale/cuts.py` 的 `C04.place`）。
 - 同一栋房子画两张，长得不会一样。要么同一张画剪两次，要么换个角度让人认不出。
-- 画不出来的视角（正俯视、正仰视、密密麻麻的树冠）：改镜头去迁就画，或自己拼一张色块布局再重绘（见下）。
+- 画不出来的视角（正俯视、正仰视、密密麻麻的树冠）：改镜头去迁就画，或自己拼一张色块布局再重绘（见下）。低头看桌子、看手里的东西不用另画：镜头写 `DOWN = 38`、`BLUR = 6`。
+- 画稿的宽高跟着 `comp.py` 里的 `W, H` 走，竖屏自动竖着画，词里加一句 `Tall upright view`。
 
 ## 时间
 

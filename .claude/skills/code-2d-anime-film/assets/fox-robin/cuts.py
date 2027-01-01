@@ -14,7 +14,7 @@ class A1(Scene):
     """somebody takes its head for a post"""
 
     PIC, EDGE = "hill", ((0, 940), (400, 895), (700, 838), (1000, 785), (1267, 740), (1500, 698), (1750, 672), (1920, 652))  # the painted crest
-    AT, M, LENS, DOWN = (960, 793), 609, 40, 0
+    AT, M, LENS, DOWN, SLOPE = (960, 793), 609, 40, 0, 9.8
     SUN = dict(LIGHT["noon"], key=(1.10, 1.05, 0.94), wk=1.6)
     CAST, LAYERS, GROUND = (fox, robin), "fox robin", "grass"
     MOVE = [(60, (960, 540, 1.0)), (120, (1020, 530, 1.1)), (144, (1020, 530, 1.1))]
@@ -22,7 +22,7 @@ class A1(Scene):
 
     def play(s, st, f):
         t = f / 24
-        p = gait(t, "trot", 0.42, heading=90, slope=9.8, stop=0.95, to=(-0.05, 0, 0))
+        p = gait(t, "trot", 0.42, heading=90, slope=s.SLOPE, stop=0.95, to=(-0.05, 0, 0))
         u = (t - 2.35) / 0.7
         if u > 0:
             p = change(p, dict(POSES["sit"], turn=(-4, 0, 90)), u)  # it sits more upright than the hill

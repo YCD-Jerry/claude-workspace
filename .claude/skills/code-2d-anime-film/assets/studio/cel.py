@@ -633,6 +633,46 @@ def _bark(C, d, cls, sn, scale):
         c[...] = c * (1 - 0.74 * l[..., None]) + np.float32([44, 36, 36]) * 0.74 * l[..., None]
 
 
+def gloss(d, which, sun):
+    """what polished and clear things mirror -> g: -1 at the edge of the form away from the light, 0 in its middle, 1 at the edge towards it, measured across the form whichever way it runs, so that
+    bands of g follow a wall, a neck, a handle; inner: not at its rim; pane: what is flat, there g runs over it on the slant; facing: 1 where it looks at us"""
+    R, v = d["eye"], which.astype(np.float32)
+    n = d["n"] / np.maximum(np.linalg.norm(d["n"], axis=-1, keepdims=True), 1e-6)
+    to = np.float32([-1 if R[0] @ -np.asarray(sun, float) <= 0 else 1, 1]) * 0.7071  # the light in the picture, always from above
+    N = np.stack([n @ np.float32(R[0]), n @ np.float32(R[1])], -1)
+    g, inner, pane = np.zeros(v.shape, np.float32), np.zeros(v.shape, bool), np.zeros(v.shape, bool)
+    for i in np.unique(d["oid"][which]):
+        o = which & (d["oid"] == i)
+        ys, xs = np.nonzero(o)
+        q = np.s_[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+        o, M = o[q], N[q]
+        inner[q] |= o & (d["ed"][q] > 0.07 * np.ptp(d["op"][q][o], 0).max())
+        w, thick = cv2.erode(o.astype(np.float32), np.ones((3, 3), np.uint8)), o.sum() / max(o.shape)
+        s, pot = max(0.30 * thick, 2.0), float(np.clip((thick / max(o.shape) - 0.30) / 0.25, 0, 1))  # a pot: across its own upright axis. A bent spout: across it, wherever it goes
+        X, Y = np.gradient(M, axis=1), np.gradient(M, axis=0)
+        k, full = max(1, int(s / 6)), o.shape[::-1]
+        small = (max(full[0] // k, 2), max(full[1] // k, 2))
+        xx, yy, xy = (cv2.resize(cv2.GaussianBlur(cv2.resize(np.float32(np.minimum((a * b).sum(-1), 4e-3) * w), small, interpolation=cv2.INTER_AREA), (0, 0), s / k), full) for a, b in ((X, X), (Y, Y), (X, Y)))
+        t, c = 0.5 * np.arctan2(2 * xy, xx - yy), np.clip((np.hypot(xx - yy, 2 * xy) / np.maximum(xx + yy, 1e-9) - 0.12) / 0.33, 0, 1)
+        e = np.stack([np.cos(t), -np.sin(t)], -1)  # across the form: where the normal turns fastest
+        e *= np.where(e @ to + 0.2 * e[..., 1] < 0, -1, 1)[..., None]
+        e = e * c[..., None] + to * (1 - c[..., None])
+        a = [np.median(np.gradient(d["op"][q][..., 2], axis=i)[w > 0]) if (w > 0).any() else 0.0 for i in (0, 1)]
+        a = np.float32([-a[0], -a[1]]) / max(np.hypot(*a), 1e-9)
+        e = e * (1 - pot) + (a * (1 if a @ to >= 0 else -1) if a.any() else to) * pot
+        h = (M * e).sum(-1) / np.maximum(np.linalg.norm(e, axis=-1), 1e-6)
+        for k in np.unique(d["pid"][q][o]):
+            m = o & (d["pid"][q] == k)
+            level = m & (np.abs(M - np.median(M[m], 0)).max(-1) < 0.02)
+            if level.sum() > 0.8 * m.sum():
+                m = level
+                y, x = np.nonzero(m)
+                pane[q] |= m
+                h[m] = (((x - x.min()) * (-1 if to[0] < 0 else 1) + 0.5 * (y - y.min())) / (np.ptp(x) + 0.5 * np.ptp(y) + 1)) % 1.0
+        g[q][o] = h[o]
+    return g, inner, pane, n @ np.float32(R[2])
+
+
 def paint(d, scene, scale, boil=0):
     """flat colour. returns RGB 0..255 and alpha at pass resolution, plus masks"""
     NAMES.update((k, n) for n, k in geo.NAMES.items())
@@ -698,6 +738,26 @@ def paint(d, scene, scale, boil=0):
             scene.get("fol", (1, 1, 1))
         )
     _bark(C, d, cls, sn, scale)
+    clear = None
+    for k, which in ((8, kind == 8), (9, kind == 9)):  # glass; polished metal, glaze, lacquer: known by what they mirror, a window, the dark of the room behind us
+        if not which.any():
+            continue
+        g, inner, pane, facing = gloss(d, which, scene["sun"])
+        g = g + 0.10 * wv
+        area = lambda m, r=1.2: nblur((m & which).astype(np.float32), which.astype(np.float32), r * scale) > 0.5
+        band = lambda a, b: (g > a) & (g < b)
+        shine = calm(area(np.where(pane, band(0.30, 0.42) | band(0.46, 0.49), inner & band(0.50, 0.68))), which, 5 * isle)
+        if k == 9:
+            C[area(np.where(pane, False, band(-0.72, -0.26)), 3) & which] *= 0.76
+            C[area(np.where(pane, band(0.20, 0.56), band(0.30, 0.84)), 3) & which] *= 1.20
+            C[shine & which] = C[shine & which] * 0.16 + np.float32([255, 250, 238]) * 0.84
+            continue
+        thin = scene.get("glass", 0.15)
+        clear = np.where(which, thin, 1).astype(np.float32)
+        clear[which & ~pane & area(facing < 0.40)] = min(2.2 * thin, 1)
+        faint = area(~pane & inner & (band(0.76, 0.82) | band(-0.82, -0.72)))
+        clear[which & faint], clear[which & shine] = 0.50, np.where(pane, 0.34, 0.84)[which & shine]
+        C[which & (shine | faint)] = 255
     K, S, D = np.float32(scene["key"]), np.float32(scene["amb"]), np.float32(scene.get("dark", np.array(scene["amb"]) * 0.72))
     S = np.broadcast_to(S, C.shape)
     if "sky" in scene:
@@ -740,7 +800,7 @@ def paint(d, scene, scale, boil=0):
         m = (oid == i) & A
         if m.any():
             C[m] = f(d["op"][m], C[m], lum[m], d["z"][m] * d["px"], scene)
-    return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol, glow=glow, flat=flat)
+    return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol, glow=glow, flat=flat, clear=clear)
 
 
 @njit(cache=True, parallel=True, fastmath=True)
@@ -792,6 +852,8 @@ def cel(d, scene, scale, boil=0):
         R &= ~NORIM[cls]
         C = np.where(R[..., None], np.minimum(C * 0.35 + np.float32(scene["rim"]) * (0.35 + 0.65 * (x["flat"] / 235.0)), 255), C)
         x["rim"] = R
+        if x["clear"] is not None:
+            x["clear"] = np.where(R, np.maximum(x["clear"], 0.62), x["clear"])
     sh = cv2.GaussianBlur(1 - x["key"].astype(np.float32), (0, 0), 3 * scale)
     I, G = ink(E, d, scale, scene.get("weight", 1.0), boil, wob=scene.get("wob", 0.45), shade=sh)
     ic, il, gc = (np.float32(scene.get(k, q)) for k, q in (("ink", (44, 32, 32)), ("inklit", (92, 58, 44)), ("inkgreen", (40, 58, 36))))
@@ -805,7 +867,7 @@ def cel(d, scene, scale, boil=0):
         line = line * (1 - k) + (b * (0.55 + 0.45 * (1 - sh[..., None]))) * k
     C = C * (1 - I[..., None]) + line * I[..., None]
     C = C * (1 - 0.85 * G[..., None]) + gc * 0.85 * G[..., None]
-    A = np.maximum(A, np.maximum(I, G * 0.85))
+    A = np.maximum(A if x["clear"] is None else A * x["clear"], np.maximum(I, G * 0.85))
     x["ink"] = I
     return C, A, x
 

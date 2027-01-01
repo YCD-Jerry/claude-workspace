@@ -3,8 +3,8 @@
 建角色和写 `cuts.py` 之前读。函数的参数写在各文件的注释里，这里只讲怎么选、怎么不出错。
 
 - **你来写**：`briefs.py` 画稿，`cast.py` 角色，`cuts.py` 镜头，`score.py` 音乐，`sound.py` 音效。现有内容是蜗牛样片，读懂再换掉。镜头多就按场次分成 `cuts_a.py`、`cuts_b.py`，成片顺序就是文件名的顺序。
-- **另外两个样例**，要跑就把里面的文件盖到 `studio/` 上：`assets/fox-robin/` 一镜 6 秒，动物，没有配声音；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手。
-- **引擎，一般不动**：scene 镜头底座，geo 造型，rig 关节，animals / birds 动物，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley 声音，build 打包。
+- **另外三个样例**，挑和你最像的读，要跑就把里面的文件盖到 `studio/` 上：`assets/girl-hat/` 三镜 12 秒，人、脸、帽子被风吹走、山坡；`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手，配好了声音。
+- **引擎，一般不动**：scene 镜头底座，geo 造型，rig 关节，people 人，animals / birds 动物，label 字和图案，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx / recipes 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley / record 声音，build 打包。
 
 ## 最小的一部片子
 
@@ -55,21 +55,24 @@ class A2(A1):
 
 ## 地方和镜头（`scene.py`）
 
-先 `film.py grid 画名` 量出地平线和落脚点，写进地方；每一镜只写和它不同的：
+先 `film.py grid 画名` 量出地平线和落脚点，写进地方；每一镜只写和它不同的。室内看不见地平线：把地板缝、桌沿往远处延长，交点那一行就是。
 
 | 写 | 得到 |
 | --- | --- |
 | `LOOK = (x, y, 倍数)` | 看画的哪一块、放多大。人站在 (1, 2)，远近每一镜都站在同一丛草上，这样换镜头就不会跳位 |
-| `FACE = ("fox", 40, (960, 430), 4)` | 特写：放大 4 倍，第 40 帧它的头正好在画面这个位置 |
+| `FACE = ("fox", 40, (960, 430), 4)` | 特写：放大 4 倍，第 40 帧它的头正好在画面这个位置。第一项也可以是世界里的一点 `(x, y, z)` |
+| `SLOPE = 9.8` | 地面往右每走一步升高，单位度：人自己会踩着坡走，`gait(.., slope=s.SLOPE)`。左低右高为正 |
+| `DOWN = 38` | 镜头往下看多少度，不写就由地平线算。俯视桌面、手里的东西用它，同时 `BLUR` 5 以上：画是平视的，虚了才不穿帮 |
 | `GROUND = "grass"`，`"snow"`，`"floor"` | 脚前盖回草或雪；影子随光的方向和高低自动落 |
 | `EDGE = ((0, 940), (700, 838), ..)` | 地面的上沿不是地平线时用：山坡、山脊、桥 |
-| `LAYERS = "deer", "fox robin"` | 由远到近。写在同一串里的碰着彼此（抱、骑、递、依偎），**必须**画在一起；不写就按远近各画各的 |
-| `SUN`，`TINT = (.3, .38, .62)` | 光的预设；画乘上颜色，白天那张就是它的傍晚或夜里 |
+| `LAYERS = "deer", "fox robin"` | 由远到近。写在同一串里的碰着彼此（抱、骑、递、戴、依偎），**必须**画在一起；不写就按远近各画各的 |
+| `SUN`，`TINT = (.3, .38, .62)` | 光的预设；画乘上颜色，白天那张就是它的傍晚或夜里。`lit("画名", 太阳方向)` 照这张画的颜色配光，室内和怪天色用它 |
+| `THEN = dict(SUN=.., TINT=..)` 加 `def then(s, f)` | 一镜之内变光：开灯、云过来、天黑。返回 0 到 1，或 `slant((-1, .4), u)`，像窗帘一样从一侧扫过来 |
 | `BLUR = 4`，`SOFT = {"deer": 5}` | 画、某一层虚焦。特写的背景虚 3–4 |
 | `MOVE = [(0, (960, 540, 1)), (60, (1000, 520, 1.1))]` | 推拉摇。要摇得远，画宽一点，写 `WIDE = 2592` |
 | `ON = 1` | 一拍一，给特别快的 |
 | `def seen(s, name, f)` | 某一层什么时候在场 |
-| `def under / between / over(s, a, f)` | 在所有人后面、某一层后面、最前面加烟、雨、灯、字 |
+| `def under / between / over(s, a, f)`，`after` | 在所有人后面、某一层后面、最前面加烟、雨、灯；`after` 不跟着推拉摇动，片名和字幕写在这里：`over(a, 颜色, title("慢慢走"))` |
 | `s.px(x, y, z)`，`s.on(像素)` | 世界里的一点在画面哪里；画里地面上的像素在世界哪里：`at=s.on(1320, 760)` |
 | `play` 里 `s.note("lamp", st.at("hand", 点, "girl"))`，`over` 里 `s.noted("lamp", f)` | 跟着手走的灯、跟着嘴走的白气 |
 | `def set(s): st = super().set(); st.add("cart", cart()); return st` | 不会演戏的道具 |
@@ -95,6 +98,8 @@ class A2(A1):
 | 箱、砖 | `rbox` 圆角方块 |
 | 会弯会挤的身体 | `soft(ball, limb …)`，每张画重新熔成一体，关节像肉，不用蒙皮。放进 `live={名: f(W, pose) -> M}`：`W[关节]` 是世界矩阵，返回的网格、`skin` 和 `brush` 收到的点都是**世界坐标** |
 | 布、旗、鳍、薄翼 | 点阵 + `Hang` + `sheet` |
+| 杯里的水、瓶里的酒 | `fill(杯子的轮廓, 水面高, 颜色, 水面颜色)` |
+| 招牌、书名、商标、球衣号码、手机屏 | `label(m, "小卖部" 或 "logo.png", at=.., wide=..)`，平的、卷在罐子上的、跟着身体走的都行，暗处自动变暗。用法在 `label.py` 开头 |
 | 一片会演戏的叶子、花瓣 | `plants.leaf("leaf", "maple")`，还有 plane oak beech willow petal ginkgo；落下来用 `st.pose(a, flutter(t, 从, 到, 秒数))`，两头悬停、中间滑落，准时落在“到” |
 | 尾巴、须、触角 | 一串点 + `Hang` + `tube`；点阵写成姿势的函数，尾巴就能绕着身子睡 |
 | 大片花纹 | `m.skin` 按位置分色 |
@@ -102,7 +107,7 @@ class A2(A1):
 
 - **`pid` 换号就多一条墨线**。接缝、面板、花瓣靠它；`smooth=True` 的材质折起来也不出线（皮肤、布）。
 - 描线用深一档的同色，不用黑：`ink=`。
-- `kind`：`flat` 平涂，`enamel` 旧漆，`iron` 锈铁，`metal` 一道硬高光，`leaf` 三四种绿，`inside` 永远在暗里（嘴、管内），`glow` 自己发光。
+- `kind`：`flat` 平涂，`enamel` 旧漆，会起斑生锈（新瓷器、新搪瓷用 `polish` 或 `flat`），`iron` 锈铁，`metal` 一道硬高光，`leaf` 三四种绿，`inside` 永远在暗里（嘴、管内），`glow` 自己发光，`polish` 擦亮的铜壶、釉、漆：几道硬边的亮带，`glass` 透明，看得见后面和里面的东西。样子见 [`people.jpg`](people.jpg) 最后一行。
 - `glow` 就是一块不受光的纯色，只有它会很呆。灯笼、灯泡要做亮、中、暗三种 `glow` 材质，在 `m.skin` 里按离火远近分三档：`np.select([b > .5, b > .02], [HOT, MID], EDGE)`。
 - 旧痕迹由引擎沿接缝和朝天的面生成。自己撒随机斑点会变成迷彩。
 
@@ -141,7 +146,7 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 | 触角、天线 | .55 | 1.4 | .12 | 自己会抖 |
 | 鱼尾、纱 | .35 | 3 | .05 | |
 
-`h = st.hanging("sheet")` 之后：`h.cut = True` 飞走，同时给它自己的风 `h.wind`；`h.short = .3` 缩进去；改 `h.X` 改静止形状。
+`h = st.hanging("sheet")` 之后：`h.wind = (..)` 给它自己的风，一只袖子就会自己招手；`h.cut = True` 飞走；`h.short = .3` 缩进去；改 `h.X` 改静止形状。
 
 ## 动得像活的
 
@@ -150,7 +155,7 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 - 晚到：头比身子晚，尾比头晚（正弦里减相位，或 `motion.at(..., lag=)`）。
 - 眨眼、张嘴、看向哪里：`path([(帧, 值), ..], f)` 平滑走过关键帧，不会冲过头；`snap` 直接跳过去，第三个数是用几帧跳到：转头小动物 5，大的 10，一格就转过去像断了脖子。
 - 循环的动作（游、飞、走）先挑最后一帧的姿势，再倒推相位：定格的那张要最好看。
-- 道具换手：道具自己是一个 `Puppet`，交接的四五帧里让它的位置从一个挂点滑到另一个，交完给绳子一阵短风，自然有余摆（`assets/lantern-whale/cuts.py` 的 `C03`）。
+- 道具换手、抛接、被风吹走：道具自己是一个 `Puppet`，位置用 `rig.between(A, B, u, high=.6, spin=(0, 0, 360))`，从一个挂点到另一个，能带弧线和旋转（帽子见 `girl-hat`，灯笼见 `lantern-whale` 的 `C03`）。换手只用四五帧，交完给绳子一阵短风，自然有余摆。落到头上、桌上的，先到正上方再落下，斜着来会穿过去。
 - 被打中、摔倒、甩飞：先定住 2–3 帧让人看清碰到了，再飞；落地弹一下，滚半圈，起来慢。
 - 全身同时停就死了。停的时候留一样东西在动：布、须、草、烟。
 - 抖动分开写：角度用度，位置用米。两段骨头的手臂会把 2 厘米放大成 20 度的甩动。
@@ -170,7 +175,7 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 
 | 现象 | 原因 |
 | --- | --- |
-| 角色浮着 | 没有接触影，或地面线是目测的 |
+| 角色浮着 | 没有接触影，或地面线是目测的；在坡上是没写 `SLOPE` |
 | 换了镜头，人换了位置 | 两镜各量各的。写成同一个地方，只改 `LOOK` |
 | 草尖发蓝，或脚前一排草像梳子 | 直接用原画盖草，改用 `Scene` 或 `stand()` |
 | 两个人挨着，中间有缝或互相压住 | 写在 `LAYERS` 的同一串里 |
@@ -182,6 +187,27 @@ st.pose("robin", dict(at=tuple(L), turn=(0, 0, -82), **perk(f)))        # 停着
 | 远景里的叶子像雪花 | `leafrnd` 调低，`leafrim=False` |
 | 画面突然跳 | 模拟里用了没有固定种子的随机数，或两个进程算出不同的动作 |
 
-## 真的要画人
+## 人（`people.py`，样子见 [`people.jpg`](people.jpg)）
 
-先让用户知道效果不会好，再动手。小、远、背影、戴帽或斗篷，一两秒一镜，最藏得住毛病；`rig.biped` 能解手脚位置，`geo.lock` 做头发，`motion.walk` 走路，但脸和手要自己做，做好返工的准备。
+六个现成的：GIRL BOY WOMAN MAN GRANNY GRANDPA，改几个数就是另一个人。`./py film.py sheet girl noon` 看四面、脸和每个姿势。
+
+```python
+# cast.py
+from geo import *; from people import *
+def nana(): return person("nana", **dict(GRANNY, top=("coat", (120, 104, 92)), hair=("bun", (226, 222, 220)), glasses=(70, 60, 60)))
+def straw(): return hat("straw", r=nana())                                   # "straw" 草帽，"cap" 鸭舌帽；戴上以后头发自动压进去
+
+# cuts.py，LAYERS = "nana straw"。动物和人的动作同名，一部片子里都有，就 import people，写 people.gait
+from people import POSES, add, change, gait, on, reach
+p = gait(t, "walk", 1.5, heading=90, stop=1.2, to=(0, 0, 0))                 # walk run sneak；1.5 是身高，和 person 的 size 一样；stop 之后 0.6 秒才站定
+p = change(p, dict(POSES["wave"], turn=(0, 0, 40)), (t - 1.8) / .6)          # stand sit floor kneel crouch sleep wave point hold cheer bow think hide call
+p = add(p, head=(-12, 0, 0), smile=.6, hand_R=(.05 * math.sin(t * 11), 0, 0))
+st.pose("nana", p); st.pose("nana", reach(st.cast["nana"], p, "R", (.4, -.3, .9), ease((t - 3) / .5)))   # 手伸到世界里的这一点：拿、按、牵
+st.pose("straw", on(st.cast["nana"]))                                        # 手里的东西放在 st.at(*st.cast["nana"].palm["R"], "nana")
+```
+
+- 头发 short bob long pony braids bun crown（秃顶留一圈）none；上衣 shirt sweater dress coat；下身 trousers shorts skirt；还有 `heads` 几头身、`build` 胖瘦、`age`、`stoop`、`beard`、`scarf`、`socks`。
+- 身子：`pelvis` `torso` `neck` `head`＝（低头，歪，转向自己左边）；`hips` 整个人移动；`hand_L` `hand_R` 离垂下的位置多远（向自己左边，向后，向上）；`palm` 转手腕，`grip` -1 张开 1 握拳；`feet` 两只脚。左右反了用 `mirror`。
+- 脸：`smile` -1 到 1，`mouth` 张开，`eyes` `brow` `wide` `look` `tear` `glad` 和动物一样，`blush` 脸红。惊、怕是嘴圆眼大，大笑是嘴上平下圆，已经分开画了。
+- **镜头怎么摆**：中景、四分之三侧面最好看；正脸顶满画面、长时间盯着手指，都撑不住。情绪靠头的角度、肩、停顿，脸只补最后一下。穿裙子的人坐地上用 `kneel`；`floor`、`crouch` 裙摆会散开，难看。
+- 群众：同一个人换头发、衣服颜色、身高，再错开步子的相位（`phase=`），别让两个人同时迈同一只脚。

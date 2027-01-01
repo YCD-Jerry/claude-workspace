@@ -3,11 +3,11 @@
   python run.py                  every cut: missing cels, then all frames
   python run.py c01 c03          only these
   python run.py cels | shoot [cuts]   one stage.  FORCE=1 draws finished cels again.  WORKERS=3 overrides the count
-Logs: work/log/. Two workers of two threads beat four of one: memory bandwidth is the limit, not cores."""
+Only one at a time. Logs: work/log/. Two workers of two threads beat four of one: memory bandwidth is the limit, not cores."""
 
 import json, os, re, subprocess, sys, time
 import film, fingerprint
-from comp import HERE, PAINT, R, painting
+from comp import HERE, PAINT, R, at_work
 
 
 def paint(briefs, *names):
@@ -19,7 +19,7 @@ def paint(briefs, *names):
             j["init"] = f"{PAINT}/{j['init']}"
         json.dump(j, open(f"{R}/queue/{n}.json", "w"))
         print("queued", n)
-    if not painting():
+    if not at_work():
         subprocess.Popen(
             ["nice", "-n", "10", sys.executable, f"{HERE}/painter.py"],  # drawing comes first
             stdout=open(f"{R}/painter.log", "a"),
@@ -52,7 +52,7 @@ def room():
 def workers():
     if os.environ.get("WORKERS"):
         return int(os.environ["WORKERS"]), False
-    busy = painting()
+    busy = at_work()
     n = max(1, min(8, (os.cpu_count() or 4) // 2, int((room() - 1) / 1.7)))
     return (max(1, n // 2) if busy else n), busy
 
@@ -97,6 +97,10 @@ def go(stage, c, n):
 if __name__ == "__main__":
     a = sys.argv[1:]
     what = [a.pop(0)] if a and a[0] in ("cels", "shoot") else ["cels", "shoot"]
+    if n := at_work("run"):
+        sys.exit(f"run.py is at work already, process {n}. Let it finish, or if the cuts have changed since stop it: kill {n}. It loses nothing, a new one goes on from there")
+    os.makedirs(R, exist_ok=True)
+    open(f"{R}/run.pid", "w").write(str(os.getpid()))
     film.modules("cuts")
     for c in a or film.CUTS:
         for w in what:

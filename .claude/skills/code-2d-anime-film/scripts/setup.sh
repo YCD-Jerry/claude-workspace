@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# bash setup.sh PROJECT     puts the studio into PROJECT/studio, installs its tools, and fetches the painter's models (15 GB) in the background.
+# bash setup.sh PROJECT     makes PROJECT/studio, installs its tools, and fetches the painter's models (15 GB) in the background.
 # Safe to run again: it only does what is missing, and says how far the models are. Linux or macOS; needs 20 GB of disk and
 # huggingface.co *.hf.co *.pytorch.org pypi.org files.pythonhosted.org. NO_PAINTER=1 leaves the models out (the sample film and everything but new paintings still work).
 set -euo pipefail
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; P="${1:?usage: bash setup.sh PROJECT}"; C="$HOME/.cache/anime-painter"; V="${ANIME_VENV:-$C/venv}"; PY="$V/bin/python"
 say() { printf '%s  %s\n' "$(date +%T)" "$*"; }
 font() { local f; for f in /usr/share/sounds/sf[23]/*.sf[23] /usr/share/soundfonts/*.sf[23] "$C"/*.sf[23]; do [ -e "$f" ] && return 0; done; return 1; }
+P="${P%/}"; [ "$(basename "$P")" != studio ] || P="$(dirname "$P")"  # the studio itself was named
 mkdir -p "$C" "$P"; P="$(cd "$P" && pwd)"
 if [ ! -e "$P/studio" ]; then cp -r "$SKILL/assets/studio" "$P/studio"; rm -rf "$P/studio/__pycache__" "$P/studio/work"; chmod -R u+w "$P/studio"; chmod +x "$P/studio/py"; say "studio copied to $P/studio"; fi
 
@@ -15,6 +16,9 @@ if [ ${#need[@]} -gt 0 ]; then
   if command -v apt-get >/dev/null; then ($SUDO apt-get install -y --no-install-recommends "${need[@]}" || { $SUDO apt-get update && $SUDO apt-get install -y --no-install-recommends "${need[@]}"; }) >"$C/apt.log" 2>&1 || say "apt failed, see $C/apt.log"
   elif command -v brew >/dev/null; then brew install ffmpeg fluid-synth >"$C/apt.log" 2>&1 || say "brew failed, see $C/apt.log"; fi
   font || curl -fsSL -o "$C/MuseScore_General.sf3" https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 || say "no soundfont: put any .sf2 or .sf3 into $C"
+fi
+if command -v apt-get >/dev/null && ! fc-list 2>/dev/null | grep -qi wenkai; then  # a brush hand for Chinese lettering. Without it only title() in Chinese fails
+  SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo -n"; $SUDO apt-get install -y --no-install-recommends fontconfig fonts-lxgw-wenkai >>"$C/apt.log" 2>&1 || say "no fonts-lxgw-wenkai here: for Chinese lettering give title() a font file"
 fi
 
 if ! "$PY" -c "import cv2, numba, scipy, skimage, soundfile, diffusers, transformers, gguf, torch" 2>/dev/null; then

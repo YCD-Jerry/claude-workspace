@@ -16,7 +16,7 @@ MATS = 512  # the last six belong to rust and grime, see cel.py
 NAMES, RGB, KIND, ON = {}, np.zeros((MATS, 3), np.float32), np.zeros(MATS, np.int32), np.zeros(MATS, np.int32)
 INKS, SMOOTH, NORIM = np.full((MATS, 3), -1, np.float32), np.zeros(MATS, bool), np.zeros(MATS, bool)
 SHADE = np.ones((MATS, 3), np.float32)
-KINDS = dict(flat=0, enamel=1, iron=2, metal=3, leaf=4, petal=5, inside=6, glow=7)
+KINDS = dict(flat=0, enamel=1, iron=2, metal=3, leaf=4, petal=5, inside=6, glow=7, glass=8, polish=9)
 
 
 class Mat(int):
@@ -25,8 +25,9 @@ class Mat(int):
 
 def mat(name, rgb=None, kind="flat", on=None, ink=None, shade=None, smooth=False, rim=True, _n=[21]):
     """a material: its number, made on first use. rgb: colour in neutral light.
-    kind: flat; enamel old paint with chips, rust, runs; iron blotched with rust; metal one hard highlight; leaf three or four greens by
-    form and luck; petal flat, inked like foliage; inside always in shade (mouths, undersides); glow never shaded.
+    kind: flat; enamel old paint with chips, rust, runs (a new cup is flat or polish); iron blotched with rust; metal one hard highlight; leaf three or four greens by
+    form and luck; petal flat, inked like foliage; inside always in shade (mouths, undersides); glow never shaded;
+    polish mirrors a window and a dark room in flat bands: copper, silver, glaze, lacquer; glass is clear, what is in it or behind it shows: make it a part of its own.
     on: material underneath, so that this one's border is rounded like brushed-on paint. ink: colour of its lines (skin, pale cloth). shade: tint in the shade, (1.2, 1, .9) keeps skin warm.
     smooth: never a line across it where the form folds. rim: False keeps rim light off (feathers, hair tips)"""
     if name in NAMES and rgb is None:
@@ -83,7 +84,7 @@ SMOOTH[LID] = True
 # noise ------------------------------------------------------------------------
 @njit(cache=True, fastmath=True)
 def _h(ix, iy, iz, s):
-    n = (ix * 374761393 + iy * 668265263 + iz * 1274126177 + s * 974634777) & 0xFFFFFFFF
+    n = (ix * 374761393 + iy * 668265263 + iz * 1274126177 + int(s) * 974634777) & 0xFFFFFFFF
     n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
     return ((n ^ (n >> 16)) & 0xFFFFFF) / 16777215.0
 
@@ -123,6 +124,15 @@ def fbm(P, freq, octv, seed):
 def nvec(P, freq, seed):
     P = np.asarray(P, np.float64)
     return np.stack([fbm(P, freq, 2, seed + 31 * k) - 0.5 for k in range(3)], 1) * 2
+
+
+def wobble(V, wob, size, *waves):
+    """no hand draws true: the skin pushed about by wob, which is meant for things about 1 across. On a cup or a hat the same push would only shove the whole thing off its middle, so it shrinks with them.
+    size: half of how big the thing is; waves: (how fine, how much, seed)"""
+    s = min(1.0, max(float(size), 1e-6))
+    for freq, k, seed in waves:
+        V = V + nvec(V / s, freq, seed) * wob * k * s
+    return V
 
 
 def unit(v):
@@ -311,7 +321,7 @@ def lathe(
         R = R * flute(A, Z)
     V = np.stack([R * np.sin(A), -R * np.cos(A) * sy, Z], -1).reshape(-1, 3)
     F = grid_faces(len(p), segs)
-    V = V + nvec(V, 0.9, seed) * wob + nvec(V, 2.7, seed + 5) * wob * 0.35
+    V = wobble(V, wob, np.ptp(V, axis=0).max() / 2, (0.9, 1, seed), (2.7, 0.35, seed + 5))
     # geometric normals of the grid
     G = V.reshape(len(p), segs, 3)
     du = np.roll(G, -1, 1) - np.roll(G, 1, 1)
@@ -405,6 +415,16 @@ def tube(path, rad, cls=IRON, pid=0, segs=10, cap=True, rnd=0.0, wob=0):
     return M().add(V, F, cls, pid, sn, rnd)
 
 
+def fill(profile, level, c, top=None, gap=0.94, pid=40, seg=64, **k):
+    """what stands in a vessel up to this height, coffee, milk, sand: profile as of lathe() for the vessel, its inside; top: material of the surface. Empty below the lowest point"""
+    P = np.array([(r, z) for r, z in profile], float)
+    P = P[np.argsort(P[:, 1], kind="stable")]
+    zs = np.linspace(P[0, 1] + 0.01 * np.ptp(P[:, 1]), max(level, P[0, 1] + 0.012 * np.ptp(P[:, 1])), 12)
+    r = np.maximum(np.interp(zs, P[:, 1], P[:, 0]) * gap, 0.001)
+    m = lathe([(0.001, zs[0]), *zip(r, zs)], seg, c, pid, wob=0, **k)
+    return m.join(disc(r[-1], top or c, pid + 1, seg, zs[-1]))
+
+
 def torus(R, r, cls=BRASS, pid=0, segs=64, rs=12, sy=1.0, wob=0.0):
     a = np.linspace(0, 2 * np.pi, segs, endpoint=False)
     b = np.linspace(0, 2 * np.pi, rs, endpoint=False)
@@ -434,6 +454,7 @@ def sphere(r=1.0, cls=IRON, pid=0, n=20, m=32, zmin=-1.0, scale=(1, 1, 1), rnd=0
 def rbox(sx, sy, sz, r=0.1, cls=IRON, pid=0, n=6, wob=0.012, seed=0, k=0.6):
     """Rounded box as a superellipsoid-like cube sphere. Full sizes sx, sy, sz."""
     hs = np.array([sx, sy, sz]) / 2
+    r = min(r, 0.98 * hs.min())  # a small box has small corners
     m = M()
     g = np.linspace(-1, 1, 2 * n + 1)
     q = len(g)
@@ -460,7 +481,7 @@ def rbox(sx, sy, sz, r=0.1, cls=IRON, pid=0, n=6, wob=0.012, seed=0, k=0.6):
             nn = np.cross(V[mid[1]] - V[mid[0]], V[mid[2]] - V[mid[0]])
             if nn[ax] * s < 0:
                 F = [f[::-1] for f in F]
-            V = V + nvec(V, 1.3, seed) * wob
+            V = wobble(V, wob, hs.max(), (1.3, 1, seed))
             m.add(V, F, cls, pid, sn)
     return m
 
@@ -474,7 +495,7 @@ def disc(r, cls=DARK, pid=0, segs=48, z=0.0, up=1):
 
 def cyl(r, h, cls=IRON, pid=0, segs=40, bev=0.04, wob=0.008, seed=0, k=0.35):
     """Capped cylinder centred on origin along Z with softened rims."""
-    H = h / 2
+    H, bev = h / 2, min(bev, 0.45 * r, 0.45 * h)
     pr = [
         (0.001, -H),
         (r - bev, -H),

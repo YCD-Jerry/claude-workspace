@@ -359,7 +359,7 @@ class Stage:
             r = max(0.25 * np.ptp(O, 0).max(), 0.05)
             P += [O, *(np.array([T_[:3, 3] + r * unit(T_[:3, i]) for T_ in p.W.values()]) for i in range(3))]
             # what no joint shows: a lid, a jaw, a foot that is lifted, a coat that is put on
-            apart({k: v for k, v in p.now.items() if k not in p.W and k not in ("at", "turn")} if isinstance(p.now, dict) else p.now, num)
+            apart({k: v for k, v in p.now.items() if k not in p.W and k not in ("at", "turn", "on")} if isinstance(p.now, dict) else p.now, num)
         P = passes.proj(np.concatenate(P))[:, :2].ravel() if P else np.zeros(0)
         N = np.concatenate(num)
         N = 60 * np.sign(N) * np.where(np.abs(N) < 3, np.abs(N), 3 + 0.035 * (np.abs(N) - 3))  # a fortieth of the way from 0 to 1 counts like 1.5 pixels; large numbers are degrees or colours
@@ -405,8 +405,19 @@ class Stage:
         crop = s.crop or (s._tight() if tight else None)
         passes.camera(*s.cam, crop)
         passes.sun(scene["sun"])
+        clear = [o for o in passes.objects() if not o.hidden and len(o.fa) and (KIND[o.fa[:, 0]] == 8).any()]
+        for o in clear:
+            o.casts = False
         d = passes.render()
         C, A, x = cel.cel(d, scene, s.pct / 100, boil)
+        if clear:  # glass: what is in it and behind it is drawn first, and seen through it
+            for o in clear:
+                o.hidden = True
+            _, B, b, y = None, *cel.cel(passes.render(), scene, s.pct / 100, boil)
+            for o in clear:
+                o.hidden, o.casts = False, True
+            a, x["glow"] = A + b * (1 - A), np.maximum(x["glow"], y["glow"] * (1 - A))
+            C, A = (C * A[..., None] + B * (b * (1 - A))[..., None]) / np.maximum(a, 1e-4)[..., None], a
         out = (crop[2], crop[3]) if crop else s.res
         c, a = cel.down(C, A, out)
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)

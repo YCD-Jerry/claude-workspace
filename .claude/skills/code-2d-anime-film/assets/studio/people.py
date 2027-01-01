@@ -27,17 +27,18 @@ GRANDPA = dict(size=1.60, heads=6.0, build=1.12, hair=("crown", (232, 230, 228))
 # fmt: on
 
 
-def trim(m, c, d, cap=None, pid=91, only=None, near=1e9):
-    """a cuff, a hem, a neckline: what of m lies beyond c in the direction d is pressed flat onto that plane, and the flat end is dark inside. only: nothing but this material; near: no further from c"""
+def trim(m, c, d, cap=None, pid=91, only=None, near=1e9, wide=1e9, deep=1e9):
+    """a cuff, a hem, a neckline: what of m lies beyond c in the direction d is pressed flat onto that plane, and the flat end is dark inside. only: nothing but this material; near: no further from c; wide: no further from the line through c.
+    deep: what hangs further beyond c than this keeps its colour, a web under the arm"""
     c, d = np.asarray(c, float), unit(np.asarray(d, float))
     old = m.skin or (lambda P, cls, pid_: (cls, pid_))
-    own = lambda P: (np.linalg.norm(P - c, axis=1) < near) & (True if only is None else old(P, 0, 0)[0] == only)
+    own = lambda P: (np.linalg.norm(P - c, axis=1) < near) & (np.linalg.norm(np.cross(P - c, d), axis=1) < wide) & (True if only is None else old(P, 0, 0)[0] == only)
     for V in m.V:
         V -= (np.maximum((V - c) @ d, 0) * own(V))[:, None] * d
 
     def skin(P, cls, pid_):
         cls, pid_ = old(P, cls, pid_)
-        f = ((P - c) @ d > -1e-4) & own(P)
+        f = ((P - c) @ d > -1e-4) & ((P - c) @ d < deep) & own(P)
         return np.where(f, UNDER if cap is None else cap, cls), np.where(f, pid, pid_)
 
     m.skin = skin
@@ -56,6 +57,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     TOP, LEGS = m("top", top[1]), m("legs", (legs or top)[1])
     SLEEVE, LEG = ({s: m(f"{n} {s}", c[1]) for s in "LR"} for n, c in (("sleeve", top), ("leg", legs or top)))  # each its own, so that a cuff cuts nothing but its sleeve
     SHOE, SOCK = m("shoes", shoes), m("socks", socks or skin, None if socks else ink)
+    TIN, LIN = (m(n + " inside", tuple(0.72 * v for v in c[1]), kind="inside") for n, c in (("top", top), ("legs", legs or top)))
     SCARF, FRAME = m("scarf", scarf or top[1]), m("glasses", glasses or (70, 60, 60))
     r = 0.43 / heads  # of the skull
     leg, nk = 0.395 + 0.016 * heads, 0.022 + 0.004 * heads
@@ -265,14 +267,18 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             if gap < 0.05:
                 k = dab(k, pen(u, v, [(s * w, bow(s) + 0.012 * r * math.cos(3 * s)) for s in np.linspace(-1, 1, 9)], np.interp(np.linspace(-1, 1, 9), (-1, 0, 1), (0.010, 0.019, 0.010)) * r), px, lipc, lum)
             else:
+                o = float(np.clip((0.35 - smile) / 0.6 + 0.5 * wide, 0, 1))  # a laugh is flat above and round below, fright and wonder are round all over
+                w *= 1 - 0.30 * o
                 s = np.clip(u / w, -1, 1)
-                hi, lo = 0.34 * smile * w * s * s + 0.05 * r, 0.34 * smile * w * s * s + 0.05 * r - (0.10 + 0.34 * gap) * r * np.sqrt(1 - s * s)
-                hole = np.maximum(np.maximum(v - hi, lo - v), np.abs(u) - w)
+                y = v - bow(s) - 0.05 * r  # from the line between the corners
+                hh = np.where(y > 0, max(o * (0.02 + 0.16 * gap), 0.012), (0.10 + 0.34 * gap) * (1 - 0.25 * o)) * r
+                e = np.hypot(u / w, y / hh)
+                hole = np.maximum((e - 1) * e / np.maximum(np.hypot(u / w**2, y / hh**2), 1e-9), np.abs(u) - 1.06 * w)
                 k = dab(k, hole - 0.016 * r, px, lipc, lum)
                 k = dab(k, hole, px, (134, 52, 58), lum)
-                k = dab(k, np.maximum(hole, np.hypot(u / 1.3, v - (0.02 - 0.34 * gap) * r) - 0.13 * r), px, (232, 126, 118), lum)
+                k = dab(k, np.maximum(hole, np.hypot(u / 1.3, v - (0.02 - 0.34 * gap * (1 - 0.1 * o)) * r) - (0.13 - 0.05 * o) * r), px, (232, 126, 118), lum)
                 if gap > 0.3 and smile > 0.3:  # teeth belong to a laugh
-                    k = dab(k, np.maximum(hole, hi - 0.055 * r - v), px, (255, 252, 244), lum)
+                    k = dab(k, np.maximum(hole, -0.055 * r - y), px, (255, 252, 244), lum)
             K[i1] = k
             C0[i0] = K
             return C0
@@ -316,6 +322,10 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             if beard == 1:
                 L2 += [limb(p(x * 0.84, -0.20, -0.50), p(x * 0.44, -0.66, -1.00), 0.14 * R, 0.24 * R, HAIR, k=0.1 * R) for x in (1, -1)] + [ball(p(0, -0.72, -1.19), np.array([0.42, 0.30, 0.30]) * R, HAIR, Y, k=0.10 * R)]
             L += L2
+        if "hat" in pose:  # what would stand out through the crown goes inside: a bun, a thick mop (see on)
+            H_ = W["head"] @ pose["hat"]
+            H_ = H_ / np.linalg.norm(H_[:3, 0])
+            L.append(ball(H_[:3, 3] + H_[:3, 2] * 2.9 * R, np.array([4.0, 4.0, 3.0]) * R, HAIR, H_[:3, :3], k=0.04 * R, cut=True))
         g = soft(L, k=0.05 * R, h=min(h, 0.085 * R) * pose.get("fine", 1.0), lean=0.35, centre=p(0, 0.1, 0))
         I = np.linalg.inv(W["head"])
 
@@ -370,17 +380,17 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             L.append(limb(at(W, "neck", 0.25 * J["ua" + s][1][0], 0.002, -0.020), a, 0.026 * n, arm[0] * 1.16 * n, TOP, k=0.04 * z))
             if sleeve < 1:
                 c = a + (e - a) * 1.45 * sleeve
-                L.append(limb(a, a + (c - a) * 1.3, arm[0] * 1.16 * n, arm[0] * 1.42 * n, SLEEVE[s], k=0.02 * z))
-                cuffs.append((c, e - a, SLEEVE[s]))
+                L.append(limb(a, c, arm[0] * 1.16 * n, arm[0] * 1.42 * n, SLEEVE[s], k=0.02 * z))  # no longer than that: what hangs over would stick to the ribs
+                cuffs.append((c, e - a, SLEEVE[s], 1.5 * arm[0] * n))
             else:
                 c, rm = a + (e - a) * 0.16, arm[0] * 1.14 * n
                 L += [limb(a, c, arm[0] * 1.16 * n, rm, TOP, k=0.02 * z), limb(c, e, rm, arm[1] * 1.24 * n, TOP, k=0.004 * z), limb(e, w + (w - e) * 0.25, arm[1] * 1.24 * n, arm[2] * 1.58 * n, SLEEVE[s], k=0.008 * z)]
-                cuffs.append((w - (w - e) * 0.02, w - e, SLEEVE[s]))
+                cuffs.append((w - (w - e) * 0.02, w - e, SLEEVE[s], 1e9))
         g = soft(L, k=0.05 * z, h=h * 0.85 * pose.get("fine", 1.0), lean=0.10)
         if out_:
-            trim(g, at(W, "pelvis", 0, 0, -0.028), -X(W, "pelvis")[:, 2], only=TOP, near=0.13 * z)
+            trim(g, at(W, "pelvis", 0, 0, -0.028), -X(W, "pelvis")[:, 2], TIN, only=TOP, near=0.13 * z)
         for c in cuffs:
-            trim(g, *c[:2], only=c[2])
+            trim(g, *c[:2], TIN, only=c[2], wide=c[3], deep=0.0015 * z)
         trim(g, at(W, "neck", 0, 0, 0.000 if top[0] != "sweater" else 0.016), X(W, "neck")[:, 2], SKIN if top[0] in ("shirt", "dress") else None, only=TOP, near=0.066 * z)  # no further: a raised arm is above the neck too
         near = g.skin
         g.skin = lambda P, cls, pid: (lambda c, q: (np.where((c == SLEEVE["L"]) | (c == SLEEVE["R"]), TOP, c), q))(*near(P, cls, pid))
@@ -454,7 +464,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                 cuffs.append((e, e - k_, LEG[s]))
         g = soft(L, h=h * 0.85, lean=0)
         for c in cuffs:
-            trim(g, *c[:2], only=c[2])
+            trim(g, *c[:2], LIN, only=c[2])
         if not out_:
             trim(g, at(W, "pelvis", 0, 0, 0.034), X(W, "pelvis")[:, 2], TOP, only=LEGS, near=0.13 * z)
         near = g.skin
@@ -561,17 +571,34 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             P = P - upw * np.minimum(low_, 0)[..., None] / z
             return P, (0.45 * (1 - q) ** 1.5 * (1 - L[..., 0]) + (0.6 - 0.35 * q) * L[..., 0]).ravel()
 
-        return dict(name="skirt", joint="pelvis", P=cone, pin=2, wrap=True, stiff=0.45, air=2.0, fall=0.6, skin=lambda Q: sheet(Q, c, 0, lining, True, th=0.004 * z),
+        def rest_on(Q):
+            """sitting, the cloth beside the thighs lies spread on the seat and close to them, it does not sag through it like a bag"""
+            W, Q = p.W, np.array(Q, float)
+            a, b_ = (np.mean([W[k + s][:3, 3] for s in "LR"], 0) for k in ("th", "sn"))
+            right, h = W["root"][:3, 0] / np.linalg.norm(W["root"][:3, 0]), (b_ - a) * [1, 1, 0]
+            up = math.degrees(math.atan2(np.linalg.norm(h), a[2] - b_[2]))  # 90: the thighs lie level
+            on_ = float(np.interp(up, (55, 78, 104, 122), (0, 1, 1, 0)))
+            if on_ > 0:
+                t = ((Q - a) @ h) / (h @ h)
+                on_ = on_ * np.clip((1.12 - t) / 0.14, 0, 1)
+                side_, lim = (Q - a) @ right, (hw + 0.052) * bb * z
+                Q += ((np.sign(side_) * np.maximum(np.abs(side_) - lim, 0) * -0.62) * on_)[..., None] * right
+                low = a[2] + (b_[2] - a[2]) * np.clip(t, 0, 1.1) - 0.050 * bb * z
+                Q[..., 2] += np.maximum(low - Q[..., 2], 0) * on_
+            return sheet(Q, c, 0, lining, True, th=0.004 * z)
+
+        return dict(name="skirt", joint="pelvis", P=cone, pin=2, wrap=True, stiff=0.45, air=2.0, fall=0.6, skin=rest_on,
                     hits=[("th" + s, (0, 0, 0), (0, 0, -th), 0.050 * (0.5 + 0.5 * b)) for s in "LR"])
 
     if long or (legs and legs[0] == "skirt"):
         p.hangs.append(skirt())
     bare = [("head", tuple(hz(0, 0.1, 0.0)), tuple(hz(0, 0.1, 0.1)), 1.12 * r), ("chest", (0, 0.004, -0.02), (0, 0.004, 0.05), bust[1] * 1.15 * over_)]
 
-    def strand(n, a, d, w, tip=0.02, thick=0.5, bumps=0, **k):
-        """hair that swings: from a down along d, w wide"""
+    def strand(n, a, d, w, tip=0.02, thick=0.5, bumps=0, hat=None, **k):
+        """hair that swings: from a down along d, w wide. hat: from where it hangs under a hat"""
         q = np.linspace(0, 1, 9)[:, None]
         P = np.asarray(hz(*a)) + q * np.asarray(d, float) * r
+        place = (lambda pose: np.asarray(hz(*hat)) + q * np.asarray(d, float) * r if "hat" in pose else P) if hat else P
 
         def f(Q):
             e = np.linspace(0, 1, 25)
@@ -579,10 +606,10 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             fat = np.interp(e, (0, 0.15, 0.6, 1), (0.7, 1, 0.85, tip)) * (1 + 0.16 * np.cos(e * bumps * 2 * np.pi) * (e < 0.9) if bumps else 1)
             return tube(g, fat * w * r * z, HAIR, 7, 12)
 
-        p.hangs.append(dict(name=n, joint="head", P=P, pin=1, stiff=0.30, air=1.6, fall=0.8, hits=bare, skin=f, **k))
+        p.hangs.append(dict(name=n, joint="head", P=place, pin=1, stiff=0.30, air=1.6, fall=0.8, hits=bare, skin=f, **k))
 
     if style == "pony":
-        strand("pony", (0, 1.06, 0.52), (0, 1.0, -2.6), 0.34)
+        strand("pony", (0, 1.06, 0.52), (0, 1.0, -2.6), 0.34, hat=(0, 1.04, -0.06))
     if style == "braids":
         for s, x in (("L", 1), ("R", -1)):
             strand("braid" + s, (x * 0.92, 0.42, -0.55), (x * 0.45, 0.10, -2.5), 0.22, 0.25, bumps=5)
@@ -596,7 +623,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
 
     def feet(W, pose):
         """where each foot is, in the world, and whether it stands on the ground"""
-        return [((W["root"] @ np.append(sole_(pose, i)[2], 1))[:3], (pose.get("feet") or ((0, 0, 0, 0),) * 2)[i][2] < 0.006) for i in (0, 1)]
+        return [((W["root"] @ np.append(sole_(pose, i)[2], 1))[:3], (q := (pose.get("feet") or ((0, 0, 0, 0),) * 2)[i])[2] + q[1] * pose.get("climb", 0.0) < 0.006) for i in (0, 1)]
 
     p.feet, p.rest = feet, dict(STAND)
     p.poses = [POSES[k] for k in ("sit", "wave", "hold", "crouch", "floor", "sleep")] + [dict(gait(t, k, size), at=(0, 0, 0)) for k, t in (("walk", 0.30), ("run", 0.20))]
@@ -655,10 +682,10 @@ def mirror(pose):
     return q
 
 
-def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, stop=None, to=None, phase=0.0, swing=1.0):
+def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=0.0, swing=1.0):
     """the pose at second t of somebody who goes along -Y, turned by heading degrees (90: to the right). speed in units a second; left out, the one that suits the size.
     stop: from this second on they slow down, and the last step closes beside the other foot; to: the place where they then stand, instead of at, where they are at second 0.
-    swing: of the arms, 0 for hands that are busy"""
+    slope: degrees uphill. swing: of the arms, 0 for hands that are busy"""
     far, duty, T_, lift, bounce, lean = GAITS[kind]
     own = far * size / (T_ * math.sqrt(size / 1.6))
     v = own if speed is None else speed
@@ -671,7 +698,7 @@ def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, stop=N
         last = v * stop + v * end / 2
         phase = duty / 2 - last / far  # so that it ends with one foot under the body and the other passing it
     a = math.radians(heading)
-    way = np.array([math.sin(a), -math.cos(a), 0.0])
+    way = np.array([math.sin(a), -math.cos(a), climb := math.tan(math.radians(slope))])
     here = np.asarray(at, float) + way * d if stop is None or to is None else np.asarray(to, float) - way * (last - d)
     go = (1 - q) ** 0.7 if stop is not None else 1.0
     n, feet, c = d / far + phase, [], []
@@ -686,13 +713,13 @@ def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, stop=N
             f = (-duty / 2 + w * (w * (3 - 2 * w)) ** 0.15 * duty + 0.0) * far
             heel_ = np.interp(w, (0, 0.45, 1), (46, 20, -22)) if kind == "walk" else np.interp(w, (0, 0.35, 0.8, 1), (58, 78, 6, -14)) if kind == "run" else np.interp(w, (0, 0.4, 1), (34, 24, 10))
             z = lift * math.sin(math.pi * min(w, 1)) ** 0.9 * (1 + 0.6 * (kind == "run") * (1 - w)) * (go if stop is not None else 1)
-        feet.append((0.0, -f / size, z, heel_ * go))
+        feet.append((0.0, -f / size, z + f / size * climb, heel_ * go))
         c.append(f / size)
     # c: how far each foot is in front; the arms go the other way round
     w = c[0] / max(duty * far / size / 2, 1e-6)  # +1 left foot in front
     w = float(np.clip(w, -1.1, 1.1)) * go
     bob = bounce * math.cos(4 * math.pi * (n - duty / 2)) * (1 if kind != "run" else -1)
-    p = dict(STAND, at=tuple(here), turn=(0, 0, heading), feet=tuple(feet))
+    p = dict(STAND, at=tuple(here), turn=(0, 0, heading), feet=tuple(feet), climb=climb)
     p["hips"] = (0.010 * math.sin(2 * math.pi * (n - duty / 2) + math.pi / 2) * go, 0.0, (bob - bounce * 1.2) * go - 0.012 * (kind == "sneak") * 4 * go)
     p["pelvis"] = (lean * 0.35 * go, 0, -7 * w)
     p["torso"] = (lean * 0.65 * go, 0, 15 * w if kind != "sneak" else 6 * w)
@@ -749,30 +776,39 @@ def reach(pup, pose, side, where, u=1.0, palm=None, grip=None):
 
 
 # things they wear or lose ---------------------------------------------------------------------------
-def hat(name="hat", kind="straw", col=(236, 206, 138), band=(196, 74, 62), r=0.115):
-    """a hat by itself: on a head, in a hand, in the wind. kind: straw, cap. r: radius of the head it fits, girl.K["r"] * girl.K["size"] is hers.
+def hat(name="hat", kind="straw", col=None, band=None, r=0.115):
+    """a hat by itself: on a head, in a hand, in the wind. kind: straw, cap. band: its ribbon, or the peak of a cap. r: whom it fits, hat(r=girl()), or the radius of a head.
     st.pose("hat", on(st.cast["girl"]))  or a place of its own, dict(at=.., turn=..)"""
     c = lambda n, v: mat(f"{name} {n}", v, ink=tuple(0.45 * t for t in v), smooth=True)
-    STRAW, BAND = c("straw", col), c("band", band)
-    q = r * 1.16
+    own = dict(straw=((236, 206, 138), (196, 74, 62)), cap=((74, 100, 146), (60, 82, 124)))[kind]
+    STRAW, BAND = c("straw", col or own[0]), c("band", band or own[1])
+    q = 1.24 * (r.K["r"] * r.K["size"] if hasattr(r, "K") else r)
     if kind == "straw":
         g = M().join(lathe([(0.001, 0.86 * q), (0.55 * q, 0.84 * q), (0.86 * q, 0.62 * q), (1.0 * q, 0.10 * q), (1.10 * q, 0.02 * q), (1.78 * q, -0.10 * q), (1.82 * q, -0.13 * q), (1.74 * q, -0.14 * q), (1.0 * q, -0.02 * q), (0.9 * q, 0.02 * q)], 72, STRAW))
         g.skin = lambda P, cls, pid: (lambda f: (np.where(f, BAND, cls), np.where(f, 3, pid)))((P[:, 2] > 0.05 * q) & (P[:, 2] < 0.27 * q) & (np.hypot(P[:, 0], P[:, 1]) < 1.07 * q))
     else:
-        g = M().join(lathe([(0.001, 0.82 * q), (0.6 * q, 0.76 * q), (0.98 * q, 0.40 * q), (1.04 * q, 0.0), (1.0 * q, -0.03 * q), (0.9 * q, 0.0)], 64, STRAW))
+        g = M().join(lathe([(0.001, 0.74 * q), (0.5 * q, 0.69 * q), (0.88 * q, 0.44 * q), (1.0 * q, 0.06 * q), (1.02 * q, -0.20 * q), (0.98 * q, -0.22 * q), (0.92 * q, -0.16 * q)], 64, STRAW))
+        g.join(sphere(0.07 * q, BAND, 5), T(0, 0, 0.75 * q))
         a = np.linspace(-1.15, 1.15, 15)
-        rim = [(1.02 * q * math.sin(t), -1.02 * q * math.cos(t)) for t in a] + [(1.02 * q * math.sin(t) * 1.02, -1.02 * q * math.cos(t) - 0.62 * q * math.cos(t / 1.15 * np.pi / 2) ** 0.7) for t in a[::-1]]
-        g.join(plate(rim, 0.05 * q, BAND), T(0, 0, 0.02 * q, rx=-8))
-    p = Puppet(name, {"root": (None, (0, 0, 0))}, [("body", "root", g)], {}, lambda s, pup: {"root": s["M"] if "M" in s else T(*s.get("at", (0, 0, 0)), *s.get("turn", (0, 0, 0)))})
+        rim = [(0.90 * q * math.sin(t), -0.90 * q * math.cos(t)) for t in a] + [(1.02 * q * math.sin(t) * 1.02, -1.02 * q * math.cos(t) - 0.62 * q * math.cos(t / 1.15 * np.pi / 2) ** 0.7) for t in a[::-1]]
+        g.join(plate(rim, 0.05 * q, BAND, 4), T(0, 0.04 * q, 0.07 * q, rx=-76))  # its inner edge inside the crown, or a slit stays open
+
+    def place(s, pup):
+        H_ = s["M"] if "M" in s else T(*s.get("at", (0, 0, 0)), *s.get("turn", (0, 0, 0)))
+        if "on" in s and isinstance(s["on"].now, dict):  # the hair of whoever wears it goes inside
+            s["on"].now = dict(s["on"].now, hat=np.linalg.inv(s["on"].W["head"]) @ H_)
+        return {"root": H_}
+
+    p = Puppet(name, {"root": (None, (0, 0, 0))}, [("body", "root", g)], {}, place)
     p.rest = dict(at=(0, 0, 0), turn=(0, 0, 0))
     return p
 
 
 def on(pup, tilt=(-10, 0, 0), up=0.0):
-    """the pose of a hat that sits on this head, pushed back by tilt"""
+    """the pose of a hat that sits on this head, pushed back by tilt; the hair is tucked in while it does. Off it goes: dict(M=rig.between(on(girl)["M"], on(crow)["M"], u, high=.6, spin=(0, 0, 360)))"""
     K = pup.K
     A = pup.W["head"]
     R = np.eye(4)
     R[:3, :3] = A[:3, :3] / np.linalg.norm(A[:3, 0])
     R[:3, 3] = (A @ np.array([0, 0.14 * K["r"], (0.52 + 0.46 + up) * K["r"], 1]))[:3]
-    return dict(M=R @ rot(*tilt))
+    return dict(M=R @ rot(*tilt), on=pup)

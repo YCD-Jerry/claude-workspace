@@ -4,11 +4,12 @@ One brief = view + what stands where, near to far + light and its direction + pa
 so the whole film looks painted by one hand. Leave room where the character will stand: say "open and empty"."""
 
 import sys
+from comp import H, W
 
 STYLE = " Hand-painted background art from a 1990s Japanese animated feature film, opaque poster colour on paper, no outlines, no characters, no people, no animals. Foliage built from many small brush dabs, visible brushwork, natural colour variation, soft misty depth."
 
 
-def brief(text, seed, w=1152, h=640, style=STYLE, **k):
+def brief(text, seed, w=1152 if W > H else 640, h=640 if W > H else 1152, style=STYLE, **k):
     return dict(prompt=text + style, seed=seed, w=w, h=h, **k)
 
 

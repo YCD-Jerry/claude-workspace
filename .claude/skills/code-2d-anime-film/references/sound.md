@@ -22,7 +22,16 @@
 - **音量直接写响度**（LUFS，配乐固定在 -16）：底 -34 到 -27，动作 -30 到 -24，重点 -22 到 -15。数字相同就同样响，铃和风一把尺。
 - **`./py sound.py each` 代替耳朵**：列出每个声音从其他声音里冒出多少分贝。大于 6 清楚，小于 0 隐约，小于 -6 标 `lost`，等于没写。灯鲸凭感觉写的第一版，70 个声音有 43 个比音乐低 15 dB 以上，包括全片最要紧的挂灯那一声。
 - 重点那一声冒不出来时，先让音乐在那里退两成（`mix(duck=…)`），再加音量。
-- 可用的声源：wind leaves rainfall brook drip cicadas crickets chirp flutter（自然）；whoosh cloth creak groan clank bell pop slide grains stones paper（动作）；voice（动物的叫声，给一串音高，用配乐里的音）；rumble boom roar crackle（大的）。
+- 可用的声源：wind leaves rainfall brook drip plop pour cicadas crickets chirp flutter（自然）；whoosh cloth creak groan clank bell pop slide grains stones paper（动作）；voice（动物的叫声，给一串音高，用配乐里的音）；rumble boom roar crackle（大的）。
+
+## 用户带来的歌、旁白、录音（`record.py`）
+
+文件放在 `studio/` 里。
+
+- **歌**：`./py record.py 歌.mp3 12` 从第 12 秒起铺进片子，代替 `score.py`，并打印每一拍落在第几帧、小节从哪开始、哪里响哪里静。先找到高潮，把最要紧的画面放在那里；镜头长度照拍子切，`from record import beats`，`B = beats()`，`@cut("a1", B[8])`，`@cut("a2", B[16] - B[8])`。改了片长再跑一遍 `./py record.py`。
+- **旁白和真实的声音**：`near.add(at("a1", 6), load("旁白.m4a"), -17)`，说话那几秒让音乐退两成。
+- **角色开口**：姿势里写 `mouth=lips("旁白.m4a", t - .25)`，动物用 `jaw=`，嘴跟着声音大小开合。
+- 歌不是用户自己的，公开发布前提醒一句要授权。
 
 ## 混音看什么
 

@@ -14,14 +14,13 @@ ALT = "海边小村的女孩给在大城市上班的爸爸寄了一封信。信�
 class A1(Village):
     """morning. she runs home along the lane, a red ribbon flying from her hand"""
     CAST, LAYERS = (girl, ribbon), ("girl ribbon",)
-    AT, M = (300, 918), 104
-    LOOK = (930, 575, 1.06)
-    MOVE = [(0, (960, 540, 1.0)), (18, (945, 548, 1.02)), (60, (760, 640, 1.30))]
+    AT, M = (290, 872), 84
+    MOVE = [(0, (1130, 655, 1.20)), (14, (1105, 660, 1.21)), (60, (640, 700, 1.48))]
 
     def play(s, st, f):
         t = f / 24
-        x0, y0, _ = s.on(1560, 1000)
-        x1, y1, _ = s.on(330, 922)
+        x0, y0, _ = s.on(1640, 1012)
+        x1, y1, _ = s.on(285, 872)
         u = ease(min(max(f / 54, -0.3), 1), "") if f < 54 else 1
         way = math.degrees(math.atan2(x1 - x0, -(y1 - y0)))
         far = math.hypot(x1 - x0, y1 - y0)
@@ -32,9 +31,9 @@ class A1(Village):
         st.pose("ribbon", dict(line=flag(h, (1, 0.1, 0.16), t, L=1.05, n=16, amp=0.12), knot=True, wide=0.075, side=(0, 1, 0)))
 
     def under(s, a, f):
-        a = glints(a, f / 24, 655, 760, n=40, seed=5)
+        a = glints(a, f / 24, 542, 745, n=70, seed=5)
         t = f / 24
-        return gulls(a, f, (1000 + 34 * t, 300, 52, 1, 0), (1130 + 30 * t, 228, 40, 1, 21), (880 + 26 * t, 395, 30, 1, 38))
+        return gulls(a, f, (930 + 34 * t, 305, 46, 1, 0), (1040 + 30 * t, 262, 34, 1, 21), (1010 + 26 * t, 430, 28, 1, 38))
 
 
 @cut("a2", 132)
@@ -63,6 +62,7 @@ class A2(Home):
         off = up(f, 42, 56)
         if f < 60:
             B = lerp((-0.02 + push, -0.03, z), (0.16, -0.20, 0.52), off)
+            B = (B[0] + 0.30 * math.sin(math.pi * off), B[1] - 0.10 * math.sin(math.pi * off), B[2])  # round her face, not across it
             p = reach(g, p, "R", (B[0] + 0.10 - 0.04 * off, B[1] - 0.10, B[2] + 0.03), 1, grip=0.6, elbow=(-1.0, -0.25, -0.1))
             if off < 0.6:
                 p = reach(g, p, "L", (B[0] + 0.10, B[1] + 0.10, B[2] + 0.03), 1 - up(f, 40, 48), grip=0.6, elbow=(1.0, -0.25, -0.1))
@@ -89,34 +89,37 @@ class A3(Home):
     BLUR = 2.0
     X = -1.08
 
+    def seen(s, name, f):
+        return name != "letter" or f >= 50
+
     def play(s, st, f):
         t, x = f / 24, s.X
         st.pose("table", dict(at=(x - 0.05, -0.10, 0)))
         st.pose("stool", dict(at=(x + 0.02, 0.40, 0)))
-        down = up(f, 16, 50)
+        down, over_ = up(f, 26, 48), up(f, 14, 26)  # first the shell hangs beside the envelope, for us to see
         p = dict(STAND, at=(x, 0.40, 0), turn=(0, 0, -12), hips=(0, 0.0, -0.035), feet=((0, -0.12, 0.05, 0), (0, -0.12, 0.05, 0)), torso=(6, 0, 0), head=(9 + 7 * down - 12 * up(f, 74, 84), 5 * math.sin(f * 0.05), -6 + 4 * up(f, 74, 84)), look=(-0.25 * (1 - up(f, 76, 82)), -0.5 + 0.9 * up(f, 76, 82)), eyes=blink(f, 8, 60, 82), smile=0.5 + 0.5 * up(f, 72, 82), blush=0.6)
         g = st.cast["girl"]
         k = 0.92  # the envelope, standing on the table, leaning a little
         E = np.array([x - 0.155, -0.13, 0.715 + 0.0])
         top = E[2] + k * LH / 2
-        hz = lerp(1.19, top + 0.035, down)
-        hx = E[0] - 0.045 + 0.010 * math.sin(f * 0.4) * (1 - down)
+        hz = lerp(1.24, top + 0.035, down)
+        hx = E[0] - 0.045 - 0.135 * (1 - over_) + 0.010 * math.sin(f * 0.4) * (1 - down)
         tuck = up(f, 52, 60)
         p = reach(g, p, "L", (E[0] + k * LW / 2 - 0.01, E[1] + 0.03, E[2] + 0.01), 1, grip=0.7)
         p = reach(g, p, "R", lerp((hx, E[1] + 0.03, hz), (E[0] + 0.05, E[1] + 0.02, top + 0.012 + 0.03 * abs(math.sin((f - 60) * 0.42)) * (60 <= f < 75)), tuck), 1 - 0.0, grip=0.6 * (1 - tuck), elbow=(-1.0, 0.1, -0.5))
         st.pose("girl", p)
-        open_ = f < 58
+        open_ = f < 50
         st.pose("paper", dict(at=tuple(E), turn=(-5, 0, 0), size=k) if open_ else GONE)
-        st.pose("letter", dict(at=tuple(E), turn=(-5, 0, 0), size=k) if not open_ else GONE)
+        st.pose("letter", dict(at=tuple(E), turn=(-5, 0, 0), size=k))
         if not open_:
             st.pose("ribbon", NONE)
             return
         h = np.array(st.at(*g.palm["R"], "girl"))
-        ends = max(E[2] + 0.03, h[2] - 0.27)
+        ends = max(E[2] + 0.03, h[2] - lerp(0.17, 0.27, up(f, 26, 36)))
         sway = 0.035 * math.sin(t * 5.2) * (1 - up(f, 18, 30))
         y = E[1] + 0.035
         line = [(h[0] + sway * v**1.5, lerp(h[1], y, v), lerp(h[2], ends, v)) for v in np.linspace(0, 1, 10)]
-        loop = [(h[0] - 0.055 * math.sin(v * math.pi) - 0.02 * v, h[1] - 0.02, h[2] + 0.02 - 0.15 * v * (1 - 0.75 * down)) for v in np.linspace(1, 0, 7)]  # what is still to come hangs over her hand
+        loop = [(h[0] - 0.055 * math.sin(v * math.pi) - 0.02 * v, h[1] - 0.02, h[2] + 0.02 - 0.15 * v * (1 - 0.45 * down)) for v in np.linspace(1, 0, 7)]  # what is still to come hangs over her hand
         st.pose("ribbon", dict(line=loop[:-1] + line, side=(0, 1, 0), wide=0.030))
 
 
@@ -133,14 +136,14 @@ class Lane(Village):
         return q[0], q[1], SLOT + z
 
     def under(s, a, f):
-        return a
+        return glints(a, f / 24, 542, 745, n=60, seed=5)
 
 
 @cut("a4", 96)
 class A4(Lane):
     """she is just tall enough: on tiptoe, and it is in"""
     CAST, LAYERS = (girl, postbox, letter), ("girl letter postbox",)
-    LOOK = (1060, 650, 1.9)
+    LOOK = (1230, 742, 1.60)
 
     def play(s, st, f):
         t = f / 24
@@ -178,7 +181,7 @@ class A4(Lane):
 class A5(Lane):
     """the postman takes it out, looks at the red end, and puts it in his saddlebag"""
     CAST, LAYERS = (girl, postbox, postman, cap, letter, bike), ("girl", "postbox postman cap letter bike")
-    LOOK = (1265, 600, 1.28)
+    LOOK = (1300, 715, 1.42)
     BIKE = (2.45, 0.10, 0)
 
     def play(s, st, f):

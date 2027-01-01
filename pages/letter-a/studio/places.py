@@ -29,7 +29,9 @@ def glints(a, t, top, low=H, n=90, pace=0.0, seed=3, col=(0.93, 0.98, 0.95), op=
         if r > 3:
             L.append(([(x - r, y), (x, y - 0.6), (x + r, y)], 1.2 + 4.2 * u, op))
     m = strokes(L)
-    return over(a, np.float32(col), m if keep is None else m * keep)
+    if keep is None:  # only where the painting has water
+        keep = np.clip((cv2.GaussianBlur(a[..., 2] - a[..., 0], (0, 0), 3) - 0.16) * 12, 0, 1)
+    return over(a, np.float32(col), m * keep)
 
 
 def flat(a, col, *P, soft=1.0, op=1.0):
@@ -67,8 +69,8 @@ def gulls(a, f, *birds, col=(1.0, 0.99, 0.95), tip=(0.30, 0.34, 0.44)):
 
 
 class Village(Scene):
-    PIC, HORIZON = "village", 638
-    AT, M = (1000, 880), 250
+    PIC, HORIZON = "village", 540
+    AT, M = (1120, 1036), 275
     WIND = (0.9, 0.2, 0.0)
     SUN = property(lambda s: poster("village"))
 
@@ -78,12 +80,12 @@ class Home(Scene):
     PIC, HORIZON = "room", 480
     AT, M = (1060, 930), 430
     SUN = property(lambda s: poster("room", INDOORS))
-    DARK, EDGE = 0.26, ((0, 808), (W, 808))
+    DARK, EDGE = 0.26, ((0, 818), (W, 818))
 
 
 class Flat(Home):
     """the same room in town: he sees her standing at 0"""
-    PIC, EDGE = "flat", ((0, 874), (W, 874))
+    PIC, EDGE = "flat", ((0, 820), (W, 820))
     SUN = property(lambda s: poster("flat", INDOORS))
 
 

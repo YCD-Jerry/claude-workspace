@@ -393,16 +393,18 @@ class C601(Cold):
     SINK, LAND, LIFT, DOWN_ = 62, 30, 44, 60
 
     def seen(s, name, f):
-        return name != "hide" or f >= s.LAND - 12
+        return name != "hide" or f >= s.LAND - 10
 
     def play(s, f):
-        u = float(np.clip((f - s.LAND + 12) / 12, 0, 1))
-        h = dict(at=(0.40, 0.16, 0.78 * (1 - u * u) + 0.01), turn=(-34 * (1 - u), 20 * (1 - u), 78), flat=0.15 + 0.70 * float(ease((f - s.LAND + 2) / 9)), size=0.60, fine=0.7)
+        # it slides forward over the shoulder, faster and faster, and from there it falls
+        u = float(np.clip((f - s.LAND + 10) / 10, 0, 1))
+        off = float(np.clip((f - s.LAND + 24) / 14, 0, 1)) ** 2
+        h = dict(at=(0.26 + 0.14 * u, 0.16, 0.44 * (1 - u * u) + 0.01), turn=(-16 * (1 - u), 20 * (1 - u), 78), flat=0.15 + 0.70 * float(ease((f - s.LAND + 2) / 9)), size=0.60, fine=0.7)
         go = float(np.clip((f - s.LIFT) / (s.DOWN_ - s.LIFT), 0, 1))
         far = float(ease(go))
         up = 0.40 * math.sin(math.pi * min(1.0, go * 1.02)) ** 0.8 + 0.17 * float(sm(0.45, 1.0, go))
         press = path([(0, [0]), (s.DOWN_ - 1, [0]), (s.DOWN_ + 4, [1]), (s.DOWN_ + 12, [0.5]), (84, [0.5])], f)[0]
-        l = stay("stand", -0.20 + 0.07 * float(ease((f - s.LIFT - 4) / 16)), 0.0, 90, neck=(-10, 0, 0), z=-0.03 * press, coat=1.0 if f < s.LAND - 10 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.LAND + 24) / 14)), 0.0), fine=0.7,
+        l = stay("stand", -0.20 + 0.07 * float(ease((f - s.LIFT - 4) / 16)), 0.0, 90, neck=(-10, 0, 0), z=-0.03 * press, coat=1.0 if f < s.LAND - 10 else 0.0, hood=0.0, slip=(0.55 * float(ease((f - s.LAND + 24) / 14)), -0.72 * off), fine=0.7,
                  paws=((0, 0, 0, 0), (0, -0.52 * far, up, 34 * math.sin(math.pi * go) - 6 * go), (0, 0, 0, 0), (0, 0.10, 0, 0)))  # fmt: skip
         return dict(hide=h, lynx=add(l, z=0.004 * math.sin(f * 0.4)))
 
@@ -423,7 +425,7 @@ class C602(Cold):
     LOOK, BLUR = (1536, 640, 1.7), 4.5
     SUN = dict(NIGHT, sun=(0.40, 0.55, -0.73))  # no odd shadow on that large belly
     WHO = (hide, functools.partial(hide, "hide2"), functools.partial(hide, "hide3"), bear, elder, badger)
-    ROWS = (("badger", ("badger",), 1.05, 2), ("hide", ("hide",), 0.95), ("elder", ("elder",), 0.55, 2), ("hide2", ("hide2",), 0.45), ("hide3", ("hide3",), 0.10), ("bear", ("bear",), -0.12))
+    ROWS = (("badger", ("badger",), 1.05), ("hide", ("hide",), 0.95), ("elder", ("elder",), 0.55), ("hide2", ("hide2",), 0.45), ("hide3", ("hide3",), 0.10), ("bear", ("bear",), -0.12))
     A, B, C, LIFT, DOWN_ = 12, 34, 64, 74, 90
     SINK = 40
 
@@ -433,16 +435,17 @@ class C602(Cold):
 
     def play(s, f):
         q = {}
-        for n, b, x, y, z, a in (("hide", s.A, 0.70, 0.95, 0.40, 60), ("hide2", s.B, 0.30, 0.45, 0.74, 110), ("hide3", s.C, 0.30, 0.10, 1.10, 82)):
-            u = np.clip((f - b + 9) / 9, 0, 1)
-            q[n] = dict(at=(x, y, 1.3 * (1 - u * u) + 0.01), turn=(-30 * (1 - u), 24 * (1 - u), a), flat=0.15 + 0.7 * float(ease((f - b + 1) / 10)), size=z)
+        # each comes off the back of its wearer, on this side of it. The largest is seen only when it is already falling
+        for n, b, x0, x, y, top, z, a in (("hide", s.A, 0.92, 0.70, 0.95, 0.28, 0.40, 60), ("hide2", s.B, 0.26, 0.30, 0.45, 0.50, 0.74, 110), ("hide3", s.C, 0.30, 0.30, 0.10, 1.30, 1.10, 82)):
+            u = float(np.clip((f - b + 9) / 9, 0, 1))
+            q[n] = dict(at=(lerp(x0, x, u), y, top * (1 - u * u) + 0.01), turn=(-30 * (1 - u), 24 * (1 - u), a), flat=0.15 + 0.7 * float(ease((f - b + 1) / 10)), size=z)
         go = float(np.clip((f - s.LIFT) / (s.DOWN_ - s.LIFT), 0, 1))
         press = path([(0, [0]), (s.DOWN_ - 1, [0]), (s.DOWN_ + 4, [1]), (s.DOWN_ + 12, [0.4]), (108, [0.4])], f)[0]
         up = 0.22 * math.sin(math.pi * go) ** 0.8 + 0.13 * float(sm(0.45, 1.0, go))
         q["bear"] = stay("stand", -0.72 + 0.10 * float(ease((f - s.LIFT - 2) / 18)), -0.12, 90, neck=(-16, 0, 0), z=-0.03 * press, coat=1.0 if f < s.C - 9 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.C + 22) / 13)), 0.0),
                          paws=((0, 0, 0, 0), (0, -0.40 * float(ease(go)), up, 30 * math.sin(math.pi * go) - 6 * go), (0, 0, 0, 0), (0, 0, 0, 0)))  # fmt: skip
-        q["elder"] = stay("stand", 0.24, 0.55, 90, neck=(-20, 0, 0), coat=1.0 if f < s.B - 9 else 0.0, hood=0.0, slip=(-0.5 * float(ease((f - s.B + 20) / 11)), 0.0))
-        q["badger"] = stay("stand", 0.98, 1.05, 82, neck=(-4, 0, 0), coat=1.0 if f < s.A - 9 else 0.0, hood=0.0, slip=(-0.5, 0.0))
+        q["elder"] = stay("stand", 0.24, 0.55, 90, neck=(-20, 0, 0), coat=1.0 if f < s.B - 9 else 0.0, hood=0.0, slip=(-0.75 * float(np.clip((f - s.B + 22) / 13, 0, 1)) ** 2, 0.0))
+        q["badger"] = stay("stand", 0.98, 1.05, 82, neck=(-4, 0, 0), coat=1.0 if f < s.A - 9 else 0.0, hood=0.0, slip=(-0.75 * float(np.clip((f - s.A + 22) / 13, 0, 1)) ** 2, 0.0))
         return q
 
     def over(s, a, f):

@@ -277,12 +277,12 @@ def wolves():  # 5
 
 def fleeces():  # 6, 7
     blow(at("c601"), at("c701"), -37, 260, 0.5)
-    for c, f, d, big, dB, pan in (("c601", 17, 0.55, 1.1, -21, 0.0), ("c602", 2, 0.4, 0.8, -25, -0.6), ("c602", 24, 0.4, 0.6, -25, 0.6), ("c602", 53, 0.5, 1.8, -20, 0)):
+    for c, f, d, big, dB, pan in (("c601", 8, 0.75, 1.1, -21, 0.0), ("c602", 0, 0.4, 0.8, -25, 0.6), ("c602", 15, 0.6, 0.6, -24, 0.1), ("c602", 53, 0.5, 1.8, -20, 0)):
         near.add(at(c, f), pad((0, slide(d, 40 + f)), (0.05, cloth(d, 8, 40 + f, big))), dB, pan)  # it slides off over a back
     near.add(at("c601", 28), fump(1.0, 21), -15, -0.3)  # the sound this film turns on
     near.add(at("c601", 60), pad((0, fump(0.8, 27)), (0, crunch(1.2, 8))), -19, 0.4)  # a paw on what it was
-    near.add(at("c602", 11), fump(0.75, 22), -18, -0.6)
-    near.add(at("c602", 33), fump(0.6, 23), -18, 0.6)
+    near.add(at("c602", 11), fump(0.75, 22), -18, 0.5)
+    near.add(at("c602", 33), fump(0.6, 23), -18, 0.1)
     near.add(at("c602", 63), pad((0, fump(1.9, 24)), (0, boom(1.6, 70, 26, 0.2))), -13, 0)
     near.add(at("c602", 90), pad((0, crunch(2.2, 9)), (0, boom(0.9, 66, 28, 0.25))), -15, 0.1)
     # something breathes, a long way up

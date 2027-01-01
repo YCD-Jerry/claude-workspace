@@ -12,7 +12,7 @@ DAY = dict(LIGHT["gold"], sun=SUNDIR, key=(1.13, 1.03, 0.86), sky=(0.78, 0.79, 0
 DIM = dict(LIGHT["night"], sun=SUNDIR, key=(0.58, 0.67, 0.86), sky=(0.45, 0.54, 0.75), skydir=(-0.2, 0.1, -1), amb=(0.37, 0.45, 0.65), dark=(0.25, 0.32, 0.50), rim=(168, 190, 224), ink=(20, 20, 36), inklit=(40, 40, 60))
 CLEAR = dict(DAY, key=(1, 1, 1), sky=(1, 1, 1), amb=(1, 1, 1), dark=(1, 1, 1), rim=None)  # for glass: one flat tone, lines, highlights
 JUGX, LIFT = -1.33, 1.19
-HOME = dict(at=(0.95, 0, 0), turn=(0, 0, 28))
+HOME = dict(at=(0.99, 0, 0), turn=(0, 0, 36))
 CURTAIN = ((20, 300), (262, 300), (250, 1505), (40, 1505))
 
 
@@ -136,13 +136,13 @@ class Sill(Scene):
         blob = lambda m, x, y, p, q, t=-1: cv2.ellipse(m, (int(x * 16), int(y * 16)), (max(int(p * z * 16), 1), max(int(q * z * 16), 1)), 0, 0, 360, 1, t, cv2.LINE_AA, 4)
         for n, hit in enumerate(hits):
             e, m = f - hit, np.zeros((H, W), np.float32)
-            x = top[0] + (-3, 2, 0, 4, -2, 1)[n % 6] * z
+            x, own = top[0] + (-3, 2, 0, 4, -2, 1)[n % 6] * z, (0.95, 1.12, 0.84, 1.18, 0.9, 1.04)[n % 6]  # no two alike
             if -9 <= e < 0:
                 u = ease((e + 10) / 10)
-                blob(m, x, top[1] + 13 * u * z, 20 * u, 27 * u)
+                blob(m, x, top[1] + 13 * u * z, 20 * u * own, 27 * u * own)
             elif 0 <= e < fall:
                 y = top[1] + 24 * z + (low[1] - top[1] - 24 * z) * ((e + 0.5) / fall) ** 1.8
-                c, t = 18 * z, (40 + 5 * e) * z
+                c, t = 18 * z * own, (40 + 5 * e) * z * own
                 q = [(x + c * math.sin(b) * (1 if math.cos(b) < 0.45 else ((1 - math.cos(b)) / 0.55) ** 0.35), y - c * math.cos(b) if math.cos(b) < 0.45 else y - t * (math.cos(b) - 0.45) / 0.55 - 0.45 * c) for b in np.linspace(0, 2 * math.pi, 48)]
                 cv2.fillPoly(m, [np.int32(np.array(q) * 16)], 1.0, cv2.LINE_AA, 4)
             if m.any():
@@ -156,14 +156,15 @@ class Sill(Scene):
                 u = (e - lag) / 20
                 if 0 <= u < 1:
                     m = np.zeros((H, W), np.float32)
-                    R = 20 + 270 * (1 - (1 - u) ** 1.7)
+                    R = 20 + 270 * own * (1 - (1 - u) ** 1.7)
                     blob(m, x, low[1], R, R * flat, 6 if u < 0.4 else 4)
                     a = over(a, lit, m * (1 - u) ** 0.8 * g)
             if e < 7:
-                for dx, hh in ((-34, 46), (30, 62), (5, 88)):
+                g = np.random.default_rng(40 + n)
+                for dx, hh in zip(g.uniform(-48, 48, 2 + n % 3), g.uniform(38, 96, 4) * own):
                     u = (e + 1) / 8
                     m = np.zeros((H, W), np.float32)
-                    blob(m, x + dx * (0.5 + u) * z, low[1] - 4 * hh * z * u * (1 - u), 10 - 4 * u, 10 - 4 * u)
+                    blob(m, x + dx * (0.5 + u) * z, low[1] - 4 * hh * z * u * (1 - u), (10 - 4 * u) * own, (10 - 4 * u) * own)
                     a = over(a, dark, m)
         return a
 
@@ -190,7 +191,7 @@ class C02(Sill):
 
     HORIZON, DOWN = None, 37
     LOOK, BLUR = (334, 1215, 1.85), 5
-    DROPS = (38, 50, 62, 74)
+    DROPS = (28, 36, 43, 49, 55, 60, 65, 74)  # faster and faster
     MORNING = (0.28, 0.45)
     FLY = ("kettle",)
     G, V, START = 34.0, 1.5, 9  # the fall is slower than it would be: this film is about that
@@ -212,10 +213,10 @@ class C02(Sill):
         return pouring(s.aimat(f) + [-d[0] * t, -d[1] * t, h + 0.16 * (1 - ease((f + 3) / 14))], tilt, 20)
 
     def level(s, f):
-        return 0.0 if f < 44 else 0.07 + 0.05 * ease((f - 46) / 30)
+        return 0.0 if f < 35 else 0.07
 
     def between(s, a, name, f):
-        return s.drops(a, f, s.level(f) or 0.05, s.DROPS, 7, f > 52) if name == "server" else a
+        return s.drops(a, f, s.level(f) or 0.05, s.DROPS, 7, f > 62) if name == "server" else a
 
     def stream(s, f):
         """the water that has left the spout, newest first: every drop goes on from where the spout was then"""
@@ -234,7 +235,7 @@ class C02(Sill):
     def play(s, st, f):
         g = s.aimat(f)
         u = ease((f - 14) / 52, "out")
-        s.ware(st, s.level(f), spread=ease((f - 43) / 10, "out") * 0.98 + 0.02, wet=u, foam=u, pour=(g[0] - JUGX, g[1]))
+        s.ware(st, s.level(f), spread=0.12 + 0.72 * ease((f - 34) / 44), wet=u, foam=u, pour=(g[0] - JUGX, g[1]))
         st.pose("kettle", s.kettle(f))
 
     def over(s, a, f):
@@ -269,10 +270,10 @@ class C03(Sill):
     HORIZON, DOWN = None, 13
     LOOK, BLUR = (286, 1424, 3.3), 7
     MORNING = (0.62, 0.90)
-    DROPS, FALL = (3, 15, 27, 39, 51), 7  # one on every beat
+    DROPS, FALL = (3, 14, 28, 38, 51), 7  # about one to a beat, never quite
 
     def level(s, f):
-        return 0.34 + 0.12 * f / s.n
+        return 0.25 + 0.05 * f / s.n
 
     def play(s, st, f):
         s.ware(st, s.level(f), wet=1, foam=1)
@@ -282,12 +283,13 @@ class C03(Sill):
         return name != "kettle"
 
     def between(s, a, name, f):
-        return s.drops(a, f, s.level(f), (-9, *s.DROPS, 63), s.FALL) if name == "server" else a
-
-    def over(s, a, f):
-        x, y = s.px(JUGX, 0, LIFT + 0.90)
-        a = wisp(a, x - 90, y, f + 60, 420, 62, 4, 0.9, s.air(f))
-        return wisp(a, x + 120, y, f + 20, 380, 52, 7, 0.8, s.air(f))
+        if name == "server":
+            return s.drops(a, f, s.level(f), (-9, *s.DROPS, 63), s.FALL)
+        if name == "dripper":  # the steam comes up behind the near rim
+            x, y = s.px(JUGX, 0, LIFT + 0.86)
+            a = wisp(a, x - 90, y, f + 60, 440, 62, 4, 0.9, s.air(f))
+            a = wisp(a, x + 120, y, f + 20, 400, 52, 7, 0.8, s.air(f))
+        return a
 
 
 @cut("c04", 96)
@@ -298,13 +300,13 @@ class C04(Sill):
     MOVE = [(0, (540, 985, 1.055)), (96, (540, 960, 1.0))]
 
     def play(s, st, f):
-        s.ware(st, 0.66, wet=1, foam=1)
+        s.ware(st, 0.54, wet=1, foam=1)
         st.pose("kettle", HOME)
 
     def over(s, a, f):
         u = ease((f - 8) / 40)
         b = beams((-160, 120), 47, 26, f / 24, seed=4, reach=2300, soft=16) * (1 - 0.75 * patch((283, 222), (916, 222), (916, 1412), (262, 1412), soft=30))
-        a = screen(a, b[..., None] * np.float32([1, 0.86, 0.58]) * 0.42 * u)
+        a = screen(a, b[..., None] * np.float32([1, 0.86, 0.58]) * 0.55 * u)
         a = screen(a, fx.motes(f / 24, 70)[..., None] * b[..., None] * np.float32([1, 0.92, 0.74]) * 1.4 * u)
         x, y = s.px(JUGX, 0, LIFT + 0.80)
         a = wisp(a, x - 30, y, f + 40, 600, 46, 3, 1.0, s.air(f))
@@ -317,4 +319,4 @@ class C04(Sill):
 
 @functools.lru_cache(1)
 def lettering():
-    return title("慢一点，刚刚好", 86, "LXGW WenKai:style=Regular:weight=80", 0.562, 0.262, 0.06)
+    return title("慢一点，刚刚好", 78, "LXGW WenKai:style=Regular:weight=80", 0.562, 0.262, 0.06)

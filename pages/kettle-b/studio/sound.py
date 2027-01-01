@@ -37,8 +37,8 @@ out.add(at("c01", 26), chirp(2, 4), -27, 0.5)
 w0, w1 = at("c02", cuts.C02.START + 2), at("c03", 4)
 near.bed(w0, w1, lambda s: pour(w1 - w0, s), -19, 0.16)
 near.add(at("c02", cuts.C02.START - 7), cloth(0.25, 5, 3, 0.8), -32, 0.5)
-for i, h in enumerate(cuts.C02.DROPS[:3]):
-    room_.add(at("c02", min(h + 7, 71)), drop((1080, 1180, 1120)[i]), -23, -0.15)
+for i, h in enumerate(cuts.C02.DROPS[:-1]):
+    room_.add(at("c02", min(h + 7, 71)), drop((1080, 1180, 1120)[i % 3]), -27 + 0.8 * i, -0.15)
 for i, h in enumerate(cuts.C03.DROPS):
     room_.add(at("c03", h + cuts.C03.FALL), drop((640, 1060, 940, 820, 1060)[i]), -15.5, -0.1)
 for t, k, l, p in ((6, 1, -26, 0.6), (30, 3, -25, -0.6), (62, 0, -27, 0.3), (74, 1, -28, 0.7)):

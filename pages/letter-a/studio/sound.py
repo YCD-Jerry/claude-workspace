@@ -164,7 +164,7 @@ def home():
     near.add(at("c2", 60), knock(1400, 0.12, 3), -19, -0.1)
     near.add(at("c2", 63), knock(1500, 0.10, 4), -23, -0.1)
     near.add(at("c3", 2), cloth(0.4, 7, 9, 0.9), -27, 0.2)
-    near.add(at("c3", 24), cloth(1.3, 6, 11, 0.45), -27, 0)
+    near.add(at("c3", 14), cloth(1.7, 6, 11, 0.45), -27, 0)
     near.add(at("c3", 58), knock(1250, 0.10, 5), -25, 0)
     near.add(at("c3", 62), pop(190, 150, 0.10), -23, 0)  # it is straight
     near.add(at("c3", 74), cloth(0.6, 6, 12, 0.5), -29, 0)
@@ -178,7 +178,7 @@ def home():
 def back():
     near.bed(at("d1"), at("d1b"), lambda s: surf(4, s, 3.0) + 0.5 * wind(4, 420, s), -27, 0.2)
     air.add(at("d1", 2), horn(1.3, 92), -17, 0.5)
-    near.add(at("d1"), cloth(2.4, 12, 14, 0.8), -25, 0.3)
+    near.add(at("d1"), cloth(2.4, 12, 14, 0.8), -20, 0.3)
     air.add(at("d1", 34), mew(31, 3), -23, -0.5)
     near.bed(at("d1b"), at("d2"), lambda s: surf(4, s), -28, 0.3)
     for k in range(4):
@@ -188,7 +188,7 @@ def back():
     near.add(at("d1b", 43), boom(0.18, 200, 110, 0.5), -21, 0.3)  # down with the suitcase
     near.add(at("d1b"), cloth(2.3, 10, 15, 0.6), -28, 0.4)
     air.add(at("d1b", 30), mew(33, 2), -27, 0.1)
-    room.bed(at("d2"), at("d2", 168), lambda s: surf(5, s), -34, 0.4)
+    room.bed(at("d2"), at("d2", 192), lambda s: surf(5, s), -34, 0.4)
     near.add(at("d2", 24), creak(0.35, 14, 30, 1.8, 11, 0.03), -24, -0.1)
     near.add(at("d2", 60), step(4), -23, -0.1)
     near.add(at("d2", 60), cloth(0.15, 9, 17, 0.5), -26, -0.1)

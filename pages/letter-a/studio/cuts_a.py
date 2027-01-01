@@ -13,12 +13,13 @@ ALT = "海边小村的女孩给在大城市上班的爸爸寄了一封信。信�
 @cut("a1", 60)
 class A1(Village):
     """morning. she runs home along the lane, a red ribbon flying from her hand"""
-    CAST, LAYERS = (girl, ribbon), ("girl ribbon",)
+    CAST, LAYERS = (girl, ribbon, postbox), ("postbox", "girl ribbon")
     AT, M = (290, 872), 84
     MOVE = [(0, (1115, 628, 1.20)), (14, (1100, 633, 1.21)), (60, (640, 700, 1.48))]
 
     def play(s, st, f):
         t = f / 24
+        st.pose("postbox", dict(at=s.on(1235, 905), turn=(0, 0, -6), door=0))  # the same green box as in a4
         x0, y0, _ = s.on(1640, 1012)
         x1, y1, _ = s.on(285, 872)
         u = ease(min(max(f / 54, -0.3), 1), "") if f < 54 else 1
@@ -57,7 +58,7 @@ class A2(Home):
         st.pose("girl", p)
         lay_ = up(f, 2, 12, "in")  # the book comes down on her head
         tap = 0.014 * abs(math.sin((f - 14) * 0.55)) * (14 < f < 26)
-        z = lerp(TALL + 0.09, TALL + 0.004, lay_) + tap
+        z = lerp(TALL + 0.045, TALL + 0.004, lay_) + tap
         push = 0.0
         off = up(f, 42, 56)
         if f < 60:
@@ -75,7 +76,7 @@ class A2(Home):
             q = np.array(st.at(*g.palm["R"], "girl"))
             st.pose("book", dict(at=tuple(q + np.array(lerp((-0.06, 0.06, -0.03), (0.0, -0.03, -0.10), ease(k)))), turn=(0, lerp(60, 78, k), -20 * k)))
         # the ribbon lies round her neck; then it hangs from the red line to the floor: exactly so long
-        D_ = [st.at("neck", q, "girl") for q in ((0.060, -0.085, -0.26), (0.062, -0.095, -0.18), (0.060, -0.085, -0.09), (0.056, -0.040, 0.0), (0.030, 0.035, 0.03), (-0.030, 0.035, 0.03), (-0.056, -0.040, 0.0), (-0.060, -0.085, -0.10), (-0.060, -0.095, -0.22), (-0.056, -0.085, -0.34))]
+        D_ = [st.at("neck", q, "girl") for q in ((0.060, -0.100, -0.24), (0.062, -0.100, -0.18), (0.060, -0.085, -0.09), (0.056, -0.040, 0.0), (0.030, 0.035, 0.03), (-0.030, 0.035, 0.03), (-0.056, -0.040, 0.0), (-0.060, -0.085, -0.10), (-0.066, -0.118, -0.20), (-0.070, -0.145, -0.30))]
         D_ = np.stack([np.interp(np.linspace(0, 9, 28), np.arange(10), [q[i] for q in D_]) for i in range(3)], 1)
         k, hang = up(f, 70, 84), up(f, 80, 88)
         v = np.linspace(0, 1, 28)
@@ -212,7 +213,7 @@ class A5(Lane):
             p = change(p, turn_, (f - 40) / 20, 1.7)
         man = st.cast["postman"]
         A = (s.BOX[0] + 0.08, -0.24, 0.80)
-        B = (0.72, -0.48, 1.26)
+        B = (0.76, -0.48, 1.00)
         C = (s.BIKE[0] - 0.64, -0.24, 1.06)
         D = (s.BIKE[0] - 0.64, -0.20, 0.92)
         h = lerp(A, B, up(f, 4, 18)) if f < 40 else lerp(lerp(B, C, up(f, 42, 62)), D, up(f, 62, 70))

@@ -1,6 +1,6 @@
 """In town, and the way back."""
 
-from cast import OLD, boxes, dad, ghost, girl, letter, mark, paper, post, rail, ribbon, stub, suitcase
+from cast import OLD, boxes, dad, ghost, girl, letter, mark, paper, post, postbox, rail, ribbon, stub, suitcase
 from cuts_b import Deck
 from places import *
 
@@ -128,8 +128,8 @@ class C3(Flat):
     def play(s, st, f):
         t = f / 24
         man = st.cast["dad"]
-        rise = up(f, 20, 62)
-        top = lerp(0.30, TALL, rise) + 0.012 * math.sin((f - 62) * 0.9) * math.exp(-max(f - 62, 0) / 6) * (f > 62)
+        rise = up(f, 0, 62)
+        top = lerp(0.42, TALL, rise) + 0.012 * math.sin((f - 62) * 0.9) * math.exp(-max(f - 62, 0) / 6) * (f > 62)
         pat = sum(math.sin(math.pi * min(max((f - a) / 12, 0), 1)) for a in (136, 152))
         palmz = path([(40, 0.55), (58, OLD[2] + 0.02), (76, OLD[2] + 0.02), (92, TALL + 0.03), (204, TALL + 0.03)], f) - 0.030 * pat
         soft_ = up(f, 168, 186)
@@ -217,7 +217,7 @@ class D1(Deck):
 @cut("d1b", 60)
 class D1b(Village):
     """the same lane as on the first morning. Somebody comes up it with a suitcase, and out of the blue door she runs"""
-    CAST, LAYERS = (girl, dad, suitcase, ribbon), ("girl", "dad case ribbon")
+    CAST, LAYERS = (girl, dad, suitcase, ribbon, postbox), ("postbox", "girl", "case dad ribbon")
     AT, M = (290, 872), 92
     MOVE = [(0, (1000, 690, 1.40)), (20, (980, 695, 1.42)), (72, (925, 765, 1.74))]
 
@@ -239,13 +239,14 @@ class D1b(Village):
         p = reach(man, p, "R", (here[0] - 0.42, here[1] + 0.34, 1.02), open_, grip=-0.3)
         st.pose("dad", p)
         drop = up(f, 38, 44, "in")
-        hand_ = np.array(st.at(*man.palm["L"], "dad"))
+        st.pose("postbox", dict(at=s.on(1235, 905), turn=(0, 0, -6), door=0))
+        hand_ = np.array(st.at(*man.palm["R"], "dad"))
         if f <= 38:
-            s.case = hand_ + [0.02, -0.03, -0.47]
+            s.case = hand_ + [0.02, 0.03, -0.47]
         q = getattr(s, "case", np.array([x1 + 0.3, y1 - 0.2, 0.3]))
         st.pose("case", dict(at=(q[0], q[1], max(q[2], 0.02) * (1 - drop)), turn=(0, 0, -6)))
-        h = st.at(*man.palm["R"], "dad")
-        st.pose("ribbon", dict(line=flag(h, (1, 0.1, 0.10), t, L=1.05, n=16, amp=0.10), wide=0.065))
+        h = st.at(*man.palm["L"], "dad")
+        st.pose("ribbon", dict(line=flag(h, (1, -0.15, 0.10), t, L=1.05, n=16, amp=0.10), wide=0.065))
         a, b = s.on(262, 862), s.on(905, 968)
         r = math.hypot(b[0] - a[0], b[1] - a[1])
         g = gait(t - 0.55, "run", TALL, speed=r / 2.1, heading=deg(a, b), stop=3.0, to=None, at=(a[0], a[1], 0)) if f > 13 else dict(STAND, at=(a[0], a[1], 0), turn=(0, 0, 60))
@@ -259,7 +260,7 @@ class D1b(Village):
         return gulls(a, f, (1060 - 34 * t, 330, 40, -1, 0), (930 - 30 * t, 400, 30, -1, 21))
 
 
-@cut("d2", 168)
+@cut("d2", 192)
 class D2(Home):
     """the post. This time it is his hand. She cheats a little, he presses her down; then the line may wait"""
     CAST, LAYERS = (girl, post, mark, dad, ribbon, suitcase), ("post mark ribbon girl dad", "case")
@@ -288,6 +289,9 @@ class D2(Home):
         palm_ = TALL + 0.03 + 0.05 * toe
         swayx = 0.012 * math.sin(t * 1.9) * hug
         g, p = add(g, torso=(0, 1.5 * math.sin(t * 1.9) * hug, 0)), add(p, torso=(0, -1.5 * math.sin(t * 1.9) * hug, 0))
+        held = 1 - up(f, 8, 20)  # she has pinned it to the red line herself, and lets go
+        if held > 0:
+            g = reach(kid, g, "R", (-0.20, -0.145, TALL - 0.03), held, grip=0.6, elbow=(-0.8, -0.6, -0.2))
         st.pose("girl", g)
         gone = 0.27 * ease(min(1, max(0, (f - s.HUG) / 14)))
         on_head = lerp((0.03 + gone, -0.05, palm_), (0.17, -0.28, 0.86), hug)

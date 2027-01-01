@@ -69,6 +69,16 @@ class Puppet:
         return s.fk(s.solve(pose, s))
 
 
+def prop(name, *parts, live=None):
+    """a thing that does not act: prop("cup", mesh); in parts prop("jug", ("glass", a), ("lid", b)). live: {name: f(W, pose) -> M}, made anew for every pose.
+    Its pose: at, turn, size, or M, a whole matrix: that of a joint, rig.between, people.on"""
+    place = lambda q, pup: {"root": q["M"] if "M" in q else T(*q.get("at", (0, 0, 0)), *q.get("turn", (0, 0, 0)), s=q.get("size", 1.0))}
+    parts = [q if isinstance(q, tuple) else (f"part{i}", q) for i, q in enumerate(parts)]
+    p = Puppet(name, {"root": (None, (0, 0, 0))}, [(n, "root", m) for n, m in parts], live, place)
+    p.rest = dict(at=(0, 0, 0), turn=(0, 0, 0))
+    return p
+
+
 def limbs(P, W, pose, base, joints, l1, l2, target, turned, pole, x=1):
     """write one arm or leg into the pose: base joint, (upper, lower, end) joint names, bone lengths, where the end shall be and how it is turned (world)"""
     a, b, c = joints

@@ -14,6 +14,9 @@ import os
 N = os.environ.setdefault("THREADS", str(os.cpu_count() or 4))
 for k, v in (("OMP_WAIT_POLICY", "PASSIVE"), ("HF_HUB_DISABLE_PROGRESS_BARS", "1"), ("NUMBA_NUM_THREADS", N)):
     os.environ.setdefault(k, v)
+MODELS = os.path.expanduser(os.environ.get("PAINTER_MODELS", "~/.cache/anime-painter"))
+if os.path.exists(f"{MODELS}/painter.ok"):  # everything is here: do not ask the internet about it
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import atexit, glob, hashlib, json, sys, time, traceback
 import numpy as np
 import torch
@@ -21,7 +24,6 @@ from numba import njit, prange
 from PIL import Image
 from comp import R, PAINT, at_work
 
-MODELS = os.path.expanduser(os.environ.get("PAINTER_MODELS", "~/.cache/anime-painter"))
 TE, VAE = f"{MODELS}/qwen3-4b", f"{MODELS}/zimage/split_files/vae/ae.safetensors"
 Q8 = f"{MODELS}/zimage-q8/z-image-turbo-Q8_0.gguf"  # 7 GB instead of 12: beside a drawing worker the full weights did not fit and were read from disk again at every step
 NOISE = [1, 0.93, 0.84, 0.71, 0.53, 0.28]  # from nothing to a painting. Nine steps, as the model's makers say, look no better

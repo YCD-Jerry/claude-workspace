@@ -105,6 +105,7 @@ class A2(A1):
 | 大片花纹 | `m.skin` 按位置分色 |
 | 眼、嘴、字 | `m.brush` + `dab` / `pen`，按像素画，放多大都不锯齿 |
 
+- **不会演戏的东西一行上镜头**：杯、信、球、伞、车，`prop("cup", 网格)`，几块拼的 `prop("jug", ("glass", a), ("lid", b))`；姿势写 `at`、`turn`、`size`，或一整个矩阵 `M`。有会转会弯的关节才要 `Puppet`。
 - **`pid` 换号就多一条墨线**。接缝、面板、花瓣靠它；`smooth=True` 的材质折起来也不出线（皮肤、布）。
 - 描线用深一档的同色，不用黑：`ink=`。
 - `kind`：`flat` 平涂，`enamel` 旧漆，会起斑生锈（新瓷器、新搪瓷用 `polish` 或 `flat`），`iron` 锈铁，`metal` 一道硬高光，`leaf` 三四种绿，`inside` 永远在暗里（嘴、管内），`glow` 自己发光，`polish` 擦亮的铜壶、釉、漆：几道硬边的亮带，`glass` 透明，看得见后面和里面的东西。样子见 [`people.jpg`](people.jpg) 最后一行。
@@ -153,8 +154,9 @@ from people import POSES, add, change, gait, on, reach
 p = gait(t, "walk", 1.5, heading=90, stop=1.2, to=(0, 0, 0))                 # walk run sneak；1.5 是身高，和 person 的 size 一样；stop 之后 0.6 秒才站定
 p = change(p, dict(POSES["wave"], turn=(0, 0, 40)), (t - 1.8) / .6)          # stand sit floor kneel crouch sleep wave point hold cheer bow think hide call
 p = add(p, head=(-12, 0, 0), smile=.6, hand_R=(.05 * math.sin(t * 11), 0, 0))
-st.pose("nana", p); st.pose("nana", reach(st.cast["nana"], p, "R", (.4, -.3, .9), ease((t - 3) / .5)))   # 手伸到世界里的这一点：拿、按、牵
-st.pose("straw", on(st.cast["nana"]))                                        # 手里的东西放在 st.at(*st.cast["nana"].palm["R"], "nana")
+st.pose("nana", p); st.pose("nana", reach(st.cast["nana"], p, "R", (.4, -.3, .9), ease((t - 3) / .5)))   # 手伸到世界里的这一点：拿、按、牵、端到嘴边，肘自己放对
+st.pose("straw", on(st.cast["nana"]))
+st.pose("cup", dict(at=st.at(*st.cast["nana"].palm["R"], "nana"), turn=(-30, 0, 0)))                     # 手里的东西；她的嘴在 st.at(*st.cast["nana"].mouth, "nana")
 ```
 
 - 头发 short bob long pony braids bun crown（秃顶留一圈）none；上衣 shirt sweater dress coat；下身 trousers shorts skirt；还有 `heads` 几头身、`build` 胖瘦、`age`、`stoop`、`beard`、`scarf`、`socks`。
@@ -181,7 +183,7 @@ st.pose("straw", on(st.cast["nana"]))                                        # �
 - 晚到：头比身子晚，尾比头晚（正弦里减相位，或 `motion.at(..., lag=)`）。
 - 眨眼、张嘴、看向哪里：`path([(帧, 值), ..], f)` 平滑走过关键帧，不会冲过头；`snap` 直接跳过去，第三个数是用几帧跳到：转头小动物 5，大的 10，一格就转过去像断了脖子。
 - 循环的动作（游、飞、走）先挑最后一帧的姿势，再倒推相位：定格的那张要最好看。
-- 道具换手、抛接、被风吹走：道具自己是一个 `Puppet`，位置用 `rig.between(A, B, u, high=.6, spin=(0, 0, 360))`，从一个挂点到另一个，能带弧线和旋转（帽子见 `girl-hat`，灯笼见 `lantern-whale` 的 `C03`）。换手只用四五帧，交完给绳子一阵短风，自然有余摆。落到头上、桌上的，先到正上方再落下，斜着来会穿过去。
+- 道具换手、抛接、被风吹走：道具自己是一个 `prop`，位置用 `M=rig.between(A, B, u, high=.6, spin=(0, 0, 360))`，从一个挂点到另一个，能带弧线和旋转（帽子见 `girl-hat`，灯笼见 `lantern-whale` 的 `C03`）。换手只用四五帧，交完给绳子一阵短风，自然有余摆。落到头上、桌上的，先到正上方再落下，斜着来会穿过去。
 - 被打中、摔倒、甩飞：先定住 2–3 帧让人看清碰到了，再飞；落地弹一下，滚半圈，起来慢。
 - 全身同时停就死了。停的时候留一样东西在动：布、须、草、烟。
 - 抖动分开写：角度用度，位置用米。两段骨头的手臂会把 2 厘米放大成 20 度的甩动。

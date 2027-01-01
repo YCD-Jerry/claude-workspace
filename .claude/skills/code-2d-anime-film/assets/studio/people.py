@@ -664,10 +664,10 @@ GAITS = dict(walk=(0.84, 0.60, 1.02, 0.045, 0.012, 3), run=(1.75, 0.34, 0.64, 0.
 
 
 def add(pose, **more):
-    """a little on top of a pose: add(p, head=(0, 0, -40), smile=.5)"""
+    """a little on top of a pose: add(p, head=(0, 0, -40), smile=.5). Only eyes are set, not added: 0 shuts them, 1 is open, -.3 narrows them"""
     p = dict(pose)
     for k, v in more.items():
-        p[k] = tuple(np.add(p.get(k, (0, 0, 0)), v)) if np.ndim(v) else p.get(k, 0.0) + v
+        p[k] = tuple(np.add(p.get(k, (0, 0, 0)), v)) if np.ndim(v) else v if k == "eyes" and v >= 0 else p.get(k, float(k == "eyes")) + v
     return p
 
 
@@ -756,22 +756,25 @@ def change(a, b, u, size=1.5):
     return dict(q, feet=tuple(P), at=tuple(at + go * e), turn=tuple(t0 + (t1 - t0) * e))
 
 
-def reach(pup, pose, side, where, u=1.0, palm=None, grip=None):
+def reach(pup, pose, side, where, u=1.0, palm=None, grip=None, elbow=None):
     """the hand goes to a place in the world: at u 0 it is where the pose has it, at 1 it is there, and it is the palm that lies on it, not the wrist. palm: the way the palm looks, (0, 0, -1) to
-    lay it on a head, (0, 0, 1) to hold something out. Only the arm moves: whoever stands too far away has to step nearer or bend first"""
-    q, K, h = dict(pose), pup.K, "hand_" + side
+    lay it on a head, (0, 0, 1) to hold something out. elbow: the way it points; by itself it is behind a hand that hangs, under one that is held out, in front under one that is up.
+    Only the arm moves: whoever stands too far away has to step nearer or bend first"""
+    q, K, h, e = dict(pose), pup.K, "hand_" + side, "elbow_" + side
     if palm is not None:
         q["face_" + side] = tuple(np.array(palm, float) * u)
     if grip is not None:
         q["grip_" + side] = lerp(pose.get("grip_" + side, 0.0), grip, u)
     j, off = pup.palm[side]
-    full = dict(q, **{"face_" + side: palm} if palm is not None else {})
+    full, out = dict(q, **{"face_" + side: palm} if palm is not None else {}), 0.35 if side == "L" else -0.35
     for _ in range(4):  # the palm turns with the arm, so step by step
+        d = unit(K["hands0"][side] + full.get(h, (0, 0, 0)) - K["chest0"] - pup.J["ua" + side][1])
+        full[e] = elbow or (out, 0.3 - d[2], d[1] - 0.5)
         W = pup.world(full)
         d = np.asarray(where, float) - (W[j] @ np.append(off, 1))[:3]
         a = (np.linalg.inv(W["chest"]) @ np.append(W[j][:3, 3] + d, 1))[:3]
         full[h] = tuple(a + K["chest0"] - K["hands0"][side])
-    q[h] = tuple(lerp(pose.get(h, (0, 0, 0)), full[h], u))
+    q[h], q[e] = tuple(lerp(pose.get(h, (0, 0, 0)), full[h], u)), tuple(lerp(pose.get(e, (out, 1.0, -0.35)), full[e], u))
     return q
 
 

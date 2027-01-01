@@ -544,10 +544,10 @@ GAITS = dict(
 
 
 def add(pose, **more):
-    """a little on top of a pose: add(p, head=(0, 0, -40), z=.01, ears=.5)"""
+    """a little on top of a pose: add(p, head=(0, 0, -40), z=.01, ears=.5). Only eyes are set, not added: 0 shuts them, 1 is open, -.3 narrows them"""
     p = dict(pose)
     for k, v in more.items():
-        p[k] = tuple(np.add(p.get(k, (0, 0, 0)), v)) if np.ndim(v) else p.get(k, 0.0) + v
+        p[k] = tuple(np.add(p.get(k, (0, 0, 0)), v)) if np.ndim(v) else v if k == "eyes" and v >= 0 else p.get(k, float(k == "eyes")) + v
     return p
 
 

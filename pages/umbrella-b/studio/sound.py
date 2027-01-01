@@ -38,7 +38,6 @@ for i, f in enumerate((4, 12, 19, 27, 34, 40)):
 near.add(at("c06", 20), creak(0.35, 12, 20, 2.4, 3, 0.03), -28, 0.1)
 near.add(at("c06", 31), creak(0.55, 10, 22, 2.2, 6, 0.03), -23, 0.1)
 near.add(at("c06", 32), cloth(0.6, 6, 9, 0.8), -25, 0.0)
-near.add(at("c07", 52), creak(0.4, 10, 20, 2.3, 7, 0.03), -26, 0.0)
 
 if __name__ == "__main__":
     mix([near, road])

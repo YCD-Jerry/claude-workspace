@@ -35,6 +35,9 @@ def nana():
         return g
 
     p.live[key] = trunk
+    mat("nana shine", (238, 235, 233), smooth=True, rim=False)  # 白头发的高光压暗，不然像落了雪
+    BUN, TIE, k = c_("nana bun", (214, 210, 210), ink=(104, 100, 106)), c_("nana tie", (150, 84, 92)), p.K["r"]
+    p.parts.append(("bun", "head", M().join(sphere(0.56 * k, BUN, 1), T(0, 1.10 * k, 1.34 * k)).join(torus(0.50 * k, 0.09 * k, TIE, 2), T(0, 0.90 * k, 1.18 * k, rx=-50))))  # 从背后也看得见的发髻
     p.poses = [dict(POSES["hold"], wet=1.0), dict(STAND, wet=0.5)]
     p.close = ("head", (0, 0, 0), 0.62)
     return p

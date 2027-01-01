@@ -291,15 +291,14 @@ class Home(Rain):
 
 @cut("c07", B[36] - B[30])
 class C07(Home):
-    """背影，往亮着灯的家走。伞又慢慢歪过去，又被轻轻推回来"""
+    """背影，往家走。伞是正的，孙子往奶奶身边靠了靠"""
 
     LOOK = (980, 660, 1.35)
-    MOVE = [(0, (960, 540, 1.04)), (90, (960, 530, 1.0))]
+    MOVE = [(0, (960, 560, 1.12)), (90, (960, 540, 1.0))]
 
     def play(s, st, f):
-        lean = 3 + 15 * up(f, 20, 42) - 14 * up(f, 52, 64)
-        push = up(f, 44, 52) * (1 - up(f, 66, 76))
-        s.pair(st, f, (0.30, 0.9, 0), 178, lean=lean, wet=1.0, push=push, apart=0.50 - 0.07 * up(f, 62, 78), n=dict(head=(0, 0, 8 + 14 * up(f, 62, 72))), b=dict(head=(-4, 0, -24 * push - 6)))
+        near = up(f, 18, 50)  # 伞正了，就走近一点，两个人都淋不着
+        s.pair(st, f, (0.30, 0.6, 0), 178, lean=3, wet=1.0, apart=0.50 - 0.10 * near, n=dict(head=(3 * near, 4 * near, 20 * near)), b=dict(head=(-5 * near, -7 * near, -14 * near)))
 
     def after(s, a, f):
         return a * (1 - 0.92 * up(f, s.n - 14, s.n))

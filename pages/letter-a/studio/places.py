@@ -107,8 +107,10 @@ class Home(Scene):
     DARK, EDGE = 0.26, ((0, 818), (W, 818))
 
     def under(s, a, f):
+        if s.PIC != "room":
+            return a
         x, y, z = s.LOOK
-        return photo(a, (760 - x) * z + W / 2, (430 - y) * z + H / 2, z) if s.PIC == "room" else a  # always on the same spot of the wall
+        return photo(a, (760 - x) * z + W / 2, (430 - y) * z + H / 2, z)  # always on the same spot of the wall
 
 
 class Flat(Home):

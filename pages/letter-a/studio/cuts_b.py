@@ -322,7 +322,7 @@ class B6(Ride):
         brake = up(f, 46, 54)
         st.pose("van", dict(at=(0.5 * up(f, 0, 50), 0, 0), roll=s.way(f), nod=0.9 * brake + 0.25 * math.sin(f * 0.9), sink=0.012 * math.sin(f * 1.1)))
         q = lerp(1.0, 0.25, up(f, 46, 66))  # its red end is caught in the door at the back
-        st.pose("ribbon", dict(line=flag((-2.58 + 0.5 * up(f, 0, 50), 0.0, 1.62), (-1, 0, -0.1 - 1.6 * (1 - q)), f / 24, L=0.62, n=14, amp=0.07 * q + 0.01, side=(0, 0, 1)), knot=False, wide=0.085, side=(0, 1, 0)))
+        st.pose("ribbon", dict(line=flag((-2.58 + 0.5 * up(f, 0, 50), 0.0, 1.95), (-1, 0, 0.02 - 1.6 * (1 - q)), f / 24, L=1.05, n=18, amp=0.10 * q + 0.01, side=(0, 0, 1)), knot=False, wide=0.13, side=(0, 1, 0)))
 
     def under(s, a, f):
         L = []

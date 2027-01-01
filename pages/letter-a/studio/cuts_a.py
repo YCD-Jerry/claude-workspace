@@ -6,7 +6,7 @@ from cast import OLD, SLOT, bike, book, cap, girl, letter, mark, paper, pencil, 
 from people import on
 from places import *
 
-TITLE, LANG, POSTER = "量身高", "zh-CN", ("c03", 150)
+TITLE, LANG, POSTER = "量身高", "zh-CN", ("c3", 150)
 ALT = "海边小村的女孩给在大城市上班的爸爸寄了一封信。信坐邮递员的自行车、渡轮、火车、邮车到了城里。爸爸拆开，掉出来一条红丝带，坠着贝壳：丝带正好和女孩现在一样高。"
 
 
@@ -167,7 +167,7 @@ class A4(Lane):
             p = change(p, dict(STAND, at=to, turn=(0, 0, 96)), (f - 22) / 12, TALL)
             hop_ = 0.012 * math.sin(f * 0.9) * (44 < f < 66)
             p = dict(p, feet=tuple((a, b, c + 0.0, d + 34 * toe) for a, b, c, d in p["feet"]))
-            p = add(p, hips=(0, -0.02 * toe, 0.046 * toe + hop_ * 0.3), torso=(4 * toe, 0, 0), head=(-20 * toe, 0, -10 + 46 * up(f, 80, 87)))
+            p = add(p, hips=(0, -0.02 * toe, 0.046 * toe + hop_ * 0.3), torso=(4 * toe, 0, 0), head=(-20 * toe, 0, -10 - 62 * up(f, 80, 87)))
         p = add(p, smile=0.5 + 0.5 * up(f, 74, 80), wide=0.5 * up(f, 82, 88), eyes=blink(f, 30, 80), look=(-0.2, 0.6 * toe))
         g = st.cast["girl"]
         st.pose("girl", p)
@@ -202,7 +202,7 @@ class A5(Lane):
         st.pose("bike", dict(at=s.BIKE, turn=(0, 0, 90), crank=20))
         g = dict(STAND, at=(-0.20, -0.15, 0), turn=(0, 0, 80), smile=0.8, head=(-10, 0, -14), look=(-0.2, 0.3), eyes=blink(f, 14, 58))
         wave = up(f, 50, 58)
-        g = add(g, hand_R=(-0.08 * wave, (-0.19 + 0.06 * math.sin(f * 0.8)) * wave, 0.58 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
+        g = add(g, hand_R=(-0.10 * wave, (-0.04 + 0.15 * math.sin(f * 0.8)) * wave, 0.80 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
         st.pose("girl", g)
         P0 = np.array([1.08, -0.22, 0])
         bow = 1 - up(f, 6, 18)

@@ -264,7 +264,7 @@ class D2(Home):
     """the post. This time it is his hand. She cheats a little, he presses her down; then the line may wait"""
     CAST, LAYERS = (girl, post, mark, dad, ribbon, suitcase), ("post mark ribbon girl dad", "case")
     LOOK = (1120, 630, 1.30)
-    MOVE = [(0, (930, 500, 1.10)), (70, (960, 520, 1.03)), (168, (960, 530, 1.0))]
+    MOVE = [(0, (930, 500, 1.10)), (70, (960, 526, 1.03)), (168, (960, 540, 1.0))]
     HUG = 92
 
     def play(s, st, f):
@@ -303,7 +303,7 @@ class D2(Home):
         # the room fades, the ribbon on its post is the last to be seen
         red = np.clip((a[..., 0] - np.maximum(a[..., 1], a[..., 2]) - 0.30) * 8, 0, 1)
         red[:, :690] = red[:, 810:] = 0
-        box = (slice(896, 956), slice(700, 795))
+        box = (slice(884, 943), slice(700, 795))
         red[box] = np.maximum(red[box], np.clip((a[box][..., 0] - 0.74) * 12, 0, 1))  # and its shell
         red[:, :640] = red[:, 800:] = 0
         return a + (np.float32((1.0, 0.95, 0.85)) - a) * (up(f, 144, 158) * (1 - cv2.GaussianBlur(red, (0, 0), 1.0)))[..., None]

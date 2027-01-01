@@ -6,7 +6,7 @@ Flat poster gouache, bright colours. Light always from the upper left. Everythin
 import sys
 from comp import H, W
 
-STYLE = " Mid-century travel poster in flat matte gouache, large simple shapes with clean edges, few colours, bright and cheerful: turquoise, coral, warm yellow, cream, fresh green. No gradients, no outlines, slight dry-brush texture at the edges. Painted right into all four corners. No people, no animals, no vehicles, no boats, no lettering, no text, no border."
+STYLE = " Mid-century travel poster in flat matte gouache, large simple shapes with clean edges, few colours, bright and cheerful: turquoise, coral, warm yellow, cream, fresh green. No gradients, no outlines, slight dry-brush texture where two shapes meet. The scene runs on past every side of the picture. No people, no animals, no vehicles, no boats, no lettering, no text, no border, no frame."
 
 
 def brief(text, seed, w=1152 if W > H else 640, h=640 if W > H else 1152, style=STYLE, **k):
@@ -30,8 +30,10 @@ BRIEFS = {
         w=1536,
     ),
     "sea": brief(
-        "View over the open sea at noon on a bright summer day. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The lower half is calm flat water, completely open and empty. The sea is two flat bands, deep teal blue at the horizon and bright turquoise nearer. On the horizon several small rounded green islands in two or three flat greens, paler with distance, one with tiny white houses with coral roofs. The upper half is a light blue sky with big simple cream cumulus clouds, sunlight from the upper left.",
+        "View over the open sea at noon on a bright summer day. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The lower half is calm flat water, completely open and empty. The sea is three flat level bands: deep teal blue at the horizon, then teal, then bright turquoise nearest and widest. On the horizon several small rounded green islands in two or three flat greens, paler with distance, one with tiny white houses with coral roofs. The upper half is a light blue sky with big simple cream cumulus clouds floating high, clear blue sky between them and the islands, sunlight from the upper left.",
         9,
+        init="sea_layout.png",
+        noise=[0.7, 0.55, 0.3],
     ),
     "rail": brief(
         "Side view of wide countryside on a sunny summer afternoon. A long low railway viaduct of pale stone with many round arches crosses the whole picture from the left edge to the right edge, perfectly level and straight, its flat empty top exactly across the middle of the picture. Below and in front of it patchwork fields: yellow rapeseed, fresh green rice, a small blue river, a few round trees. Behind it rounded green hills and far blue mountains, paler with distance. Light yellow-blue sky with big simple cream clouds, sunlight from the upper left. No train, no wires, no poles.",

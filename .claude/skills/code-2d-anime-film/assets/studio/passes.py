@@ -18,7 +18,7 @@ class Obj:
     """hidden: not there at all. casts: throws a shadow. seen: False for things that only throw a shadow (leaves out of frame)"""
 
     def __init__(s, name, index):
-        s.name, s.index, s.W, s.hidden, s.casts, s.seen, s.N, s.skin, s.brush = name, index, np.eye(4), False, True, True, None, None, None
+        s.name, s.index, s.W, s.hidden, s.casts, s.seen, s.N, s.skin, s.brush, s.flesh = name, index, np.eye(4), False, True, True, None, None, None, None
 
     @property
     def location(s):
@@ -117,7 +117,7 @@ def add(name, m, index, op=None):
     q, t, c, p, rd = m.faces()
     nq, nt = len(q), len(t)
     o = Obj(name, index)
-    o.skin, o.brush = m.skin, m.brush
+    o.skin, o.brush, o.flesh = m.skin, m.brush, m.flesh
     F = np.full((nq + nt, 4), -1, np.int32)
     F[:nq] = q
     F[nq:, :3] = t
@@ -470,7 +470,7 @@ def _light(WP, NN, NG, CL, S, M, tx, L, out):
 
 def render():
     """dict of images: z distance, n normal, sn drawing normal, op place on the object, wp place in the world, cls material, pid panel, oid object,
-    rnd luck, ed distance to the nearest seam, up how open to the sky, lit 1 where the sun reaches; eye: to the right, up, towards the camera, in the world"""
+    rnd luck, ed distance to the nearest seam, up how open to the sky, lit 1 where the sun reaches; eye: to the right, up, towards the camera, in the world; at: where the camera stands"""
     cam, k, W, H, sh = _S["cam"]
     cx, cy, cw, ch = _S["crop"]
     s = _S["pct"] / 100
@@ -585,6 +585,8 @@ def render():
         wp=r(WP),
         px=1 / (W * k * s),
         eye=cam[:, :3],
+        at=eye,
         skin={o.index: o.skin for o in vis if o.skin},
         brush={o.index: o.brush for o in vis if o.brush},
+        flesh={o.index: o.flesh for o in vis if o.flesh},
     )

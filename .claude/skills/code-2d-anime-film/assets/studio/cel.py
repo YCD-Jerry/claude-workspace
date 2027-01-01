@@ -86,8 +86,9 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         sun=(0.16, 0.30, -0.94),
         cast=0.0,
         key=(0.94, 0.95, 0.94),
-        amb=(0.70, 0.74, 0.80),
-        dark=(0.54, 0.59, 0.67),
+        amb=(0.76, 0.78, 0.82),  # little contrast: an arm in the shade is still the arm of that sweater
+        dark=(0.64, 0.67, 0.73),
+        deep=-0.90,
         rim=None,
         ink=(44, 42, 50),
         inklit=(70, 60, 60),
@@ -95,7 +96,7 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         fol=(0.92, 0.98, 0.98),
         leafrnd=0.45,
         leafrim=False,
-        term=-0.30,
+        term=-0.50,  # the light comes from straight above, along arms and legs: at -.3 a patch of shade came and went on them with every step
     ),
     dusk=dict(
         sun=(0.86, 0.30, -0.22),
@@ -697,7 +698,7 @@ def paint(d, scene, scale, boil=0):
     wv = wv.reshape(h, w)
     s = scene.get("soft", 3.2) * scale
     key = ((ndl + wv * scene.get("wander", 0.22)) > scene.get("term", 0.12)) & ((d["lit"] > 1e-4) | (scene.get("cast", 1.0) < 0.5))
-    B, isle = A & ~fol, min((scene.get("isle", 6.0) * s) ** 2, 0.01 * v.sum())
+    B, isle = A & ~fol, min((scene.get("isle", 8.0) * s) ** 2, 0.01 * v.sum())
     key = np.where(fol, key, calm(nblur(key.astype(np.float32), v, s) > 0.5, B, isle))
     deep = calm(nblur(((ndl + wv * 0.25) < scene.get("deep", -0.62)).astype(np.float32), v, s) > 0.5, B, isle)
     # colour patches: wear, and materials that lie on others. Borders come out round, as a loaded brush leaves them
@@ -803,7 +804,7 @@ def paint(d, scene, scale, boil=0):
     for i, f in d.get("brush", {}).items():  # eyes, mouths, emblems
         m = (oid == i) & A
         if m.any():
-            C[m] = f(d["op"][m], C[m], lum[m], d["z"][m] * d["px"], scene)
+            C[m] = f(d["op"][m], C[m], lum[m], d["z"][m] * d["px"], {**scene, "at": d.get("at")})
     return C, A.astype(np.float32), dict(key=key, deep=deep, ndl=ndl, cc=cc, fol=fol, glow=glow, flat=flat, clear=clear)
 
 
@@ -877,8 +878,31 @@ def _wash(C, A, d, zone, scale, k, paper=(250, 245, 234)):
     return C
 
 
+def crumbs(d, scale):
+    """takes out what peeps past a silhouette as a few loose pixels, the tip of a lock behind a cheek: it would flicker beside the figure. Small things that stand alone, and the dashes of a thin string, stay"""
+    n, lab, st, _ = cv2.connectedComponentsWithStats((d["cls"] > 0).astype(np.uint8), connectivity=8)
+    m = int(6 * scale)
+    for i in np.flatnonzero(st[1:, 4] < 10 * scale * scale) + 1:
+        x, y, w, h = st[i, :4]
+        q = np.s_[max(y - m, 0) : y + h + m, max(x - m, 0) : x + w + m]
+        f = lab[q] == i
+        o = d["oid"][q][f][0]
+        if not ((d["oid"][q] == o) & (d["cls"][q] > 0) & ~f).any() and ((d["oid"] == o) & (d["cls"] > 0)).sum() > 60 * st[i, 4]:
+            d["cls"][q][f] = 0
+
+
+def dirt(E, scale):
+    """takes out the short line that hangs free inside a form, where a fold is just deep enough at one spot. A chin is drawn or it is not: two dashes on the throat are dirt"""
+    n, lab, st, _ = cv2.connectedComponentsWithStats((E > 0).astype(np.uint8), connectivity=8)
+    short = np.hypot(st[:, 2], st[:, 3]) < 16 * scale
+    short[0] = False
+    short[lab[(E > 0) & (np.abs(E - 0.85) > 0.01) & (np.abs(E - 0.45) > 0.01)]] = False  # a border is a border, however short
+    E[short[lab]] = 0
+
+
 def cel(d, scene, scale, boil=0):
     """the finished drawing: RGB 0..255, alpha, extras, all at pass resolution. scale: pass pixels per picture pixel"""
+    crumbs(d, scale)
     d["pid"] = d["pid"].astype(np.float32)
     for i, f in d.get("skin", {}).items():
         m = d["oid"] == i
@@ -886,18 +910,22 @@ def cel(d, scene, scale, boil=0):
             d["cls"][m], d["pid"][m] = f(d["op"][m].astype(np.float64), d["cls"][m], d["pid"][m])
     fol = np.isin(KIND, (4, 5))
     cls = d["cls"].astype(np.int32)
+    one, first = d["oid"].astype(np.int32), {}
+    for i, k in d.get("flesh", {}).items():
+        one[d["oid"] == i] = first.setdefault(k, i)
     E = _edges(
         d["z"],
         d["n"],
         cls,
         d["pid"],
-        d["oid"].astype(np.int32),
+        one,
         fol,
         SMOOTH,
         scene.get("zthr", 0.0045),
         scene.get("crease", 0.74),
         scene.get("leafink", 1.0),
     )
+    dirt(E, scale)
     C, A, x = paint(d, scene, scale, boil)
     if scene.get("rim") is not None:
         dx, dy, wpx = scene["rimdir"]

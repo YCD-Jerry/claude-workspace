@@ -204,7 +204,9 @@ def crisp(a, s):
 
 @functools.lru_cache(12)
 def bg(name, w=W, h=H):
-    """a painting, filled to w x h, floats"""
+    """a painting, filled to w x h, floats. "-road": the same turned left to right"""
+    if name[:1] == "-":
+        return np.ascontiguousarray(bg(name[1:], w, h)[:, ::-1])
     p = next((p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name}.{e}")), None)
     if not p:
         if not LOOK and WANT is None:
@@ -323,7 +325,7 @@ def grid(name, *pts):
     if name.startswith(("/", "work")):
         a = cv2.imread(name)
     else:
-        p = [p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name}.{e}")]
+        p = [p for e in ("png", "jpg") if os.path.exists(p := f"{PAINT}/{name.lstrip('-')}.{e}")]
         a = (bg(name, across(*cv2.imread(p[0]).shape[:2]) if p else W, H)[..., ::-1] * 255).astype(np.uint8).copy()
     q, w = a.copy(), a.shape[1]
     for x in range(0, w, 100):

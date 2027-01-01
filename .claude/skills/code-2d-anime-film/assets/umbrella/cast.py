@@ -19,7 +19,7 @@ def soak(p, side, top):
         e[x * q[:, 0] < 0.014 + 0.010 * np.sin(q[:, 2] * 55)] = -1  # the other half stays dry
         return (e > 0) * 1 + (e > 0.014) * 1
 
-    return dye(p, "top", where, tuple(0.78 * v for v in top), tuple(0.56 * v for v in top))
+    return dye(p, "top", where, tuple(np.multiply(top, (0.83, 0.77, 0.87))), tuple(np.multiply(top, (0.65, 0.56, 0.70))))  # wet cloth is not grey, its own colour grows deeper
 
 
 LILAC = (198, 174, 204)
@@ -31,10 +31,10 @@ def granny():
 
 
 def boy():
-    p = person("boy", **dict(BOY, size=1.14, heads=4.7, top=("shirt", (250, 246, 234)), legs=("shorts", (66, 96, 146)), shoes=(232, 232, 226)))
+    p = person("boy", **dict(BOY, size=1.14, heads=4.7, top=("shirt", (250, 246, 234)), legs=("shorts", (66, 96, 146)), shoes=(112, 128, 150)))
     BAG, FLAP, STRAP = c("bag", (244, 190, 72)), c("bag flap", (222, 156, 54)), c("bag strap", (206, 138, 48))
-    b = M().join(rbox(0.205, 0.100, 0.230, 0.040, BAG, 0), T(0, 0.118, -0.012)).join(rbox(0.155, 0.040, 0.095, 0.018, BAG, 2), T(0, 0.172, -0.062))
-    b.join(rbox(0.212, 0.108, 0.085, 0.034, FLAP, 3), T(0, 0.120, 0.070))
+    b = M().join(rbox(0.205, 0.100, 0.265, 0.040, BAG, 0), T(0, 0.118, 0.008)).join(rbox(0.155, 0.040, 0.095, 0.018, BAG, 2), T(0, 0.172, -0.055))
+    b.join(rbox(0.212, 0.108, 0.085, 0.034, FLAP, 3), T(0, 0.120, 0.106))  # higher than his shoulders: from the front too one sees that he has it
     for x in (1, -1):
         way = spline([(0.058, 0.085, 0.090), (0.064, 0.040, 0.118), (0.066, -0.020, 0.108), (0.066, -0.066, 0.050), (0.070, -0.070, -0.010), (0.088, -0.030, -0.070), (0.084, 0.070, -0.098)], 6)
         b.join(tube(way * [x, 1, 1], 0.011, STRAP, 5, 8))
@@ -47,7 +47,7 @@ SPAN, SHAFT = 0.62, 0.84  # of the umbrella: half its width, and from the hand t
 
 def umbrella():
     """its origin is the place where it is held, its shaft is +Z"""
-    RED, DEEP, IN, STEEL, WOOD = c("canopy", (222, 86, 62)), c("canopy b", (206, 70, 52)), c("canopy inside", (172, 74, 64), shade=(0.92, 0.84, 0.86)), c("steel", (122, 122, 130)), c("handle", (132, 86, 58))
+    RED, DEEP, IN, STEEL, WOOD = c("canopy", (222, 86, 62)), c("canopy b", (206, 70, 52)), c("canopy inside", (164, 64, 58), kind="inside"), c("steel", (122, 122, 130)), c("handle", (132, 86, 58))
     n, k = 8, 9
     a = -np.linspace(0, 2 * np.pi, n * k, endpoint=False)
     u = np.linspace(0.02, 1, 12)[:, None]
@@ -89,10 +89,11 @@ SILL = 0.40  # how high its floor is at the door
 
 
 def bus():
-    """an old country minibus, its nose towards -Y. Its door, on its right, slides back along the side: pose["door"] 0..1. pose["roll"]: how far the wheels have gone, pose["nod"]: degrees"""
+    """an old country minibus, its nose towards -Y. Its door, on its right, folds inwards in two leaves: pose["door"] 0..1. pose["roll"]: how far the wheels have gone, pose["nod"]: degrees"""
     CREAM, TEAL, BAND, GLASS, SHINE, DIM, RUB, TYRE, HUB, LAMP, TAIL = (
         c("bus cream", (238, 228, 202)), c("bus teal", (82, 134, 128)), c("bus band", (212, 110, 74)), c("bus glass", (120, 146, 160)), c("bus shine", (176, 198, 204)), c("bus dim", (84, 80, 88), kind="inside"),
         c("bus rubber", (70, 72, 80)), c("bus tyre", (62, 62, 70)), c("bus hub", (176, 178, 180)), c("bus lamp", (255, 236, 180), kind="glow"), c("bus tail", (206, 70, 56)))  # fmt: skip
+    WALL, FAR, SEAT, RAIL, SOMEBODY = c("bus wall", (150, 142, 140), kind="inside"), c("bus far pane", (212, 228, 230), kind="inside"), c("bus seat", (104, 124, 132), kind="inside"), c("bus rail", (232, 178, 66)), c("bus people", (96, 116, 130))
     L, B = 2.8, 1.05
     prism = lambda P, z0, z1, pid: M().join(plate(P, z1 - z0, CREAM, pid, bev=0.02), T(0, 0, (z0 + z1) / 2, rx=-90))
     arc = lambda cx, cy, r, a0, a1: [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.radians(np.linspace(a0, a1, 7))]
@@ -101,7 +102,9 @@ def bus():
     full = arc(B - 0.3, -L + 0.3, 0.3, -90, 0) + far + arc(-B + 0.25, L - 0.25, 0.25, 90, 180) + arc(-B + 0.3, -L + 0.3, 0.3, 180, 270)
     WHEELS = (-1.02, 1.75)
     m = M().join(prism(low, SILL - 0.08, 2.16, 0)).join(prism(full, 2.16, 2.50, 0)).join(rbox(2 * B - 0.06, 2 * L - 0.10, 0.26, 0.12, CREAM, 1, wob=0), T(0, 0, 2.52))
-    m.join(rbox(0.76, DOOR[1] - DOOR[0], 0.05, 0.01, RUB, 9, wob=0), T(-B + 0.39, sum(DOOR) / 2, SILL - 0.03))
+    m.join(rbox(0.76, DOOR[1] - DOOR[0], 0.05, 0.01, RUB, 9, wob=0), T(-B + 0.39, sum(DOOR) / 2, SILL - 0.03)).join(rbox(0.26, 0.70, 0.05, 0.02, RUB, 8, wob=0), T(-B - 0.05, sum(DOOR) / 2, 0.22))  # the floor, and a step that hangs under it
+    [m.join(rbox(0.10, 0.05, 0.16, 0.01, RUB, 8, wob=0), T(-B + 0.02, sum(DOOR) / 2 + y, 0.29)) for y in (-0.26, 0.26)]
+    m.join(tube([(-B + 0.16, DOOR[1] - 0.10, SILL), (-B + 0.16, DOOR[1] - 0.10, 2.10)], 0.018, RAIL, 7, 10))
     wins = [(-1.42, -0.46), (-0.34, 0.62), (0.74, 1.66), (1.78, 2.56)]
 
     def paint(P, cls, pid):
@@ -112,9 +115,14 @@ def bus():
         for i, (a, b) in enumerate(wins):
             slant = (y * 0.8 + z + 0.3 * i) % 0.9  # two bright stripes across every pane
             f = side & (y > a) & (y < b) & (z > 1.24) & (z < 2.0)
-            col, q = np.where(f, np.where((slant < 0.16) | (slant > 0.80), SHINE, GLASS), col), np.where(f, 30 + i, q)
+            e, tall = y - (a + b) / 2 - 0.12 * (-1) ** i, 1.56 + 0.05 * (i % 2)  # somebody sits at every window
+            who = (np.hypot(e, (z - tall) * 0.85) < 0.105) | (np.hypot(e / 0.23, (z - 1.26) / 0.24) < 1)
+            col, q = np.where(f, np.where((slant < 0.16) | (slant > 0.80), SHINE, np.where(who & (i != 2), SOMEBODY, GLASS)), col), np.where(f, 30 + i, q)
         for f, k, i in ((front & (z > 1.16) & (z < 2.10), GLASS, 40), *((side & (np.hypot(y - w, z - 0.42) < 0.54), DIM, 41) for w in WHEELS), (hole, DIM, 42)):
             col, q = np.where(f, k, col), np.where(f, i, q)
+        back = hole & (x > -B + 0.70)  # through the open door: the wall on the other side, its window, a seat
+        pane, seat = (z > 1.22) & (z < 1.98) & (abs(y - sum(DOOR) / 2) < 0.34), (z < 1.10) & (y > sum(DOOR) / 2 - 0.02) & (y < DOOR[1] - 0.06)
+        col, q = np.where(back, np.select([pane, seat], [FAR, SEAT], WALL), col), np.where(back, np.select([pane, seat], [43, 44], 45), q)
         return np.where(cls == CREAM, col, cls), np.where(cls == CREAM, q, pid)
 
     m.skin = paint
@@ -122,16 +130,21 @@ def bus():
     m.join(rbox(0.07, 0.16, 0.22, 0.03, TAIL, 13, wob=0), T(-B + 0.07, L - 0.12, 0.80))
     m.join(rbox(2 * B + 0.04, 0.16, 0.20, 0.05, RUB, 14, wob=0), T(0, -L, 0.45))
     m.join(tube([(-B + 0.1, -L + 0.12, 2.16), (-B - 0.16, -L - 0.14, 2.10), (-B - 0.18, -L - 0.16, 1.92)], 0.014, RUB, 15, 8)).join(rbox(0.06, 0.13, 0.30, 0.03, RUB, 16, wob=0), T(-B - 0.18, -L - 0.16, 1.80))
-    d = M().join(plate([(DOOR[0], SILL - 0.06), (DOOR[1], SILL - 0.06), (DOOR[1], 2.18), (DOOR[0], 2.18)], 0.05, CREAM, 50), T(rz=90, x=-B - 0.03))
+    half = (DOOR[1] - DOOR[0]) / 2
 
-    def leaf(P, cls, pid):
-        y, z = P[:, 1], P[:, 2]
-        a, b = y.min(), y.max()
-        f = (y > a + 0.11) & (y < b - 0.11) & (z > 1.14) & (z < 2.04)
-        col = np.where(z < 0.98, TEAL, np.where(z < 1.06, BAND, CREAM))
-        return np.where(f, np.where((y * 0.8 + z) % 0.9 < 0.16, SHINE, GLASS), col), np.where(f, 51, pid)
+    def leaf(x):
+        """half of the door, from its hinge along x"""
+        d = M().join(plate([(min(0, x * half), SILL - 0.06), (max(0, x * half), SILL - 0.06), (max(0, x * half), 2.18), (min(0, x * half), 2.18)], 0.04, CREAM, 50), T(rz=90))
 
-    d.skin = leaf
+        def skin(P, cls, pid):
+            y, z = P[:, 1] * x, P[:, 2]
+            f = (y > 0.07) & (y < half - 0.07) & (z > 1.14) & (z < 2.04)
+            col = np.where(z < 0.98, TEAL, np.where(z < 1.06, BAND, CREAM))
+            return np.where(f, np.where((P[:, 1] * 0.8 + z) % 0.9 < 0.16, SHINE, GLASS), col), np.where(f, 51, pid)
+
+        d.skin = skin
+        return d
+
     wheel = M().join(lathe([(0.001, -0.10), (0.20, -0.10), (0.25, -0.115), (0.40, -0.11), (0.42, -0.07), (0.42, 0.10), (0.001, 0.10)], 40, TYRE, smooth=False))
 
     def hub(P, cls, pid):
@@ -139,19 +152,20 @@ def bus():
         return np.where((r < 0.24) & ~((abs(r - 0.15) < 0.03) & (np.cos(a * 6) > 0.5)), HUB, TYRE), np.where(r < 0.24, 3, pid)
 
     wheel.skin = hub
-    J = {"root": (None, (0, 0, 0)), "body": ("root", (0, 0, 0)), "door": ("body", (0, 0, 0)), **{f"w{i}": ("root", (-B + 0.06, w, 0.42)) for i, w in enumerate(WHEELS)}}
+    J = {"root": (None, (0, 0, 0)), "body": ("root", (0, 0, 0)), **{f"d{i}": ("body", (-B - 0.02, y, 0)) for i, y in enumerate(DOOR)}, **{f"w{i}": ("root", (-B + 0.06, w, 0.42)) for i, w in enumerate(WHEELS)}}
 
     def solve(q, pup):
-        u = float(q.get("door", 0.0))  # first out a little, then back along the side
+        u = float(q.get("door", 0.0))
         r = math.degrees(q.get("roll", 0.0) / 0.42)
         return {
             "root": T(*q.get("at", (0, 0, 0)), *q.get("turn", (0, 0, 0))),
             "body": T(0, 0, q.get("sink", 0.0), rx=q.get("nod", 0.0)),
-            "door": T(-0.05 * min(1.0, u * 5), 0.86 * max(0, (u - 0.1) / 0.9), 0),
+            "d0": T(rz=-84 * u),
+            "d1": T(rz=84 * u),
             **{f"w{i}": T(rx=r) @ T(ry=90) for i in (0, 1)},
         }
 
-    p = Puppet("bus", J, [("body", "body", m), ("door", "door", d), ("w0", "w0", wheel), ("w1", "w1", wheel)], {}, solve)
+    p = Puppet("bus", J, [("body", "body", m), ("d0", "d0", leaf(1)), ("d1", "d1", leaf(-1)), ("w0", "w0", wheel), ("w1", "w1", wheel)], {}, solve)
     p.rest = dict(at=(0, 0, 0), turn=(0, 0, 0))
     p.poses = [dict(door=1.0), dict(door=0.5)]
     return p

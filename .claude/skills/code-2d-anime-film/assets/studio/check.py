@@ -9,7 +9,8 @@ python check.py seams [cuts]       the last picture of every cut beside the firs
 python check.py pages [step]       the whole film in order on a few numbered pages, work/look/page_*.png: for somebody who has never seen it
 with finished frames:
 python check.py pops [cuts]        drawings that jump out of the flow, and frozen stretches
-python check.py swing [cuts]       parts that swing back and forth between drawings: a trembling joint, two versions of one cel
+python check.py swing [cuts]       parts that swing back and forth between drawings: a trembling joint, a flickering shade, two versions of one cel -> work/look/swing_c04.png, where it is, in red:
+                                   a body that bobs as it walks is right, anything else is not
 python check.py sweep c03 [6]      a whole cut on one page, every 6th frame -> work/look/sweep.png: after any change to a character look at every cut like this, not only at the place you changed
 python check.py stills 7 6         names six frames of the film by chance (seed, how many): open them one by one, full size
 python check.py strip c02 20 6 [2 [x,y,w,h]]   six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here; with a box, only that part
@@ -43,7 +44,7 @@ def pops(*cuts):
 
 
 def swing(*cuts):
-    """optical flow between drawings on twos: the share of the picture that turns round by more than 6 px and comes back"""
+    """optical flow between drawings on twos: the share of the picture that turns round by more than 6 px and comes back. Where it is much, a page shows the drawing between its neighbours, that share in red"""
     for c in cuts or film.CUTS:
         F = files(c)[::2]
         p = grey(F[0])
@@ -54,14 +55,19 @@ def swing(*cuts):
             p = q
         a, b = np.array(V[:-1]), np.array(V[1:])
         na, nb = np.linalg.norm(a, axis=-1), np.linalg.norm(b, axis=-1)
-        s = (((a * b).sum(-1) < -0.35 * na * nb - 1e-6) & (np.minimum(na, nb) > 1.6)).mean((1, 2)) * 100
-        top = np.argsort(-s)[:6]
-        print(
-            c,
-            "mean %.1f %%  worst (frame, share):" % s.mean(),
-            [(int(i) * 2 + 2, round(float(s[i]), 1)) for i in top if s[i] > 1] or "none",
-            flush=True,
-        )
+        m = ((a * b).sum(-1) < -0.35 * na * nb - 1e-6) & (np.minimum(na, nb) > 1.6)
+        s = m.mean((1, 2)) * 100
+        top = [int(i) for i in np.argsort(-s)[:6] if s[i] > 1]
+        rows, page = [], f"{R}/look/swing_{c}.png"
+        for i in [i for i in top if s[i] > 3][:4]:
+            L = [cv2.resize(cv2.imread(f), (W // 3, H // 3), interpolation=cv2.INTER_AREA) for f in F[i : i + 3]]
+            red = cv2.resize(m[i].astype(np.uint8), (W // 3, H // 3), interpolation=cv2.INTER_NEAREST) > 0
+            L[1][red] = L[1][red] * 0.5 + np.array([0, 0, 127.0])
+            [cv2.putText(q, f"{c} {2 * (i + k)}", (8, 26), 0, 0.8, (255, 255, 255), 2, cv2.LINE_AA) for k, q in enumerate(L)]
+            rows.append(np.hstack(L))
+        os.path.exists(page) and os.remove(page)
+        rows and cv2.imwrite(page, np.vstack(rows))
+        print(c, "mean %.1f %%  worst (frame, share):" % s.mean(), [(2 * i + 2, round(float(s[i]), 1)) for i in top] or "none", f"-> {page}" if rows else "", flush=True)
 
 
 def stills(seed="1", n="6"):

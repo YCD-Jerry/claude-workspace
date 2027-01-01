@@ -44,9 +44,10 @@ def picture(name, w, look, blur, tint):
 def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
     """the light of a painting, for those who stand in it: lit parts take the colour of its bright places, shaded ones that of its dark places. sun: the way the light goes, to the right, away
     from us, down; it has to agree with the painting's own shadows. None: there is no sun, clouds, rain, fog, deep shade. tint: the same as TINT. Until the painting is there it is noon"""
+    dull = 0.0 if sun else 0.4  # without a sun there is less between light and shade
     if sun is None:
-        sun, more = LIGHT["cloudy"]["sun"], {**{k: LIGHT["cloudy"][k] for k in ("cast", "term", "rim")}, "deep": -0.95, **more}
-    if not any(os.path.exists(f"{PAINT}/{pic}.{e}") for e in ("png", "jpg")):
+        sun, more = LIGHT["cloudy"]["sun"], {**{k: LIGHT["cloudy"][k] for k in ("cast", "term", "rim", "deep")}, **more}
+    if not any(os.path.exists(f"{PAINT}/{pic.lstrip('-')}.{e}") for e in ("png", "jpg")):
         return {**LIGHT["noon"], "sun": sun, **more}
     a = cv2.resize(bg(pic) * np.float32(tint or 1), (192, 108), interpolation=cv2.INTER_AREA)[38:].reshape(-1, 3).clip(1e-3, 1)
     G = np.float32([0.30, 0.59, 0.11])
@@ -58,6 +59,7 @@ def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
     hue /= hue @ G
     key = hue**0.9 * np.interp(Lb, (0.15, 0.35, 0.55, 0.75, 0.95), (0.45, 0.62, 0.84, 1.0, 1.04))
     amb = np.clip(d / Ld, 0.4, 2.2) ** 0.2 * [0.935, 0.976, 1.195] * (key @ G) * (0.42 + 0.35 * Ld / Lb)
+    amb += (key - amb) * dull
     u = float(np.clip((key @ G - 0.55) / 0.40, 0, 1))  # 0 at night, 1 by day
     mix = lambda n, m: tuple(float(x) for x in np.array(n) + (np.array(m) - n) * u)
     t = lambda v: tuple(round(float(x), 3) for x in v)
@@ -109,8 +111,10 @@ class Scene:
     # the set ---------------------------------------------------------------------------------------
     def set(s):
         """the stage with everybody on it. More of a set: st = super().set(); st.add("cart", cart()); return st"""
-        if not isinstance(s.WIDE, int) or s.WIDE < W:
-            raise ValueError(f"{s.name}: WIDE = {s.WIDE}, but that is how many pixels wide the painting is laid out, {W} or more. Words in capitals are the engine's: call your own something else")
+        for k, good, what in (("WIDE", lambda v: v >= W, f"how many pixels wide the painting is laid out, {W} or more"), ("ON", lambda v: 0 < v < 7, "how many frames a drawing stays: 1, 2 or 3")):
+            v = getattr(s, k)
+            if not (isinstance(v, int) and good(v)):
+                raise ValueError(f"{s.name}: {k} = {v}, but that is {what}. Words in capitals are the engine's: call your own something else")
         cast = type(s).CAST
         st = s.st = Stage(*[make() for make in (cast if isinstance(cast, (tuple, list)) else (cast,))], res=(s.WIDE, H))
         if s.FACE:

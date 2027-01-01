@@ -141,9 +141,9 @@ def unit(v):
 
 # mesh accumulator ---------------------------------------------------------------
 class M:
-    """tri and quad soup with per-face cls/pid/rnd and per-vertex sn, ed, up"""
+    """tri and quad soup with per-face cls/pid/rnd and per-vertex sn, ed, up. flesh: a word. Where two parts with the same one run into each other, a hand and its forearm, no line is drawn"""
 
-    skin = brush = None
+    skin = brush = flesh = None
 
     def __init__(s):
         s.V, s.sn, s.ed, s.up = [], [], [], []

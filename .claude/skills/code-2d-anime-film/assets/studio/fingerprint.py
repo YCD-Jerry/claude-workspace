@@ -97,7 +97,7 @@ def fingerprint(cut, part):
                     done.add(id(n.value))
                     walk(*q[n.attr], q)
             elif isinstance(n, ast.Constant) and isinstance(n.value, str):
-                words.add(n.value)
+                words.add(n.value.lstrip("-"))
         for n in ast.walk(node):
             if isinstance(n, ast.Name) and id(n) not in done:
                 go(m, n.id, has)

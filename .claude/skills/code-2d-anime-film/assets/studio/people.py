@@ -187,6 +187,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     ez = -0.16 - 0.05 * kid
     EYES = [on_face(x * (0.40 + 0.02 * kid), ez) for x in (1, -1)]
     LIPS, CHEEK = on_face(0, -0.74), [on_face(x * 0.56, -0.50) for x in (1, -1)]
+    ASIDE = {x: (on_face(x * 0.62, ez), on_face(x * 0.15, -0.74)) for x in (1, -1)}
     NOSE = on_face(0, -0.43)
     line = tuple(0.62 * v for v in ink)
     lash, browc = (52, 36, 40), brows or tuple(0.72 * v for v in hair[1])
@@ -201,11 +202,20 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         d = q - e[0]
         return d @ t, d @ b
 
-    def brow_(k, u, v, px, lum, pose, col=browc):
+    def features(I, scene):
+        """-> both eyes, the mouth, 0 from the front .. 1 or -1 from its left or right. Seen from the side they are a sliver, so they move towards whoever looks, as in every drawn film: a profile has a face too"""
+        if scene.get("at") is None:
+            return EYES, LIPS, 0.0
+        c = I[:3, :3] @ scene["at"] + I[:3, 3] - C
+        t, s = sm(40, 85, abs(math.degrees(math.atan2(c[0], -c[1])))), 1 if c[0] > 0 else -1
+        mix = lambda a, b, t: (lerp(a[0], b[0], t), unit(lerp(a[1], b[1], t)))
+        return [mix(e, ASIDE[x][0], t * (x == s)) for e, x in zip(EYES, (1, -1))], mix(LIPS, ASIDE[s][1], t), t * s
+
+    def brow_(k, u, v, px, lum, pose, col=browc, op=1.0):
         w, bw, t = eye[0] * r, float(pose.get("brow", 0.0)), np.linspace(-1, 1, 9)
         y = eye[1] * r + (0.25 + 0.16 * float(pose.get("wide", 0.0))) * r
         P = [((0.06 + 1.04 * i) * w, y + (0.055 * (1 - i * i) + 0.15 * bw * (0.25 + 0.75 * i) - 0.02 * abs(bw)) * r) for i in t]
-        return dab(k, pen(u, v, P, np.interp(t, (-1, -0.2, 1), (0.026, 0.033, 0.006)) * r * (1 + 0.8 * male + 0.3 * age)), px, col, lum)
+        return dab(k, pen(u, v, P, np.interp(t, (-1, -0.2, 1), (0.026, 0.033, 0.006)) * r * (1 + 0.8 * male + 0.3 * age)), px, col, lum, op)
 
     def head(W, pose):
         A = W["head"]
@@ -225,15 +235,16 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             f = q[:, 1] < C[1] - 0.2 * r
             i1 = np.flatnonzero(f)
             q, k, lum, px = q[i1], K[i1], lum[i1], px[i1]
+            eyes, lips, aside = features(I, scene)
             for (e, n), x in zip(CHEEK, (1, -1)):
                 if blush + pose.get("blush", 0.0) > 0:
                     u, v = frame(q, e, n)
                     d = (np.hypot(u / 0.19, v / 0.10) / r - 1) * 0.10 * r
                     k = dab(k, d, np.maximum(px, 0.06 * r), np.array(skin) * [1.0, 0.80, 0.76], lum, min(0.55 * blush + 0.6 * pose.get("blush", 0.0), 0.9))
                 if age:  # a fold from the nose towards the corner of the mouth
-                    u, v = frame(q, *LIPS)
+                    u, v = frame(q, *lips)
                     k = dab(k, pen(u * x, v, [(0.19 * r, 0.25 * r), (0.28 * r, 0.14 * r), (0.315 * r, 0.02 * r)], np.array((0.2, 1, 0.2)) * 0.017 * r), px, line, lum, 0.5 * age)
-            for (e, n), x in zip(EYES, (1, -1)):
+            for (e, n), x in zip(eyes, (1, -1)):
                 u, v = frame(q, e, n)
                 u = u * x  # away from the nose
                 w, hh = eye[0] * r, eye[1] * r * (1 + 0.14 * wide)
@@ -243,7 +254,9 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                 if op < 0.22:  # shut: an arc, down in sleep, up in joy
                     k = dab(k, pen(u, v, [(i * w * 1.06, glad * (1 - i * i) * 0.42 * hh - (0.25 if glad < 0 else 0.30) * hh) for i in g], np.interp(g, (-1, 0, 1), (0.016, 0.062, 0.034)) * r), px, lash)
                 else:
-                    top_, low = lid * arc(u) ** 0.85 + 0.05 * hh * u / w, -0.86 * hh * arc(u)
+                    sink = (1 - min(op, 1.0)) * hh  # its corners come down with it, the outer one further: a straight lid would sneer
+                    upper = lambda i: (lid + 0.42 * sink) * np.sqrt(np.clip(1 - i * i, 0, 1)) ** 0.85 - (0.42 + 0.20 * i) * sink + 0.05 * hh * i * min(op, 1.0)
+                    top_, low = upper(u / w), -0.86 * hh * arc(u)
                     white = np.maximum(np.maximum(v - top_, low - v), np.abs(u) - w)
                     k = dab(k, white, px, (255, 252, 246), 0.35 + 0.65 * lum if np.ndim(lum) else lum)
                     a, c = (lx * x * 0.34) * w, (lz * 0.26 + 0.03) * hh
@@ -257,20 +270,20 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                     k = dab(k, np.maximum(oval(a - x * 0.36 * iw, c + 0.42 * ih, 0.32 * iw, 0.28 * ih), white), px, (255, 255, 252))
                     k = dab(k, np.maximum(oval(a + x * 0.38 * iw, c - 0.46 * ih, 0.15 * iw, 0.13 * ih), white), px, (250, 246, 244))
                     t_ = np.linspace(-0.93, 0.97, 13)
-                    T_ = [(i * w * 1.03, lid * math.sqrt(max(1 - i * i, 0)) ** 0.85 + 0.05 * hh * i) for i in t_]
+                    T_ = [(i * w * 1.03, upper(i)) for i in t_]
                     k = dab(k, pen(u, v, [*T_, (1.22 * w, T_[-1][1] - 0.01 * hh)], np.interp(np.r_[t_, 1.2], (-0.93, -0.3, 0.5, 0.97, 1.2), (0.006, 0.044, 0.068, 0.052, 0.004)) * r * (1 - 0.35 * male)), px, lash)
                     k = dab(k, pen(u, v, [(i * w, -0.88 * hh * math.sqrt(max(1 - i * i, 0))) for i in np.linspace(-0.25, 0.92, 7)], np.array((0, 1, 1, 1, 1, 1, 0)) * 0.012 * r), px, lash, 1.0, 0.75)
                 if age:  # and the lines that laughing leaves beside the eyes
                     for c_, e_ in ((0.10, 0.34), (-0.12, -0.16)):
                         k = dab(k, pen(u, v, [(1.18 * w, c_ * hh), (1.52 * w, e_ * hh)], np.array((0.014, 0.003)) * r), px, line, lum, 0.55 * age)
-                k = brow_(k, u, v, px, lum, pose)
+                k = brow_(k, u, v, px, lum, pose, op=1 - max(-aside * x, 0))  # the far one is only crumbs on the edge of the hair
                 if tear > 0.02:
                     y = -(0.95 * eye[1] + 0.42 * tear) * r
                     d = np.minimum(np.hypot(u - 0.45 * w, v - y) - 0.075 * r, pen(u, v, [(0.45 * w, y), (0.45 * w, y + 0.22 * r)], (0.13 * r, 0.002 * r)))
                     k = dab(dab(k, d - 0.018 * r, px, (126, 152, 190)), d, px, (234, 245, 254))
             u, v = frame(q, *NOSE)
-            k = dab(k, pen(u, v, [(0.03 * r, 0.02 * r), (-0.035 * r, -0.055 * r), (0.02 * r, -0.07 * r)], np.array((0.002, 0.016, 0.004)) * r), px, line, lum, 0.8)
-            u, v = frame(q, *LIPS)
+            k = dab(k, pen(u, v, [(0.03 * r, 0.02 * r), (-0.035 * r, -0.055 * r), (0.02 * r, -0.07 * r)], np.array((0.002, 0.016, 0.004)) * r), px, line, lum, 0.8 * (1 - abs(aside)))
+            u, v = frame(q, *lips)
             w = (0.20 - 0.03 * min(gap, 0.6) + 0.05 * abs(smile)) * r
             bow = lambda s: 0.34 * smile * w * s * s  # the corners go up or down
             if gap < 0.05:
@@ -299,7 +312,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     style = hair[0]
     TEETH = np.array([0, 0.03, 0.10, 0.02, 0.07, 0.01, 0.0, 0.05, 0.16, 0.03, 0.09, 0.03, 0.14, 0.05, 0.02, 0.12, 0.04, 0.08, 0.02, 0.0, 0.01, 0.06, 0.02, 0.09, 0.03, 0.0])  # the light breaks on the strands
     hz = lambda *q: C + np.array(q, float) * r  # a place on the head, in radii from the middle of the skull
-    BUN = 0, 0.86, 0.92
+    BUN = 0, 0.60, 1.17  # high enough to be seen from the front
 
     def mop(W, pose):
         p, Y = lambda *q: at(W, "head", *hz(*q)), X(W, "head")
@@ -314,6 +327,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             L.append(ball(p(*BUN), 0.46 * R, HAIR, k=0.02 * R))
         # the face is left free, and the ears when the hair is up
         L.append(ball(p(0, -1.02, -0.62), np.array([0.80 if style != "short" else 0.90, 0.74, 1.02]) * R, HAIR, Y, k=0.05 * R, cut=True))
+        if style != "crown":  # the temples too: from the side a face reaches halfway to the ear
+            L += [ball(p(x * 0.92, -0.80, -0.44), np.array([0.50, 0.40, 0.62]) * R, HAIR, Y, k=0.05 * R, cut=True) for x in (1, -1)]
         if style in ("short", "bun", "pony", "crown", "braids"):
             L += [ball(p(x * 1.10, 0.02, -0.66), np.array([0.42, 0.50, 0.62]) * R, HAIR, Y, k=0.05 * R, cut=True) for x in (1, -1)]
         if style == "crown":
@@ -322,14 +337,15 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         fringe = {"short": ((-0.66, 0.10, 0.30), (-0.34, 0.02, 0.34), (0.0, 0.12, 0.34), (0.32, -0.02, 0.36), (0.64, 0.14, 0.28)), "crown": ()}.get(
             style, ((-0.74, -0.06, 0.28), (-0.44, 0.00, 0.32), (-0.12, -0.02, 0.34), (0.22, 0.06, 0.34), (0.52, -0.04, 0.30), (0.78, -0.08, 0.24)))
         for x, low, w in fringe:
-            a, mid, b = p(x * 0.50, -0.46, 0.72), p(x * 0.88 + 0.03, -0.90 + 0.34 * x * x, 0.56), p(x * 1.02 + 0.10, -1.08 + 0.46 * x * x, low - 0.06)
+            a, mid, b = p(x * 0.50, -0.38, 0.76), p(x * 0.88 + 0.03, -0.78 + 0.34 * x * x, 0.56), p(x * 1.02 + 0.10, -1.08 + 0.46 * x * x, low - 0.06)
             L += [limb(a, mid, 0.26 * R, w * 0.74 * R, HAIR, k=0.12 * R), limb(mid, b, w * 0.72 * R, 0.012 * R, HAIR, k=0.05 * R)]
         for x in (1, -1) if style not in ("crown", "none") else ():  # before the ears
             n = {"bob": -0.98, "short": -0.34, "bun": -0.40}.get(style, -0.86)
-            L += [limb(p(x * 0.80, -0.48, 0.30), p(x * 0.90, -0.50, (n - 0.1) / 2), 0.26 * R, 0.18 * R, HAIR, k=0.06 * R), limb(p(x * 0.90, -0.50, (n - 0.1) / 2), p(x * 0.80, -0.56, n), 0.18 * R, 0.012 * R, HAIR, k=0.04 * R)]
+            L += [limb(p(x * 0.84, -0.30, 0.34), p(x * 0.94, -0.26, (n - 0.1) / 2), 0.24 * R, 0.15 * R, HAIR, k=0.06 * R), limb(p(x * 0.94, -0.26, (n - 0.1) / 2), p(x * 0.86, -0.36, n), 0.15 * R, 0.012 * R, HAIR, k=0.04 * R)]
         if beard:
             L2 = [limb(p(x * 0.04, -1.02, -0.585), p(x * 0.35, -0.95, -0.71), 0.10 * R, 0.035 * R, HAIR, k=0.04 * R) for x in (1, -1)]
             if beard == 1:
+                L2 += [limb(p(x * 0.95, -0.17, 0.06), p(x * 0.88, -0.22, -0.50), 0.08 * R, 0.13 * R, HAIR, k=0.05 * R) for x in (1, -1)]  # it begins at the hair
                 L2 += [limb(p(x * 0.84, -0.20, -0.50), p(x * 0.44, -0.66, -1.00), 0.14 * R, 0.24 * R, HAIR, k=0.1 * R) for x in (1, -1)] + [ball(p(0, -0.72, -1.19), np.array([0.42, 0.30, 0.30]) * R, HAIR, Y, k=0.10 * R)]
             L += L2
         if "hat" in pose:  # what would stand out through the crown goes inside: a bun, a thick mop (see on)
@@ -358,9 +374,10 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             q = P0[i] @ I[:3, :3].T + I[:3, 3]
             i, q = i[q[:, 1] < C[1] - 0.5 * r], q[q[:, 1] < C[1] - 0.5 * r]
             k = C0[i]
-            for (e, n), x in zip(EYES, (1, -1)):
+            eyes, _, aside = features(I, scene)
+            for (e, n), x in zip(eyes, (1, -1)):
                 u, v = frame(q, e, n)
-                k = brow_(k, u * x, v, px[i] / z, lum0[i], pose, tuple(0.58 * v_ for v_ in hair[1]))
+                k = brow_(k, u * x, v, px[i] / z, lum0[i], pose, tuple(0.58 * v_ for v_ in hair[1]), 1 - max(-aside * x, 0))
             C0[i] = k
             return C0
 
@@ -399,7 +416,11 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                 cuffs.append((c, e - a, SLEEVE[s], 1.5 * arm[0] * n))
             else:
                 c, rm = a + (e - a) * 0.16, arm[0] * 1.14 * n
-                L += [limb(a, c, arm[0] * 1.16 * n, rm, TOP, k=0.02 * z), limb(c, e, rm, arm[1] * 1.24 * n, TOP, k=0.004 * z, pid=i), limb(e, w + (w - e) * 0.25, arm[1] * 1.24 * n, arm[2] * 1.58 * n, SLEEVE[s], k=0.008 * z, pid=i)]
+                L += [limb(a, c, arm[0] * 1.16 * n, rm, TOP, k=0.02 * z), limb(c, e, rm, arm[1] * 1.24 * n, TOP, k=0.004 * z, pid=i)]
+                if top[0] == "sweater":  # wide down to a narrow cuff
+                    L += [limb(e, e + (w - e) * 0.78, arm[1] * 1.26 * n, arm[2] * 1.72 * n, SLEEVE[s], k=0.008 * z, pid=i), limb(e + (w - e) * 0.84, w + (w - e) * 0.25, arm[2] * 1.42 * n, arm[2] * 1.36 * n, SLEEVE[s], k=0.006 * z, pid=10 + i)]
+                else:
+                    L.append(limb(e, w + (w - e) * 0.25, arm[1] * 1.24 * n, arm[2] * 1.58 * n, SLEEVE[s], k=0.008 * z, pid=i))
                 cuffs.append((w - (w - e) * 0.02, w - e, SLEEVE[s], 1e9))
         g = soft(L, k=0.05 * z, h=h * 0.85 * pose.get("fine", 1.0), lean=0.10)
         if out_:
@@ -410,12 +431,17 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         near = g.skin
 
         def skin(P, cls, pid):
-            """an arm that lies against the body: the cloth has no seam there, yet the pen draws the inner edge of the arm, from a little under the armpit to the cuff"""
+            """an arm that lies against the body: the cloth has no seam there, yet the pen draws the inner edge of the arm, from a little under the armpit to the cuff.
+            Of an arm that is folded before the body it draws the forearm, and not the upper arm behind it as well"""
             c, q = near(P, cls, pid)
             q = np.array(np.broadcast_to(q, len(P)), float)
             for i, ((a, d), (end, way, *_)) in enumerate(zip(arms, cuffs), 1):
                 f = q == i
-                q[f] = (0.98, 0.65)[i - 1] * sm(0.10, 0.45, (P[f] - a) @ d / (d @ d)) * ((P[f] - end) @ way < 0)
+                v = sm(0.10, 0.45, (P[f] - a) @ d / (d @ d))
+                if sleeve == 1:
+                    o = sm(-0.2, 0.6, unit(d) @ unit(way))
+                    v = np.where(np.asarray(c)[f] == SLEEVE["LR"[i - 1]], o + (1 - o) * sm(0.0, 0.35, (P[f] - a - d) @ way / (way @ way)), o * v)
+                q[f] = (0.98, 0.65)[i - 1] * v * ((P[f] - end) @ way < 0)
             return np.where((c == SLEEVE["L"]) | (c == SLEEVE["R"]), TOP, c), q
 
         g.skin = skin
@@ -424,7 +450,9 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     def bare_(s):
         def f(W, pose):
             a, e, w = (at(W, k + s) for k in ("ua", "fa", "ha"))
-            return soft([limb(a, e, arm[0] * z, arm[1] * z, SKIN, k=0.02 * z), limb(e, w, arm[1] * z, arm[2] * z, SKIN, k=0.012 * z)], h=h * 0.72 * pose.get("fine", 1.0), lean=0)
+            g = soft([limb(a, e, arm[0] * z, arm[1] * z, SKIN, k=0.02 * z), limb(e, w, arm[1] * z, arm[2] * z, SKIN, k=0.012 * z)], h=h * 0.72 * pose.get("fine", 1.0), lean=0)
+            g.flesh = f"{name} {s}"  # no line at the wrist
+            return g
 
         return f
 
@@ -453,7 +481,9 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             Q = P + 1.9 * u * np.array([-0.35 * t, -math.sin(o), -math.cos(o)])
             R_ = Q + 1.6 * u * np.array([-0.75 * t, -math.sin(o) * (1 - 0.9 * t), -math.cos(o)])
             L += [limb(p(*P), p(*Q), 0.66 * u * z, 0.52 * u * z, SKIN, k=0.006 * z, pid=6), limb(p(*Q), p(*R_), 0.52 * u * z, 0.44 * u * z, SKIN, k=0.002 * z, pid=6)]
-            return soft(L, k=0.004 * z, h=0.0030 * z, lean=0.0)
+            g = soft(L, k=0.004 * z, h=0.0030 * z, lean=0.0)
+            g.flesh = f"{name} {s}"
+            return g
 
         return f
 
@@ -754,9 +784,10 @@ def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, slope=
     w = float(np.clip(w, -1.1, 1.1)) * go
     bob = bounce * math.cos(4 * math.pi * (n - duty / 2)) * (1 if kind != "run" else -1)
     p = dict(STAND, at=tuple(here), turn=(0, 0, heading), feet=tuple(feet), climb=climb)
-    p["hips"] = (0.010 * math.sin(2 * math.pi * (n - duty / 2) + math.pi / 2) * go, 0.0, (bob - bounce * 1.2) * go - 0.012 * (kind == "sneak") * 4 * go)
-    p["pelvis"] = (lean * 0.35 * go, 0, -7 * w)
-    p["torso"] = (lean * 0.65 * go, 0, 15 * w if kind != "sneak" else 6 * w)
+    side = math.cos(2 * math.pi * (n - duty / 2)) * go  # 1 on the left foot, -1 on the right: the weight goes over it, the other hip sinks, the shoulders make up for it
+    p["hips"] = (0.014 * side, 0.0, (bob - bounce * 1.2) * go - 0.012 * (kind == "sneak") * 4 * go)
+    p["pelvis"] = (lean * 0.35 * go, -3.0 * side, -7 * w)
+    p["torso"] = (lean * 0.65 * go, 4.0 * side, 15 * w if kind != "sneak" else 6 * w)
     p["head"] = (-lean * 0.55 * go, 0, -7 * w)
     s = swing * (1.0 if kind != "sneak" else 0.35)
     for k, x, g in (("L", 1, -w), ("R", -1, w)):
@@ -764,7 +795,7 @@ def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, slope=
             p["hand_" + k] = (-x * 0.045 * max(g, 0) * s, lerp(0, -0.055 - 0.13 * g, go) * s, lerp(0, 0.150 + 0.085 * g, go) * s)
             p["elbow_" + k], p["grip_" + k] = (x * 0.35, 1.0, -0.2), 0.75 * go
         else:
-            p["hand_" + k] = (-x * 0.02 * max(g, 0) * s, (-0.02 - 0.115 * g) * s * go, (0.012 + 0.030 * g * g + 0.016 * g) * s * go)
+            p["hand_" + k] = (-x * (0.045 * max(g, 0) + 0.02 * min(g, 0)) * s, (-0.02 - 0.115 * g) * s * go, (0.012 + 0.030 * g * g + 0.016 * g) * s * go)
     return p
 
 
@@ -792,7 +823,8 @@ def change(a, b, u, size=1.5):
 
 def reach(pup, pose, side, where, u=1.0, palm=None, grip=None, elbow=None):
     """the hand goes to a place in the world: at u 0 it is where the pose has it, at 1 it is there, and it is the palm that lies on it, not the wrist. palm: the way the palm looks, (0, 0, -1) to
-    lay it on a head, (0, 0, 1) to hold something out. elbow: the way it points; by itself it is behind a hand that hangs, under one that is held out, in front under one that is up.
+    lay it on a head, (0, 0, 1) to hold something out. elbow: the way it points; by itself it is behind a hand that hangs, under one that is held out, in front under one that is up, and out to the side when the arm is folded: a cup, a lamp, an
+    umbrella before the chest. Behind the forearm the rest of the arm would be lost.
     Only the arm moves: whoever stands too far away has to step nearer or bend first"""
     q, K, h, e = dict(pose), pup.K, "hand_" + side, "elbow_" + side
     if palm is not None:
@@ -802,8 +834,10 @@ def reach(pup, pose, side, where, u=1.0, palm=None, grip=None, elbow=None):
     j, off = pup.palm[side]
     full, out = dict(q, **{"face_" + side: palm} if palm is not None else {}), 0.35 if side == "L" else -0.35
     for _ in range(4):  # the palm turns with the arm, so step by step
-        d = unit(K["hands0"][side] + full.get(h, (0, 0, 0)) - K["chest0"] - pup.J["ua" + side][1])
-        full[e] = elbow or (out, 0.3 - d[2], d[1] - 0.5)
+        d = K["hands0"][side] + full.get(h, (0, 0, 0)) - K["chest0"] - pup.J["ua" + side][1]
+        far = np.linalg.norm(d)
+        d = d / far
+        full[e] = elbow or (out * (2.2 - 1.2 * sm(0.55, 0.95, far / K["arm"])), 0.3 - d[2], d[1] - 0.5)
         W = pup.world(full)
         d = np.asarray(where, float) - (W[j] @ np.append(off, 1))[:3]
         a = (np.linalg.inv(W["chest"]) @ np.append(W[j][:3, 3] + d, 1))[:3]

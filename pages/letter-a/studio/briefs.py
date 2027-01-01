@@ -41,7 +41,7 @@ BRIEFS = {
         w=1536,
     ),
     "city": brief(
-        "Side view of a wide street in a big modern city at dusk. A flat straight road of blue-violet asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom quarter of the picture. Behind it a pale pavement with a few round street trees, and behind that a close row of tall simple apartment towers and office blocks in coral, ochre, teal and plum, many of their small square windows glowing warm yellow, more towers behind them in flat paler violet. The sky is clear peach and pink, evening light from the upper left. No shop signs.",
+        "Side view of a wide street in a big modern city at dusk. A flat straight road of blue-violet asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom quarter of the picture, one plain colour without any lane markings. Behind it a pale pavement with four small round street trees. Right behind the pavement about twenty tall narrow apartment towers and office blocks stand shoulder to shoulder in an unbroken wall from edge to edge, all of different heights, the tallest almost touching the top of the picture, in coral, ochre, teal and plum, with hundreds of small square windows glowing warm yellow. Above their roofs a second, farther row of skyscrapers in flat paler violet. Between the roofs a clear peach and pink sky, evening light from the upper left. No shop signs.",
         13,
         w=1536,
     ),

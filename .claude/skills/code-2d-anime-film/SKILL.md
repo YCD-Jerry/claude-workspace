@@ -95,6 +95,7 @@ description: 用代码从零做一部手绘质感的 2D 动画短片（日系赛
 
 ## 交付
 
+- **成片直接发到聊天里**：`work/film.mp4` 换个看得懂的名字，用 `SendUserFile` 发出去，再说一句自己最不满意的两处。只说“放在某个文件夹、某个分支”，等于没交。
 - 发朋友圈、抖音、微信用 `work/film.mp4`；网页是同一部片子，给人点开就看。每秒 0.2–0.5 MB，越长压得越狠，做成网页再大三分之一。超过 GitHub 单文件 100 MB 的上限时，`build.py html` 自动在网页旁边分出 `index.1.js`……，放在一起照样离线播放。
 - 表情包、循环图：最后一格接得回第一格，会晃的都让周期整除总帧数；`ffmpeg -i work/film.mp4 -vf "fps=12,scale=480:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse" 图.gif`。
 - 提交 `studio/` 的代码和 `paint/`（换台机器画不出同样的画）；样片的 `hill`、`valley` 两张用不上就删掉；`work/` 很大，已被忽略。

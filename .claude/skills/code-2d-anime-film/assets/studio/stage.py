@@ -7,9 +7,10 @@
 
 Physics runs at 24 fps on every frame, drawings are exposed on twos: weight and overlap stay true however few drawings there are."""
 
-import numpy as np, math, cv2, os
+import numpy as np, hashlib, math, cv2, os
 from numba import njit
 import passes, cel
+from fingerprint import engine, inside
 from geo import *
 from geo import _vn
 from comp import W as FW, H as FH
@@ -234,16 +235,19 @@ class Stage:
 
     # motion ------------------------------------------------------------------------
     def pose(s, pup, pose=None):
-        """st.pose(snail, {...}), or st.pose({...}) if there is only one"""
+        """st.pose(snail, {...}) or st.pose("snail", {...}), or st.pose({...}) if there is only one"""
         if isinstance(pup, dict):
             pup, pose = next(iter(s.cast.values())), pup
+        pup = s.cast.get(pup, pup) if isinstance(pup, str) else pup
         pup.W0, pup.now, pup.W = pup.W, pose, pup.world(pose)
         for o, p, j, n, _ in s.rigid:
             if p is pup and n not in s.loose:
                 passes.place(o, pup.W[j])
 
     def at(s, joint, p=(0, 0, 0), pup=None):
-        return ((pup or next(iter(s.cast.values()))).W[joint] @ np.append(p, 1))[:3]  # a point on a joint, in the world
+        """a point on a joint, in the world. pup: whose joint, itself or its name; left out, of the first one on the stage"""
+        pup = s.cast[pup] if isinstance(pup, str) else pup or next(iter(s.cast.values()))
+        return (pup.W[joint] @ np.append(p, 1))[:3]
 
     def px(s, P):
         return passes.proj(P)  # world points -> picture x, y, distance
@@ -315,6 +319,51 @@ class Stage:
         passes.move(s.flo, V + d * h[:, None])
 
     # drawing -----------------------------------------------------------------------
+    def state(s, scene, boil=0, **k):
+        """what a drawing made now would show, without making it -> its fingerprint; word: a fingerprint of all that can only be the same or not; X: where everything is, in pixels.
+        While word stays and X hardly moves it is the same drawing. Soft parts are judged by what they are made from, their joints, their pose and their program: to make them takes longer"""
+        live, hung, loose = {id(o): (p, f) for o, p, f in s.live}, {id(h.o): h for h in s.hangs}, {id(b.o): b for b in s.free}
+        owner = {id(o): p for o, p, *_ in s.rigid}
+        loc, look, lens, roll, *_, shift = s.cam
+        word, lamp, num, P, who = [engine(), boil, s.res, s.pct, s.crop, repr(shift)], [], [], [], {}
+        apart = lambda v, n, own=(): inside(v, word, n, lambda i: passes.looks(i) if isinstance(i, Mat) or i in own else int(i))
+        apart([scene, k], lamp)
+        word += [np.round(q, 4).tobytes() for q in lamp]  # light is seen at once
+        num.append(np.append(unit(np.subtract(look, loc)), [roll / 30, lens / 50]))
+        for o in passes.objects():
+            q, W = id(o), o.W
+            if o.hidden or (q in loose and not loose[q].live):
+                continue
+            word += [o.name, o.index, o.seen, o.casts]
+            if q in live:
+                who[live[q][0].name] = live[q][0]
+                apart(live[q][1], num)
+                continue
+            if q in hung:
+                P.append(hung[q].P.reshape(-1, 3))
+                apart(hung[q].skin, num)
+                continue
+            if q in owner:
+                who[owner[q].name] = owner[q]
+            word.append(passes.made_of(o))
+            apart([o.skin, o.brush], num, {k for k in np.unique(o.fa[:, 0]) if k > 20} if o.skin or o.brush else ())
+            a, b = (o.V.min(0), o.V.max(0)) if len(o.V) else (np.zeros(3),) * 2
+            V = np.concatenate([[[x, y, z] for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])], o.V[:: max(1, len(o.V) // 400)]])
+            W = loose[q].T if q in loose else W
+            P.append(V @ W[:3, :3].T + W[:3, 3])
+        for p in who.values():
+            O = np.array([T_[:3, 3] for T_ in p.W.values()])
+            r = max(0.25 * np.ptp(O, 0).max(), 0.05)
+            P += [O, *(np.array([T_[:3, 3] + r * unit(T_[:3, i]) for T_ in p.W.values()]) for i in range(3))]
+            # what no joint shows: a lid, a jaw, a foot that is lifted, a coat that is put on
+            apart({k: v for k, v in p.now.items() if k not in p.W and k not in ("at", "turn")} if isinstance(p.now, dict) else p.now, num)
+        P = passes.proj(np.concatenate(P))[:, :2].ravel() if P else np.zeros(0)
+        N = np.concatenate(num)
+        N = 60 * np.sign(N) * np.where(np.abs(N) < 3, np.abs(N), 3 + 0.035 * (np.abs(N) - 3))  # a fortieth of the way from 0 to 1 counts like 1.5 pixels; large numbers are degrees or colours
+        X = np.nan_to_num(np.concatenate([P, N]), posinf=1e6, neginf=-1e6).astype(np.float32)
+        word = hashlib.sha1(repr(word).encode()).hexdigest()
+        return hashlib.sha1(word.encode() + X.tobytes()).hexdigest()[:16], word, X
+
     def _tight(s, pad=14):
         """the part of the picture anything can be seen in: a small figure is drawn in a fraction of the time"""
         L = []
@@ -348,8 +397,8 @@ class Stage:
             if not o.hidden:
                 passes.swap(o, f(p.W, p.now))
         for b in s.free:
-            b.o.hidden = not b.live
-            b.live and passes.place(b.o, b.T)
+            b.o.hidden |= not b.live
+            passes.place(b.o, b.T)
         crop = s.crop or (s._tight() if tight else None)
         passes.camera(*s.cam, crop)
         passes.sun(scene["sun"])

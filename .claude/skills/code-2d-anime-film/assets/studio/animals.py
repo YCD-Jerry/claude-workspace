@@ -161,7 +161,7 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
     E = [stick((x * r * (0.46 if flat else 0.50), -r * (0.90 if flat else 0.78), r * (0.10 if flat else 0.14))) for x in (1, -1)]
     tipz, gape = -0.40 * r, 0.5 if hoof else 1.0
     lips = ink if np.mean(ink) < 0.75 * np.mean(coat) else tuple(0.45 * v for v in coat)
-    lid = ink if np.mean(coat) > 120 else tuple(1.5 * v + 40 for v in coat)  # a shut eye on a dark face is drawn pale
+    lid = tuple(0.45 * v for v in ink) if np.mean(coat) > 120 else tuple(1.5 * v + 40 for v in coat)  # a shut eye on a dark face is drawn pale
     y0 = -0.92 * r - sl - st * 0.92
     # the mouth: down from the nose, back along the jaw; laid on the face at many points, or it dives under the skin between them
     grin = np.array([(0, 0, 0.10, 0), (0, 0, -0.45, 0), (0.55, 0.5, -0.62, 0), (0.95, 0.4, -0.42, 0.62), (1.2, 0.7, -0.16, 0.95)])
@@ -200,6 +200,12 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
     tufts = np.stack([np.cos(g) * np.sin(i), np.cos(i), np.sin(g) * np.sin(i)], 1) if wool else ()
     BODY = WOOL if wool else COAT
 
+    def feet(W, pose):
+        """where each foot is, in the world, and whether it stands on the ground"""
+        q = enumerate((pose.get("paws") or ((0, 0, 0, 0),) * 4)[: int(pose.get("legs", 4) + 0.5)])
+        q = [((1 - 2 * (i % 2)) * (sw * 0.92 if i < 2 else hw) + x, (-long / 2 + 0.01 if i < 2 else long / 2 + 0.09) + dy, dz) for i, (x, dy, dz, _) in q]
+        return [((W["root"] @ np.append(p, 1))[:3], p[2] < 0.01) for p in q]
+
     def body(W, pose):
         at = lambda j, *p: (W[j] @ np.append(p, 1))[:3]
         X = lambda j: W[j][:3, :3] / size
@@ -230,18 +236,17 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
                 ball(at("head", *(np.array(q) * r)), r * 0.46 * z, WOOL, k=0.02 * z)
                 for q in ((0, -0.18, 0.86), (0.42, 0.18, 0.70), (-0.42, 0.18, 0.70), (0, 0.45, 0.92))
             ]
-        for q in range(3 * bool(bib)):
+        for q in range(3 * bool(bib) * (pose.get("bib", 1) > 0.5)):
             x = (q - 1) * 0.42
             S.append(limb(at("chest", x * chest, -0.62 * chest, 0.02), at("chest", x * chest * 1.3, -1.42 * chest, -0.62 * chest - 0.03 * (q == 1)), 0.42 * chest * z, 0.01 * z, TUFT, k=0.03 * z))  # fmt: skip
         paws = pose.get("paws") or ((0, 0, 0, 0),) * 4
-        ends = []
-        for i, (x, dy, dz, lean) in enumerate(paws[: int(pose.get("legs", 4) + 0.5)]):
+        ends = [p for p, _ in feet(W, pose)]
+        for i, (p, (x, dy, dz, lean)) in enumerate(zip(ends, paws)):
             s = 1 - 2 * (i % 2)
             fore = i < 2
             j = "chest" if fore else "hips"
             o = at(j, s * (sw if fore else hw), -0.02 + 0.22 * dy if fore else 0.01, -0.07)  # the shoulder blade slides along
             foot = 0.028 if hoof else 0.040
-            p = at("root", s * (sw * 0.92 if fore else hw) + x, (-long / 2 + 0.01 if fore else long / 2 + 0.09) + dy, dz)
             up = unit(R.T @ (o - p)) * [1, 1, 1] * 0.55 + [0, 0.0 if fore else 0.26, 0.45]
             up = rot(lean)[:3, :3] @ unit(up)
             l, l1, l2 = (0.13, 0.29, 0.32) if fore else (0.27, 0.31, 0.32)
@@ -272,7 +277,6 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
                     k=0.022 * z,
                 )
             )
-            ends.append(p)
         gap = pose.get("jaw", 0.0)
         gap = gap if gap > 0.03 else 0.0
         S += face(W["head"], size, gap)
@@ -287,7 +291,7 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
                 ]
                 S += [limb(c, d, tail[2] * z * e, tail[2] * z * f, UNDER if i > 5 else COAT, k=0.02 * z) for i, (c, d, e, f) in enumerate(zip([b, *q], q, np.r_[0.8, np.linspace(1, 0.55, 9)], np.linspace(1, 0.45, 9)))]  # fmt: skip
         body.shapes = S
-        mesh = soft(S, k=0.05 * z, h=0.021 * z, lean=0.22)
+        mesh = soft(S, k=0.05 * z, h=0.021 * z * pose.get("fine", 1.0), lean=0.22)  # fine=.5: a smoother skin for a close-up
         near = mesh.skin or (lambda P, cls, pid: (cls, pid))
         inv = {j: np.linalg.inv(W[j]) for j in ("chest", "mid", "hips", "head")}
         loc = lambda j, P: P @ inv[j][:3, :3].T + inv[j][:3, 3]
@@ -362,40 +366,47 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
         glad = 1 if pose.get("glad") else -1
 
         def brush(P0, C0, lum0, px, scene):
-            reach = max(1.3 * r + 3 * max(eye), math.hypot(y0, tipz) + sl + 3 * st)
+            reach = max(1.3 * r + 4.5 * max(eye), math.hypot(y0, tipz) + sl + 3 * st)
             i0 = close(P0, W["head"][:3, 3], reach * z)  # only the head is painted on
             P, C, lum, px = P0[i0], C0[i0], lum0[i0], px[i0] / z
             q = P @ A[:3, :3].T + A[:3, 3]
-            for e, n in E:
+            wide, bw, tear = (pose.get(k, 0.0) for k in ("wide", "brow", "tear"))
+            lx, lz = pose.get("look", (0.0, 0.0))
+            for x, (e, n) in zip((1, -1), E):
                 e, n = e[0], unit(n[0] + [0, -0.35, 0.05])
                 t = unit(np.cross([0, 0, 1.0], n))
                 b = np.cross(n, t)
-                f = np.linalg.norm(q - e, axis=1) < 3 * max(eye)
+                f = np.linalg.norm(q - e, axis=1) < 4.5 * max(eye)
                 if not f.any():
                     continue
                 d = q[f] - e
                 u, v = d @ t, d @ b
-                w, h = eye[0], eye[1] * max(op, 0.0)
+                w, h, out = eye[0], eye[1] * max(op, 0.0), x * u * (1 if t[0] > 0 else -1)  # out: away from the nose
+                oval = lambda a, c, w, h: (np.hypot((u - a) / w, (v - c) / h) - 1) * min(w, h)
                 if op < 0.22:  # shut: an arc, down in sleep, up in joy
                     g = np.linspace(-1.15, 1.15, 9)
-                    C[f] = dab(
-                        C[f],
-                        pen(
-                            u, v, [(i * w, glad * (1 - i * i) * w * 0.62) for i in g], np.interp(g, (-1.15, 0, 1.15), (0.004, 0.012, 0.004))
-                        ),
-                        px[f],
-                        lid,
-                    )
-                    continue
-                oval = lambda a, c, w, h: (np.hypot((u - a) / w, (v - c) / h) - 1) * min(w, h)
-                if iris:
-                    C[f] = dab(C[f], oval(0, 0, w * 1.28, h * 1.22), px[f], (52, 40, 50))
-                    C[f] = dab(C[f], oval(0, 0, w * 1.05, h * 1.04), px[f], iris)
-                    C[f] = dab(C[f], oval(0, 0, w * 0.60, h * 0.96), px[f], (36, 28, 40))
+                    C[f] = dab(C[f], pen(u, v, [(i * w, glad * (1 - i * i) * w * 0.62) for i in g], np.interp(g, (-1.15, 0, 1.15), (0.004, 0.012, 0.004))), px[f], lid)
                 else:
-                    C[f] = dab(C[f], oval(0, 0, w, h), px[f], (46, 34, 40))
-                C[f] = dab(C[f], oval(-0.32 * w, 0.40 * h, 0.34 * w, 0.30 * h), px[f], (255, 254, 250))
-                C[f] = dab(C[f], oval(0.36 * w, -0.42 * h, 0.15 * w, 0.14 * h), px[f], (226, 214, 214))
+                    g = 1 - 0.36 * wide  # fright: white all round, and a small pupil
+                    a, c = lx * w * (0.3 + 0.3 * wide), lz * h * (0.2 + 0.3 * wide)
+                    if wide > 0.02:
+                        k = 1 + 0.34 * wide
+                        C[f] = dab(C[f], oval(0, 0, w * k * 1.16, h * k * 1.12), px[f], (52, 36, 40))
+                        C[f] = dab(C[f], oval(0, 0, w * k, h * k), px[f], (255, 253, 246))
+                    elif iris:
+                        C[f] = dab(C[f], oval(0, 0, w * 1.28, h * 1.22), px[f], (52, 40, 50))
+                    if iris:
+                        C[f] = dab(C[f], oval(a * (wide > 0.02), c * (wide > 0.02), w * 1.05 * g, h * 1.04 * g), px[f], iris)
+                    C[f] = dab(C[f], oval(a, c, w * (0.60 if iris else 1) * g, h * (0.96 if iris else 1) * g), px[f], (36, 28, 40) if iris else (46, 34, 40))
+                    C[f] = dab(C[f], oval(a - 0.32 * w * g, c + 0.40 * h * g, 0.34 * w * g, 0.30 * h * g), px[f], (255, 254, 250))
+                    C[f] = dab(C[f], oval(a + 0.36 * w * g, c - 0.42 * h * g, 0.15 * w * g, 0.14 * h * g), px[f], (226, 214, 214))
+                if abs(bw) > 0.05:  # one stroke over the eye: down to the nose in anger, down to the ear in grief
+                    y, k = eye[1] * (1.45 + 0.5 * wide), 0.55 * eye[1] * bw
+                    C[f] = dab(C[f], pen(out, v, [(-1.15 * w, y - k), (0, y + 0.16 * eye[1]), (1.25 * w, y + 0.8 * k)], (0.010, 0.017, 0.004)), px[f], lips)
+                if tear > 0.02:  # runs down as it goes from 0 to 1
+                    y = -eye[1] * (1.15 + 1.6 * tear)
+                    g = np.minimum(np.hypot(out - 0.35 * w, v - y) - 0.40 * w, pen(out, v, [(0.35 * w, y), (0.35 * w, y + 1.1 * w)], (0.5 * w, 0.002)))
+                    C[f] = dab(dab(C[f], g - 0.1 * w, px[f], (126, 152, 190)), g, px[f], (232, 244, 254))
             f = (np.linalg.norm(q - [0, y0, tipz], axis=1) < sl + 3 * st) & (q[:, 1] < -0.2 * r)
             if f.any():
                 C[f] = dab(C[f], np.minimum(*(string(q[f], L[: 8 if gap else 29]) for L in grin)) - 0.0055, px[f], lips, lum[f])
@@ -454,7 +465,7 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
     # st.at(*fox.crown, fox): where a bird or a hat sits; what it carries in its mouth; what rides on its back
     p.crown, p.mouth, p.back = ("head", (0, -0.10 * r, 0.90 * r)), ("head", (0, y0 + 0.4 * st, tipz - 0.45 * st)), ("mid", (0, 0, belly * 0.95 - 0.04))
     p.crook = ("head", tuple(np.array((-1.33, 0.36, 2.98)) * r)) if antlers else p.crown  # the fork of its right antler: a leaf, a lantern, a bird
-    p.scene = dict(old=0.0)
+    p.feet, p.scene, p.K = feet, dict(old=0.0), dict(r=r, size=size, long=long, chest=chest, belly=belly, rump=rump, eyes=E)  # its measures, for clothes
     return p
 
 
@@ -488,9 +499,11 @@ def smooth(P, n=20):
 
 
 # paws: fore left, fore right, hind left, hind right, each (sideways, back, up, lean of the ankle), counted from where it stands.
-# head and neck and the rest: (down, tilt, to its left) in degrees. z: body higher. jaw: 0 shut, .3 a bark, 1 a yawn. Every pose names every channel, so motion.at can blend any two
+# head and neck and the rest: (down, tilt, to its left) in degrees. z: body higher. jaw: 0 shut, .3 a bark, 1 a yawn. Every pose names every channel, so motion.at can blend any two.
+# The face acts: brow -1 grief .. 1 anger, wide 0..1 fright, look (to its left, up) -1..1, tear 0..1, glad=1 with shut eyes is joy. bib=0 takes the ruff away, under clothes
 STAND = dict(
-    z=0.0, arch=0.0, bend=0.0, graze=0.0, rest=0.0, ears=0.0, eyes=1.0, jaw=0.0, wrap=0.0, wag=0.0, flat=0.0, up=0.0, legs=4, paws=((0.0, 0.0, 0.0, 0.0),) * 4
+    z=0.0, arch=0.0, bend=0.0, graze=0.0, rest=0.0, ears=0.0, eyes=1.0, jaw=0.0, brow=0.0, wide=0.0, look=(0.0, 0.0), tear=0.0, wrap=0.0, wag=0.0, flat=0.0, up=0.0, legs=4,
+    paws=((0.0, 0.0, 0.0, 0.0),) * 4,
 )
 STAND.update({k: (0.0, 0.0, 0.0) for k in ("mid", "chest", "hips", "neck", "head", "tail")})
 # fmt: off
@@ -510,9 +523,9 @@ POSES = {k: {**STAND, **p} for k, p in dict(
     stalk=dict(z=-0.2, mid=(4, 0, 0), neck=(34, 0, 0), head=(-26, 0, 0), ears=0.15, paws=((0, -0.22, 0, 0), (0, 0.14, 0, 0), (0,
         -0.16, 0, 0), (0, 0.2, 0, 0))),
     howl=dict(neck=(-30, 0, 0), head=(-34, 0, 0), ears=0.7, eyes=0.0, jaw=0.55, paws=((0, 0.06, 0, 0), (0, -0.04, 0, 0), (0, 0.04, 0, 0), (0, -0.05, 0, 0))),
-    snarl=dict(z=-0.13, mid=(6, 0, 0), neck=(30, 0, 0), head=(-24, 0, 0), ears=0.9, eyes=0.62, jaw=0.32, up=10, paws=((0, -0.16, 0, 0), (0, 0.02, 0, 0),
+    snarl=dict(z=-0.13, mid=(6, 0, 0), neck=(30, 0, 0), head=(-24, 0, 0), ears=0.9, eyes=0.62, jaw=0.32, brow=0.9, up=10, paws=((0, -0.16, 0, 0), (0, 0.02, 0, 0),
         (0, 0.06, 0, 0), (0, 0.16, 0, 0))),
-    cower=dict(z=-0.26, mid=(-4, 0, 0), arch=0.35, neck=(26, 0, 0), head=(-14, 0, 0), ears=1.0, up=-58, paws=((0, 0.1, 0, 0), (0, 0.02, 0, 0), (0, -0.16, 0, 0),
+    cower=dict(z=-0.26, mid=(-4, 0, 0), arch=0.35, neck=(26, 0, 0), head=(-14, 0, 0), ears=1.0, brow=-0.8, wide=0.7, up=-58, paws=((0, 0.1, 0, 0), (0, 0.02, 0, 0), (0, -0.16, 0, 0),
         (0, -0.1, 0, 0))),
     bow=dict(z=-0.24, mid=(22, 0, 0), neck=(-26, 0, 0), head=(-8, 0, 0), ears=0.05, jaw=0.22, up=34, paws=((0.03, -0.34, 0, -58), (-0.03, -0.28, 0, -58),
         (0, 0.1, 0, 0), (0, 0.06, 0, 0))),
@@ -545,6 +558,8 @@ def mirror(pose):
         if k in ("turn", "mid", "chest", "hips", "neck", "head", "tail")
         else -v
         if k in ("bend", "wrap", "wag")
+        else (-v[0], v[1])
+        if k == "look"
         else v
         for k, v in pose.items()
     }
@@ -631,21 +646,30 @@ def _round(kind, n):
     return p
 
 
+FEET = np.array([(0.12, -0.45), (-0.12, -0.45), (0.12, 0.55), (-0.12, 0.55)])  # about where they stand: to the side, back
+
+
 def change(a, b, u, way=0.0, size=0.5):
-    """from pose a to pose b while u goes 0..1: the body eases over, the feet step one after the other instead of sliding.
-    way: how far it still travels meanwhile, in units, for an animal of this size"""
+    """from pose a to pose b while u goes 0..1: the body eases over, the feet step one after the other instead of sliding. If b has a place or a turn of its own, as what gait() gives,
+    it goes there, turning the short way round. way: how far it still travels ahead meanwhile, in units, for an animal of this size"""
     u = min(max(u, 0.0), 1.0)
-    e, gone = u * u * (3 - 2 * u), way * (1 - (1 - u) ** 2)
+    e = u * u * (3 - 2 * u)
     q = {**a, **{k: lerp(a.get(k, STAND.get(k, v)), v, e) for k, v in b.items() if k not in ("paws", "at", "turn")}}
     A, B, P = a.get("paws", STAND["paws"]), b.get("paws", STAND["paws"]), [0] * 4
+    at, t0 = np.array(a.get("at", (0, 0, 0)), float), np.array(a.get("turn", (0, 0, 0)), float)
+    t1 = t0 + (np.array(b.get("turn", t0), float) - t0 + 180) % 360 - 180
+    go = way * (rot(*t0)[:3, :3] @ [0, -1, 0]) if "at" not in b else np.array(b["at"], float) - at
+    R0, R1, R = (rot(*t)[:3, :3] for t in (t0, t1, t0 + (t1 - t0) * e))
+    gone = go * ((1 - (1 - u) ** 2) if "at" not in b else e)
+    here = lambda k, M: M @ np.array([FEET[k[0]][0] + k[1], FEET[k[0]][1] + k[2], k[3]]) * size  # of a foot, from where the animal was
     for n, i in enumerate(sorted(range(4), key=lambda i: (A[i][2] < 0.01, B[i][1] - A[i][1]))):  # a foot in the air first, then the one left furthest behind
         s = min(max((u - 0.17 * n) / 0.49, 0.0), 1.0)
         s = s * s * (3 - 2 * s)
-        far = abs(B[i][1] - way / size - A[i][1]) + abs(B[i][0] - A[i][0])
-        x, y, z, k = lerp(A[i], (B[i][0], B[i][1] - way / size, *B[i][2:]), s)
-        P[i] = (x, y + gone / size, z + min(0.35 * far, 0.12) * math.sin(math.pi * s), k)
-    ahead = rot(*a.get("turn", (0, 0, 0)))[:3, :3] @ [0, -1, 0]
-    return dict(q, paws=tuple(P), at=tuple(np.add(a.get("at", (0, 0, 0)), gone * ahead)))
+        p, r = here((i, *A[i][:3]), R0), here((i, *B[i][:3]), R1) + go
+        far = np.abs(R0.T @ (r - p))[:2].sum() / size
+        x, y, z = R.T @ (p + (r - p) * s - gone) / size
+        P[i] = (x - FEET[i][0], y - FEET[i][1], z + min(0.35 * far, 0.12) * math.sin(math.pi * s), lerp(A[i][3], B[i][3], s))
+    return dict(q, paws=tuple(P), at=tuple(at + gone), turn=tuple(t0 + (t1 - t0) * e))
 
 
 def jump(t, a, b, size=0.5, high=None, g=9.8):

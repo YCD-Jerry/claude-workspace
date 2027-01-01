@@ -62,12 +62,11 @@ def at(keys, t, lag=None):
     return out
 
 
-def snap(keys, f):
-    """held values, last key at or before f: birds, blinks, glances jump from pose to pose"""
+def snap(keys, f, n=1):
+    """held values, [(frame, value), ..]: birds, blinks and glances jump from one to the next. n: it takes that many frames to get there, 5 for the head of something small, 10 for a large one"""
     v = keys[0][1]
-    for k, x in keys:
-        if f >= k:
-            v = x
+    for k, x in keys[1:]:
+        v = x if f >= k + n - 1 else lerp(v, x, ease((f - k + 1) / n)) if f >= k else v
     return v
 
 

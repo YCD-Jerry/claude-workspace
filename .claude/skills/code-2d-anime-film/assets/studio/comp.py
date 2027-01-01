@@ -32,13 +32,21 @@ def save(p, a):
     cv2.imwrite(p, (np.clip(a[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8))
 
 
+NOW, SAID = [], {}  # the cut and the frame in work; what warn() has said
+
+
+def warn(what, text, size=1.0):
+    """a fault that nobody would see before the film is done. Said once, and again when it has doubled; run.py repeats it under its cut"""
+    if size >= 2 * SAID.get(what, 0):
+        SAID[what] = size
+        print(f"! {' '.join(map(str, NOW))} {what}: {text}", flush=True)
+
+
 def view(a, cx, cy, z, rot=0.0, w=W, h=H, border=cv2.BORDER_REPLICATE):
     """look at layer a: centre (cx, cy) in layer pixels, z = output px per layer px"""
     out = max(w / 2 / z - min(cx, a.shape[1] - cx), h / 2 / z - min(cy, a.shape[0] - cy))
-    if out > 2 and border == cv2.BORDER_REPLICATE and not hasattr(view, "said"):
-        view.said = print(
-            f"view({cx:.0f}, {cy:.0f}, {z:.2f}) looks {out:.0f} px past the edge of the painting, it will be smeared there. Nearer, or bg(name, wider, H)"
-        )
+    if out > 2 and border == cv2.BORDER_REPLICATE:
+        warn("view", f"({cx:.0f}, {cy:.0f}, {z:.2f}) looks {out:.0f} px past the edge of the painting, it is smeared there. Nearer, or bg(name, wider, H)", out)
     M = cv2.getRotationMatrix2D((float(cx), float(cy)), rot, z)
     M[0, 2] += w / 2 - cx
     M[1, 2] += h / 2 - cy
@@ -302,23 +310,41 @@ def bend(m, xs, ys, t, blade=46, to=1, far=0.34):
     return m
 
 
+def shade(g, A, xs, ys, foot, dark=0.42, lean=0.6, squash=0.2, tint=(0, 0, 0)):
+    """the shadow of a cel on painted ground that ends at xs, ys, and the dark round its feet. foot: where it stands, heights at xs. tint: what is left of the colour in the shade, (.6, .7, .92) on snow"""
+    h, w = g.shape[:2]
+    land = _blades(xs.tobytes(), (ys - 4).tobytes(), 5, 20, 0.2, w=w, h=h)
+    s = np.maximum(shadow(A, foot, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7)) * land
+    return (g * (1 - dark * s[..., None] * (1 - np.float32(tint)))).astype(np.float32)
+
+
+def cover(a, g, xs, ys, foot, kind="grass", blade=26, seed=3, t=None, to=1):
+    """the painted ground g back over the feet of whoever stands on it in the picture a. kind: grass, blade pixels long; snow, a soft edge; floor, nothing"""
+    h, w = g.shape[:2]
+    if kind == "snow":
+        x = np.arange(w, dtype=np.float32)
+        y = np.interp(x, xs, foot) - 7 + 2.2 * np.sin(x / 37 + seed) + 1.6 * np.sin(x / 13 + 2 * seed) + np.sin(x / 5.3)
+        return over(a, g, sm(-2.0, 2.0, np.arange(h, dtype=np.float32)[:, None] - y[None]))
+    if kind != "grass":
+        return a
+    turf = g
+    if (foot - ys).min() < 3 * blade:  # so near the edge the blades would take their colour from the sky
+        p, q = max(int(ys.min()) - 3 * blade - 40, 0), min(int(ys.max()) + 60, h)
+        turf = g.copy()
+        turf[p:q] = below(g, xs, ys, top=p, end=q)
+    m = _blades(xs.tobytes(), foot.tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12, w=w, h=h)
+    return over(a, turf, m if t is None else bend(m, xs, foot, t, blade, to))
+
+
 def stand(g, C, A, xs, ys, foot=None, blade=26, sink=7, dark=0.42, lean=0.6, squash=0.2, seed=3, t=None, to=1):
     """a character set down in a meadow that is painted: its shadow on the ground and the dark round its feet, the cel, and the painted grass, as dark as
     the shadow made it, back in front of the feet. g: the painting as it is seen, C, A: the cel. xs, ys: where the ground ends, off film.py grid.
     foot: how far below that edge it stands, one height or one for each of xs; left out, it walks on the edge itself, a crest.
-    t: the second, and the grass in front of it bends in the wind, to the right (to=1) or the left (-1)"""
+    t: the second, and the grass in front of it bends in the wind, to the right (to=1) or the left (-1). Several who stand there: Scene does it, or shade() for all and then over() and cover() for each"""
     xs, ys = np.asarray(xs, float), np.asarray(ys, float)
     y = ys + sink if foot is None else np.maximum(np.asarray(foot, float), ys)
-    land = _blades(xs.tobytes(), (ys - 4).tobytes(), seed + 2, 20, 0.2)
-    s = np.maximum(shadow(A, y, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7)) * land
-    g = (g * (1 - dark * s[..., None])).astype(np.float32)
-    turf = g
-    if (y - ys).min() < 3 * blade:  # so near the edge the blades would take their colour from the sky
-        a, b = max(int(ys.min()) - 3 * blade - 40, 0), min(int(ys.max()) + 60, len(g))
-        turf = g.copy()
-        turf[a:b] = below(g, xs, ys, top=a, end=b)
-    m = _blades(xs.tobytes(), y.tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12)
-    return over(over(g, C, A), turf, m if t is None else bend(m, xs, y, t, blade, to))
+    g = shade(g, A, xs, ys, y, dark, lean, squash)
+    return cover(over(g, C, A), g, xs, ys, y, "grass", blade, seed, t, to)
 
 
 def lay(a, C, A, dx=0.0, dy=0.0, op=1.0):

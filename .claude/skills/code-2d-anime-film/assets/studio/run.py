@@ -5,8 +5,8 @@
   python run.py cels | shoot [cuts]   one stage.  FORCE=1 draws finished cels again.  WORKERS=3 overrides the count
 Logs: work/log/. Two workers of two threads beat four of one: memory bandwidth is the limit, not cores."""
 
-import json, os, subprocess, sys, time
-import film
+import json, os, re, subprocess, sys, time
+import film, fingerprint
 from comp import HERE, PAINT, R, painting
 
 
@@ -87,7 +87,11 @@ def go(stage, c, n):
     if bad:
         print(f"{stage} {c} FAILED\n" + "\n".join(open(l).read()[-1200:] for l in bad[:1]), flush=True)
         sys.exit(1)
-    print(f"{time.strftime('%H:%M:%S')} {stage} {c} with {n} in {time.time() - t:.0f} s", flush=True)
+    text = "\n".join(open(l).read() for _, l in J)
+    did = ", ".join(f"{sum(map(int, q))} {k}" for k in ("drawn", "held", "as they were") if (q := re.findall(rf"(\d+) {k}", text)))
+    print(f"{time.strftime('%H:%M:%S')} {stage} {c} with {n} in {time.time() - t:.0f} s{did and ': ' + did}", flush=True)
+    for l in {re.sub(r"[\d.]+", "", l): l for l in text.splitlines() if l.startswith("! ")}.values():  # of those that differ only in a number the last, which is the worst
+        print("   ", l, flush=True)
 
 
 if __name__ == "__main__":
@@ -96,6 +100,13 @@ if __name__ == "__main__":
     film.modules("cuts")
     for c in a or film.CUTS:
         for w in what:
+            fingerprint.fresh()
+            if film.drawn(c) if w == "cels" else not film.stale(c):
+                continue
             n, p = workers()  # asked every time: the painter may have left
             p and print("the painter is at work too, so this is slower now", flush=True)
             go("cel" if w == "cels" else "shoot", c, n)
+            if w == "cels":
+                film.seal(c, True)
+                [print(f"    ! {c} {l}: nothing to be seen in any of its drawings", flush=True) for l in film.empty(c)]
+    print("all is up to date", flush=True)

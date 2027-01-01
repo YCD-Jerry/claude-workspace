@@ -1,19 +1,26 @@
-"""Eyes for finished frames. Pages of small pictures hide half the faults, so open single frames as well.
+"""Eyes. Pages of small pictures hide half the faults, so open single frames as well.
 
+before anything is drawn, as soon as the cuts are written:
+python check.py flow [cuts]        goes through cels() without drawing: joints that jump, feet that slide, figures that stand dead still or leave the picture, how much there is to draw;
+                                   who is there at both ends of every cut, where, facing which way, and what of that changes over the cut to the next
+with stills (film.py still c03, without frame numbers):
+python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
+python check.py seams [cuts]       the last picture of every cut beside the first of the next -> work/look/seams.png: who or what vanishes, changes sides, or does the same thing twice?
+python check.py pages [step]       the whole film in order on a few numbered pages, work/look/page_*.png: for somebody who has never seen it
+with finished frames:
 python check.py pops [cuts]        drawings that jump out of the flow, and frozen stretches
 python check.py swing [cuts]       parts that swing back and forth between drawings: a trembling joint, two versions of one cel
 python check.py sweep c03 [6]      a whole cut on one page, every 6th frame -> work/look/sweep.png: after any change to a character look at every cut like this, not only at the place you changed
 python check.py stills 7 6         names six frames of the film by chance (seed, how many): open them one by one, full size
 python check.py strip c02 20 6 [2 [x,y,w,h]]   six drawings in a row from frame 20, every 2nd frame -> work/look/strip.png: judge motion here; with a box, only that part
                                    of the picture, large: feet, a hand over, a face
-python check.py board              one still of every cut on one page, the newest of film.py still or look -> work/look/board.png: does the story read, is the light one light?
 python check.py count              frames on disk against the length of every cut, and the cuts that are out of date"""
 
-import glob, os, random, sys
-from concurrent.futures import ThreadPoolExecutor
+import glob, math, multiprocessing, os, random, sys
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import cv2, numpy as np
 import film
-from comp import R
+from comp import H, R, W
 
 cv2.setNumThreads(1)
 film.modules("cuts")
@@ -82,6 +89,112 @@ def board():
     P and film.page(P, 960, 2, f"{R}/look/board.png")
 
 
+def pictures(c):
+    """of a cut, in order: its frames if all are shot, else its stills"""
+    return files(c) if len(files(c)) == film.CUTS[c].n else sorted(glob.glob(f"{R}/look/{c}_[0-9][0-9][0-9][0-9].png"))
+
+
+def seams(*cuts):
+    L, P = list(cuts or film.CUTS), []
+    for a, b in zip(L, L[1:]):
+        p, q = pictures(a), pictures(b)
+        for c, x in ((a, p), (b, q)):
+            len(x) > 1 or print(c, "has no stills from its first to its last frame: film.py still", c)
+        P += [p[-1], q[0]] if p and q else []
+    P and film.page(P, 720, 2, f"{R}/look/seams.png")
+
+
+def pages(step=None):
+    P, n = [], sum(c.n for c in film.CUTS.values())
+    step = int(step or max(12, math.ceil(n / 240)))
+    for c, k in film.CUTS.items():
+        q = pictures(c)
+        q or print(c, "has neither frames nor stills")
+        P += q[:: step if len(q) == k.n else max(1, round(step * len(q) / k.n))]
+    [os.remove(p) for p in glob.glob(f"{R}/look/page_*.png")]
+    for i in range(0, len(P), 24):
+        film.page(P[i : i + 24], 480, 4, f"{R}/look/page_{i // 24 + 1:02d}.png")
+
+
+class Watch(film.Hand):
+    """stands where the hand that draws would be, and only looks"""
+
+    def __init__(s, c):
+        super().__init__(c, want=())
+        s.L, s.X, s.held, s.lens = {}, {}, 0, getattr(film.CUTS[c], "MOVE", ())
+
+    def keep(s, name, value):
+        pass
+
+    def draw(s, st, layer, i, scene, boil=0, still=1.5, **k):
+        import passes
+        from motion import path
+
+        f = sys._getframe(1).f_locals.get("f", 2 * i)
+        me, word, X = st.state(scene, boil, **k)
+        q = s.X.get(layer)
+        held = q is not None and q[0] == word and q[1].shape == X.shape and np.abs(X - q[1]).max() <= still
+        s.held += held
+        s.X[layer] = s.X[layer] if held else (word, X, f)
+        s.L.setdefault(layer, []).append((f, s.X[layer][2]))
+        cx, cy, z = path(s.lens, f) if len(s.lens) else (st.res[0] / 2, H / 2, 1.0)
+        eye = lambda P: (st.px(P)[:, :2] - [cx, cy]) * z + [W / 2, H / 2]
+        loc, look = (np.array(v, float) for v in st.cam[:2])
+        ahead = (look - loc) / np.linalg.norm(look - loc)
+        right = np.cross(ahead, [0, 0, 1.0])
+        there = {p.name for o, p, *_ in st.rigid + st.live if not o.hidden}
+        for n in there:
+            p = st.cast[n]
+            J = np.array([T_[:3, 3] for T_ in p.W.values()])
+            front = p.W[getattr(p, "front", next(iter(p.W)))][:3, :3] @ [0, -1, 0]
+            front = front / (np.linalg.norm(front) + 1e-9)
+            feet = p.feet(p.W, p.now) if hasattr(p, "feet") else []
+            s.seen = getattr(s, "seen", {})
+            s.seen.setdefault(n, {})[f] = (eye(J), float(front @ right), float(front @ ahead), eye(np.array([q for q, _ in feet])) if feet else None, [d for _, d in feet])
+
+
+def watch(c):
+    """one cut -> lines to print, and who is there at its two ends"""
+    h, n = Watch(c), film.CUTS[c].n
+    film.CUTS[c]().cels(h)
+    seen, out, ends = getattr(h, "seen", {}), [], ({}, {})
+    for who, q in seen.items():
+        F = sorted(q)
+        D = [(a, b, np.linalg.norm(q[b][0] - q[a][0], axis=1).max()) for a, b in zip(F, F[1:]) if b - a <= 8]
+        for j, (a, b, d) in enumerate(D):
+            near = max([x for *_, x in D[max(0, j - 3) : j] + D[j + 1 : j + 4]], default=0)
+            d > 1.9 * near + 0.024 * max(W, H) and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
+        slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
+        slip = [t for t in slip if t[2] > 5]
+        len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
+        out_of = [f for f in F if (q[f][0].max(0) < 0).any() or (q[f][0].min(0) > [W, H]).any()]
+        out_of and out.append(f"{who} is out of the picture in {len(out_of)} of {len(F)} drawings, frames {out_of[0]} to {out_of[-1]}")
+        for e, f, ok in ((0, F[0], F[0] < 8), (1, F[-1], F[-1] >= n - 8)):
+            x, r, a = q[f][0][:, 0].mean() / W, q[f][1], q[f][2]
+            if ok and f not in out_of:
+                ends[e][who] = ("left" if x < 0.38 else "right" if x > 0.62 else "middle") + (" looking " + ("right" if r > 0.45 else "left" if r < -0.45 else "away" if a > 0 else "at us"))
+    for layer, q in h.L.items():
+        start = sorted({a for _, a in q})
+        for a in start:
+            last = max(f for f, b in q if b == a)
+            len(q) > 3 and last - a >= 36 and out.append(f"{layer} does not move at all from frame {a} to {last}")
+    m = sum(map(len, h.L.values()))
+    say = lambda e: ", ".join(f"{w} {t}" for w, t in e.items()) or "nobody"
+    return f"{c}  {n} frames, {m} drawings, {h.held} of them held: about {max(1, round((m - h.held) * 0.8 / 60))} min\n     begins: {say(ends[0])}\n     ends:   {say(ends[1])}" + "".join(f"\n   ! {t}" for t in out), ends
+
+
+def flow(*cuts):
+    L = list(cuts or film.CUTS)
+    with ProcessPoolExecutor(min(len(L), max(1, (os.cpu_count() or 4) // 2)), multiprocessing.get_context("spawn")) as e:
+        was = None
+        for c, (text, (a, b)) in zip(L, e.map(watch, L)):
+            if was:
+                new = [f"{w} {'comes' if w in a else 'is gone'}" if (w in a) != (w in was[1]) else f"{w}: {was[1][w]} -> {a[w]}" for w in dict.fromkeys([*was[1], *a]) if was[1].get(w) != a.get(w)]
+                print(f"  {was[0]} | {c}   " + ("; ".join(new) or "all as they were"))
+            print(text, flush=True)
+            was = c, b
+
+
 def count():
     bad = [
         (c, len(files(c)), k.n)
@@ -90,8 +203,7 @@ def count():
     ]
     print("frames", sum(len(files(c)) for c in film.CUTS), "of", sum(k.n for k in film.CUTS.values()), "  wrong:", bad or "none")
     for c in film.CUTS:
-        p = f"{R}/cels/{c}/recipe"
-        if (os.path.exists(p) and open(p).read() != film.fingerprint(film.CUTS[c], "cels")) or film.stale(c):
+        if not film.drawn(c) or film.stale(c):
             print(f"{c} is out of date: run.py {c}")
 
 

@@ -107,10 +107,96 @@ class Norm(torch.nn.Module):
         return out
 
 
+# A CPU without AMX or avx512_bf16 only pretends to know bfloat16: 330 s a step on a 4 core Ice Lake. Its 8 bit units are 13 times as fast,
+# so there the layers are multiplied in whole numbers, every token with a scale of its own, and all the rest is done in 32 bits.
+FLAGS = open("/proc/cpuinfo").read() if os.path.exists("/proc/cpuinfo") else ""
+WHOLE = not GPU and not any(k in FLAGS for k in ("amx_bf16", "avx512_bf16")) and "avx512_vnni" in FLAGS
+KIND = torch.float32 if WHOLE else torch.bfloat16
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def opened(q, d, c, out, top):
+    """8 bit blocks -> 32 bit weights, every input channel times c; top: the largest of every row"""
+    for i in prange(q.shape[0]):
+        m = np.float32(0)
+        for b in range(d.shape[1]):
+            for j in range(b * 32, b * 32 + 32):
+                v = q[i, j] * d[i, b] * c[j]
+                out[i, j] = v
+                m = max(m, abs(v))
+        top[i] = m
+
+
+class Whole(torch.nn.Module):
+    """a layer in 8 bit whole numbers. It is packed when it first sees data: loud input channels hand their loudness to the weights, or they would drown the quiet ones"""
+
+    err = []
+
+    def __init__(s, m):
+        super().__init__()
+        b = m.weight.as_tensor().view(torch.uint8).reshape(-1, 34)
+        s.q = b[:, 2:].view(torch.int8).reshape(m.out_features, m.in_features).contiguous().numpy()
+        s.d = b[:, :2].contiguous().view(torch.float16).float().reshape(m.out_features, -1).numpy()
+        s.bias = None if m.bias is None else torch.nn.Parameter(m.bias.float(), requires_grad=False)
+        s.pack = None
+
+    def seal(s, x):
+        n, k = s.q.shape
+        w, top = torch.empty(n, k), np.empty(n, np.float32)
+        opened(s.q, s.d, np.ones(k, np.float32), w.numpy(), top)
+        want = torch.nn.functional.linear(x[:64], w) if len(Whole.err) < 400 else None
+        a, b = x.abs().amax(0), w.abs().amax(0)
+        c = torch.sqrt((a + 1e-3 * a.max() + 1e-9) / (b + 1e-3 * b.max() + 1e-9))
+        opened(s.q, s.d, c.numpy(), w.numpy(), top)
+        r = torch.from_numpy(top).double() / 127 + 1e-12
+        torch.backends.quantized.engine = "fbgemm"  # onednn is a little faster, but keeps every weight twice
+        s.pack = torch.ops.quantized.linear_prepack(torch.quantize_per_channel(w, r, torch.zeros(n, dtype=torch.long), 0, torch.qint8), None)
+        s.c = 1 / c
+        s.q = s.d = None
+        if want is not None:
+            Whole.err.append(float((s.times(x[:64]) - want).std() / (want.std() + 1e-9)))
+
+    def times(s, x):
+        x = x * s.c
+        k = x.abs().amax(-1, keepdim=True).clamp_min(1e-12)
+        return torch.ops.quantized.linear_dynamic(x / k, s.pack, False).mul_(k)
+
+    def forward(s, x):
+        y = x.float().reshape(-1, x.shape[-1])
+        if s.pack is None:
+            s.seal(y)
+        y = s.times(y).reshape(*x.shape[:-1], -1)
+        return y if s.bias is None else y + s.bias
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def even32(x, w, eps, out):
+    for i in prange(x.shape[0]):
+        k = np.float32(0)
+        for j in range(x.shape[1]):
+            k += x[i, j] * x[i, j]
+        k = np.float32(1 / np.sqrt(k / x.shape[1] + eps))
+        for j in range(x.shape[1]):
+            out[i, j] = x[i, j] * k * w[j]
+
+
+class Norm32(torch.nn.Module):
+    def __init__(s, m):
+        super().__init__()
+        s.w, s.eps = m.weight.float().numpy(), m.eps
+
+    def forward(s, x):
+        x = x.float().contiguous()
+        out = torch.empty_like(x)
+        even32(x.reshape(-1, s.w.size).numpy(), s.w, s.eps, out.reshape(-1, s.w.size).numpy())
+        return out
+
+
 def lean(net):
     q8 = lambda c: getattr(getattr(c, "weight", None), "quant_type", None) == GGMLQuantizationType.Q8_0 and c.in_features % 32 == 0
     rms = lambda c: type(c).__name__ == "RMSNorm" and c.weight is not None and c.bias is None
-    new = [(m, k, Packed if q8(c) else Norm) for m in net.modules() for k, c in m.named_children() if q8(c) or rms(c)]
+    a, b = (Whole, Norm32) if WHOLE else (Packed, Norm)
+    new = [(m, k, a if q8(c) else b) for m in net.modules() for k, c in m.named_children() if q8(c) or rms(c)]
     for m, k, kind in new:  # one by one: the old layer goes before the next one is copied, two sets do not fit into memory
         setattr(m, k, kind(getattr(m, k)))
 
@@ -163,8 +249,8 @@ def main():
         Q8,
         config="Tongyi-MAI/Z-Image-Turbo",
         subfolder="transformer",
-        quantization_config=GGUFQuantizationConfig(compute_dtype=torch.bfloat16),
-        torch_dtype=torch.bfloat16,
+        quantization_config=GGUFQuantizationConfig(compute_dtype=KIND),
+        torch_dtype=KIND,
     )
     GPU or lean(tr)
     vae = AutoencoderKL.from_single_file(VAE, config="Tongyi-MAI/Z-Image-Turbo", subfolder="vae", torch_dtype=torch.float32)
@@ -199,7 +285,7 @@ def main():
         try:
             noise = j.get("noise") or (HOLE if j.get("spots") else [0.5, 0.3] if j.get("init") else NOISE)
             t = time.time()
-            e = torch.load(key(j["prompt"]))
+            e = torch.load(key(j["prompt"])).to(KIND)
             g = torch.Generator().manual_seed(j.get("seed", 1))
             a = dict(
                 prompt_embeds=[e.to("cuda") if GPU else e],
@@ -210,7 +296,7 @@ def main():
                 guidance_scale=0.0,
                 generator=g,
             )
-            a["callback_on_step_end"] = lambda p, i, *_: (log(f"  {j['name']}: step {i + 1}, {time.time() - t:.0f} s"), {})[1]
+            a["callback_on_step_end"] = lambda p, i, *_: (log(f"  {j['name']}: step {i + 1}, {time.time() - t:.0f} s" + (f", 8 bit error {np.mean(Whole.err):.3f} on average, {max(Whole.err):.3f} at worst, {len(Whole.err)} layers" if Whole.err and i == 0 else "")), {})[1]
             if j.get("init"):
                 a.update(image=Image.open(j["init"]).convert("RGB").resize((j["w"], j["h"]), Image.LANCZOS), strength=1.0)
             if j.get("spots"):

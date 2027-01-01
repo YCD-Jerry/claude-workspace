@@ -2,9 +2,10 @@
 hard sunlight. A visibility buffer plus a shadow map in numba: a full frame at 2880x1620 takes about 1 s on 4 cores.
 Nothing here is ever seen on screen."""
 
-import numpy as np, math, os
+import numpy as np, hashlib, math, os
 import numba
 from numba import njit, prange
+import geo
 from geo import KIND
 from comp import W as FW, H as FH
 
@@ -139,6 +140,20 @@ def add(name, m, index, op=None):
     return o
 
 
+def looks(k):
+    """a material by what it looks like, as one number"""
+    q = b"".join(a[i].tobytes() for i in (k, geo.ON[k]) for a in (geo.RGB, KIND, geo.INKS, geo.SHADE, geo.SMOOTH, geo.NORIM))
+    return int.from_bytes(hashlib.sha1(q).digest()[:8], "little", signed=True)
+
+
+def _made_of(o):
+    """a fingerprint of a mesh and its paints"""
+    t = np.zeros(geo.MATS, np.int64)
+    for k in np.unique(o.fa[:, 0]):
+        t[k] = looks(k)
+    return hashlib.sha1(b"".join(a.tobytes() for a in (o.op, o.T, o.eu, o.rd, o.fa[:, 1], t[o.fa[:, 0]]))).hexdigest()
+
+
 def _ball(o):
     """bounding sphere, and a buffer for projected points"""
     if len(o.V) == 0:
@@ -172,8 +187,15 @@ def move(o, V, sn=None):
         o.sn = np.ascontiguousarray(sn, np.float32)
 
 
+def made_of(o):
+    """a fingerprint of its mesh and its paints, worked out once"""
+    o.id = getattr(o, "id", None) or _made_of(o)
+    return o.id
+
+
 def swap(o, m):
     """a new mesh for the same object: soft bodies are made again for every drawing"""
+    o.id = None
     q = add(o.name, m, o.index)
     _S["objs"].pop()
     keep = {k: getattr(o, k) for k in ("W", "hidden", "casts", "seen", "index", "name")}

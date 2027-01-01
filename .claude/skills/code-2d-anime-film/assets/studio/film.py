@@ -1,7 +1,7 @@
 """Runner: draws cels and shoots frames, cut by cut. The cuts live in cuts*.py, in the order they are written there.
 
 python film.py list                        the cuts and how far they are
-python film.py cel c03 [worker workers]    draw all cels of a cut (skips finished ones, unless cels() or something it uses from cuts*.py, cast*.py, animals, birds, plants or motion has changed; FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
+python film.py cel c03 [worker workers]    goes through cels() of a cut and makes the drawings that are missing or not as they were: a change costs only what it changes (FORCE=1 draws all again; ONLY=snail:4,snail:20 just these)
 python film.py still c03 40 80             frames of a cut with only the few drawings they need -> work/look/, several also on one page: the quick way to see an idea
 python film.py still c03                   nine frames from its first to its last: who leaves the picture, who is hidden, is the pose clear? Before run.py draws it all
 python film.py look c03 40 80              the same without drawing, with the nearest cel where one is missing: after a change to shoot()
@@ -16,10 +16,10 @@ import sys, os
 if __name__ == "__main__":
     for k in ("OMP_NUM_THREADS", "NUMBA_NUM_THREADS", "THREADS"):
         os.environ.setdefault(k, "2" if len(sys.argv) > 4 else str(os.cpu_count() or 4))
-import functools, glob, importlib, json, time
+import functools, glob, importlib, json, shutil, time
 import cv2, numpy as np
-from comp import R, PAINT, HERE, W, H, FPS, across
-from fingerprint import fingerprint
+from comp import R, PAINT, HERE, W, H, FPS, NOW, across, warn
+from fingerprint import engine, fingerprint
 
 CUTS = {}  # name -> class with n (frames), cels(hand), shoot(f)
 FORCE, LOOK, WANT = bool(os.environ.get("FORCE")), False, None  # WANT: a set while still() finds out what a frame asks for
@@ -52,40 +52,86 @@ def write(p, new, k=0):
 
 def stale(c):
     """frames of a cut that are missing, or older than its drawings, its paintings or anything that shoot() uses"""
-    p, n = f"{R}/frames/{c}/recipe", range(CUTS[c].n)
+    p, n, d = f"{R}/frames/{c}/recipe", range(CUTS[c].n), f"{R}/cels/{c}"
     if FORCE or not os.path.exists(p) or open(p).read() != fingerprint(CUTS[c], "shoot"):
         return set(n)
     age = lambda q: os.path.getmtime(q) if os.path.exists(q) else 0
-    born = max(map(age, [p, *glob.glob(f"{R}/cels/{c}/*.*")]))
+    born = max(map(age, [p, f"{d}/new", *glob.glob(f"{d}/*.png"), *glob.glob(f"{d}/*.json")]))
     return {f for f in n if age(f"{R}/frames/{c}/{f:04d}.jpg") <= born}
 
 
+def drawn(c):
+    """is there nothing left to draw in this cut? run.py and cel seal it when they are through, and the seal breaks with cels() or anything it uses"""
+    p = f"{R}/cels/{c}/recipe"
+    return not FORCE and os.path.exists(p) and open(p).read() == seal(c)
+
+
+def seal(c, set_=False):
+    t = f"{fingerprint(CUTS[c], 'cels')} {engine()} {len(glob.glob(f'{R}/cels/{c}/*.png'))}"
+    set_ and write(f"{R}/cels/{c}/recipe", t)
+    return t
+
+
 class Hand:
-    """which drawings this worker inks"""
+    """which drawings this worker makes: the k-th of n. want: only these, (layer, number)"""
 
-    def __init__(s, c, k=0, n=1):
-        s.c, s.k, s.n, s.t = c, k, n, time.time()
-        p, new = f"{R}/cels/{c}/recipe", fingerprint(CUTS[c], "cels")
-        if write(p, new, k) not in ("", new):
-            print(f"{c}: cels() or its cast has changed, its drawings are made again", flush=True)
-        s.born = os.path.getmtime(p)  # drawings older than the recipe are out of date
+    def __init__(s, c, k=0, n=1, want=None):
+        if want is None and os.environ.get("ONLY"):
+            want = {(l, int(i)) for l, i in (q.split(":") for q in os.environ["ONLY"].split(","))}
+        s.c, s.k, s.n, s.t, s.want, s.last, s.did = c, k, n, time.time(), want, {}, dict.fromkeys(("drawn", "held", "as they were"), 0)
 
-    def mine(s, layer, i):
-        o = os.environ.get("ONLY")
-        if o:
-            return f"{layer}:{i}" in o.split(",")
-        p = cpath(s.c, layer, i) + ".png"
-        return i % s.n == s.k and (FORCE or not os.path.exists(p) or os.path.getmtime(p) < s.born)
-
-    def draw(s, st, layer, i, scene, boil=0, **k):
-        """boil: another number gives another hand's lines; keep 0 on a part that holds still"""
-        if s.mine(layer, i):
-            st.draw(cpath(s.c, layer, i), scene, boil, **k)
-            print(f"{s.c} {layer} {i} {time.time() - s.t:.0f}s", flush=True)
+    def draw(s, st, layer, i, scene, boil=0, still=1.5, **k):
+        """drawing i of a layer: what is on the stage now, in this light. It is made only if something in it is not as it was the last time. While nothing in it moves by more than
+        `still` pixels the drawing is held, as on paper, and its lines do not tremble. boil: another number gives another hand's lines"""
+        if s.want is not None and (layer, i) not in s.want:
+            return
+        me, word, X = st.state(scene, boil, **k)
+        p, q = cpath(s.c, layer, i), s.last.get(layer)
+        if s.want is not None or q is None or word != q["word"] or X.shape != q["X"].shape or np.abs(X - q["X"]).max() > still:
+            q = s.last[layer] = dict(word=word, X=X, me=me, p=p, turn=q["turn"] + 1 if q else len(s.last))
+        if s.want is None and q["turn"] % s.n != s.k:
+            return
+        ends = ".png", ".crop", "_g.png"
+        old = open(p + ".id").read().split() if os.path.exists(p + ".id") and os.path.exists(p + ".png") else ("", "")  # what it is of, and what it shows: the same, or the drawing held here
+        if not FORCE and (old[0] == me if s.want is not None else old[1] == q["me"]):
+            what = "as they were"
+        else:
+            what = "drawn" if q["p"] == p else "held"
+            for e in (".id", *ends):  # first away with it: it may be a second name of another drawing
+                os.path.exists(p + e) and os.remove(p + e)
+            if what == "drawn":
+                st.draw(p, scene, boil, **k)
+                print(f"{s.c} {layer} {i} {time.time() - s.t:.0f}s", flush=True)
+            for e in ends if what == "held" else ():
+                os.path.exists(q["p"] + e) and same(q["p"] + e, p + e)
+            open(f"{R}/cels/{s.c}/new", "w").close()  # a second name is as old as the first: this tells stale() of it
+        s.did[what] += 1
+        if s.want is None or what == "drawn":
+            write(p + ".id", f"{me} {q['me']}", s.k)
 
     def keep(s, name, value):
         """notes from the set that shoot() needs: where a hand, a foot or a mouth is in the picture. kept(cut, name) reads them"""
         write(f"{R}/cels/{s.c}/{name}.json", json.dumps(value, default=lambda v: v.tolist()), s.k)
+
+    def done(s):
+        print(s.c, "cels done:", ", ".join(f"{v} {k}" for k, v in s.did.items()), flush=True)
+
+
+def same(a, b):
+    """one file under two names"""
+    try:
+        os.link(a, b)
+    except OSError:
+        shutil.copy2(a, b)
+
+
+def empty(c):
+    """layers of a cut with nothing to be seen in any of their drawings: hidden, or outside the picture"""
+    L = {}
+    for p in glob.glob(f"{R}/cels/{c}/*_[0-9][0-9][0-9][0-9].png"):
+        q = p[:-4] + ".crop"
+        L.setdefault(os.path.basename(p)[:-9], set()).add(open(q).read().strip() if os.path.exists(q) else "")
+    return sorted(l for l, q in L.items() if q == {"0 0 8 8"})
 
 
 def kept(c, name):
@@ -97,7 +143,9 @@ def near(c, layer, i):
     if not LOOK or os.path.exists(cpath(c, layer, i) + ".png"):
         return i
     h = [int(p[-8:-4]) for p in glob.glob(f"{R}/cels/{c}/{layer}_[0-9][0-9][0-9][0-9].png")]
-    return min(h, key=lambda q: abs(q - i)) if h else i
+    j = min(h, key=lambda q: abs(q - i)) if h else i
+    j == i or warn(f"{layer} {i}", f"not drawn yet, number {j} stands in for it")
+    return j
 
 
 @functools.lru_cache(24)
@@ -183,7 +231,12 @@ def page(P, w, cols, out, crop=None):
 
 
 def modules(kind):
-    return [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
+    """cuts.py or cuts_a.py, cuts_b.py ..: the film runs in the order of these names, even if one of them takes something from a later one"""
+    L = [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
+    o = [m.__name__ for m in L]
+    for c, k in sorted(CUTS.items(), key=lambda q: o.index(q[1].__module__) if q[1].__module__ in o else len(o)) if kind == "cuts" else ():
+        CUTS[c] = CUTS.pop(c)
+    return L
 
 
 def sheet(name, light="noon", side=-60):
@@ -242,17 +295,15 @@ def sheet(name, light="noon", side=-60):
 def still(c, *frames):
     """goes through cels() once without drawing, lets shoot() ask for its drawings, makes those, and shoots again"""
     global WANT
-    h, WANT = Hand(c), set()
-    mine, h.mine = h.mine, lambda layer, i: False
-    CUTS[c]().cels(h)
+    WANT = set()
+    CUTS[c]().cels(Hand(c, want=()))
     for f in frames:
         try:
             CUTS[c]().shoot(int(f))
         except Exception as e:  # a picture without its character can upset shoot(): the drawings it had asked for by then will do
             print("trial:", type(e).__name__, e)
     want, WANT = WANT, None
-    h.mine = lambda layer, i: (layer, i) in want and mine(layer, i)
-    CUTS[c]().cels(h)
+    CUTS[c]().cels(Hand(c, want=want))
     _read.cache_clear()
 
 
@@ -301,16 +352,17 @@ def main(cmd, *a):
     c, *a = a
     o = CUTS[c]()
     if cmd == "cel":
-        k, w = (int(a[0]), int(a[1])) if a else (0, 1)
-        o.cels(Hand(c, k, w))
-        print(c, "cels done", flush=True)
+        h = Hand(c, *map(int, a[:2]))
+        o.cels(h)
+        h.done()
+        h.n == 1 and h.want is None and seal(c, True)
     elif cmd == "shoot":
         f0, f1, st = int(a[0]) if a else 0, int(a[1]) if len(a) > 1 else o.n, int(a[2]) if len(a) > 2 else 1
         t, F, todo = time.time(), range(f0, min(f1, o.n), st), stale(c)
         write(f"{R}/frames/{c}/recipe", fingerprint(CUTS[c], "shoot"), f0)
         q = [cv2.IMWRITE_JPEG_QUALITY, 97, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]
         for f in filter(todo.__contains__, F):
-            p = f"{R}/frames/{c}/{f:04d}.jpg"
+            p, NOW[:] = f"{R}/frames/{c}/{f:04d}.jpg", (c, f)
             ok, b = cv2.imencode(".jpg", (np.clip(o.shoot(f), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8), q)
             open(p + ".tmp", "wb").write(b.tobytes())
             os.replace(p + ".tmp", p)
@@ -322,11 +374,10 @@ def main(cmd, *a):
             still(c, *a)
         LOOK = True
         os.makedirs(f"{R}/look", exist_ok=True)
-        p = f"{R}/cels/{c}/recipe"
-        if os.path.exists(p) and open(p).read() != fingerprint(CUTS[c], "cels"):
-            print(f"{c}: these drawings are older than cels() or the cast. For new ones: film.py cel {c}")
+        if cmd == "look" and not drawn(c):
+            print(f"{c}: not all drawings are made, or cels() or its cast has changed since. For new ones: film.py cel {c}")
         for f in sorted(a, key=lambda f: -abs(f - o.n / 2)) if whole else a:  # its middle last: that one goes on check.py's board
-            p = f"{R}/look/{c}_{int(f):04d}.png"
+            p, NOW[:] = f"{R}/look/{c}_{int(f):04d}.png", (c, int(f))
             cv2.imwrite(p, (np.clip(o.shoot(int(f)), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8))
             print(p, flush=True)
         if len(a) > 1:

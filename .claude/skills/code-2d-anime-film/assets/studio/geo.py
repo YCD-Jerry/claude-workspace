@@ -19,6 +19,10 @@ SHADE = np.ones((MATS, 3), np.float32)
 KINDS = dict(flat=0, enamel=1, iron=2, metal=3, leaf=4, petal=5, inside=6, glow=7)
 
 
+class Mat(int):
+    """the number of a material. fingerprint.inside() tells it from other numbers: one more material in cast.py shifts those of all behind it"""
+
+
 def mat(name, rgb=None, kind="flat", on=None, ink=None, shade=None, smooth=False, rim=True, _n=[21]):
     """a material: its number, made on first use. rgb: colour in neutral light.
     kind: flat; enamel old paint with chips, rust, runs; iron blotched with rust; metal one hard highlight; leaf three or four greens by
@@ -30,7 +34,7 @@ def mat(name, rgb=None, kind="flat", on=None, ink=None, shade=None, smooth=False
     if rgb is None:
         raise KeyError(f"material {name!r} has no colour yet")
     if name not in NAMES:
-        NAMES[name] = _n[0]
+        NAMES[name] = Mat(_n[0])
         _n[0] += 1
     k = NAMES[name]
     RGB[k] = rgb

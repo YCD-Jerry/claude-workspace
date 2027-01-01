@@ -6,7 +6,7 @@ Flat poster gouache, bright colours. Light always from the upper left. Everythin
 import sys
 from comp import H, W
 
-STYLE = " Mid-century travel poster in flat matte gouache, large simple shapes with clean edges, few colours, bright and cheerful: turquoise, coral, warm yellow, cream, fresh green. No gradients, no outlines, slight dry-brush texture at the edges. No people, no animals, no vehicles, no boats, no lettering, no text, no border."
+STYLE = " Mid-century travel poster in flat matte gouache, large simple shapes with clean edges, few colours, bright and cheerful: turquoise, coral, warm yellow, cream, fresh green. No gradients, no outlines, slight dry-brush texture at the edges. Painted right into all four corners. No people, no animals, no vehicles, no boats, no lettering, no text, no border."
 
 
 def brief(text, seed, w=1152 if W > H else 640, h=640 if W > H else 1152, style=STYLE, **k):
@@ -15,7 +15,7 @@ def brief(text, seed, w=1152 if W > H else 640, h=640 if W > H else 1152, style=
 
 BRIEFS = {
     "village": brief(
-        "Eye-level view of a small seaside fishing village on a bright summer morning. A wide lane of pale sand-coloured earth, open and empty, fills the bottom third of the picture. On the left stands a whitewashed cottage with a coral red tiled roof, a blue wooden door and a blue window. To the right of it a low white wall, and beyond the wall a wide turquoise bay with a green headland. A few small cottages with coral roofs step down the green hillside in the distance. The sea horizon lies exactly across the middle of the picture. Big simple cream clouds in a light blue sky, sunlight from the upper left.",
+        "Eye-level view of a small seaside fishing village on a bright summer morning. A wide lane of pale sand-coloured earth, open and empty, fills the bottom third of the picture. The camera stands high, so the sea rises far up the picture: the sea horizon is one level line exactly halfway up, as much picture below it as above it. The sea is two flat bands, deep teal blue at the horizon and bright turquoise nearer. On the left stands a whitewashed cottage with a coral red tiled roof, a blue wooden door and a blue window. To the right of it a low white wall, and beyond the wall a wide turquoise bay with a green headland. A few small cottages with coral roofs step down the green hillside in the distance. Big simple cream clouds in a light blue sky, sunlight from the upper left.",
         3,
     ),
     "room": brief(
@@ -23,12 +23,12 @@ BRIEFS = {
         5,
     ),
     "coast": brief(
-        "Side view of a coast road on a bright summer morning. A flat straight road of pale cream asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom fifth of the picture. Just behind the road a narrow strip of fresh green grass with a few small yellow flowers. Behind it the wide turquoise sea with a few flat bands of lighter blue, and far green headlands with a tiny white lighthouse. The sea horizon lies exactly across the middle of the picture. Above it a light blue sky with big simple cream clouds, sunlight from the upper left.",
+        "Side view of a coast road on a bright summer morning. A flat straight road of pale cream asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom fifth of the picture. Just behind the road a narrow strip of fresh green grass with a few small yellow flowers. Behind it the wide open sea, and far green headlands with a tiny white lighthouse. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The sea is two flat bands, deep teal blue at the horizon and bright turquoise nearer. Above it a light blue sky with big simple cream clouds, sunlight from the upper left.",
         7,
         w=1536,
     ),
     "sea": brief(
-        "View over the open sea at noon on a bright summer day. The sea horizon lies exactly across the middle of the picture. The lower half is calm flat turquoise water in a few wide level bands, completely open and empty. On the horizon several small rounded green islands in two or three flat greens, paler with distance, one with tiny white houses with coral roofs. The upper half is a light blue sky with big simple cream cumulus clouds, sunlight from the upper left.",
+        "View over the open sea at noon on a bright summer day. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The lower half is calm flat water, completely open and empty. The sea is two flat bands, deep teal blue at the horizon and bright turquoise nearer. On the horizon several small rounded green islands in two or three flat greens, paler with distance, one with tiny white houses with coral roofs. The upper half is a light blue sky with big simple cream cumulus clouds, sunlight from the upper left.",
         9,
     ),
     "rail": brief(

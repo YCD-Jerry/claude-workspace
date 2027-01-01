@@ -1,44 +1,74 @@
-"""The sounds of the sample, placed to the picture, and the mix.  python score.py && python sound.py"""
+"""The sounds, placed to the picture, and the mix.  ./py score.py && ./py sound.py each"""
 
-from foley import Bus, at, boom, chirp, cicadas, cloth, creak, grains, leaves, mix, pop, shape, slide, whoosh, wind
+import numpy as np
+from foley import Bus, at, bp, brook, chirp, clank, drip, grains, hp, leaves, lfo, lp, mix, modal, noise, norm, shape, wind, SR, T_
 
-near, air = Bus(), Bus("wood", 0.30)
-
-
-def climb():
-    near.bed(0, 4.4, lambda s: wind(4.4, 300, s), -27)
-    air.bed(0, 4.4, lambda s: cicadas(4.4, s), -35, 0.3)
-    air.add(0.2, chirp(1, 2), -26, 0.7)
-    air.add(2.5, chirp(3, 5), -27, -0.8)
-    for k in range(5):
-        near.add(at("c01", 6 + k * 19), slide(0.7, k), -28, -0.2)
-        air.add(at("c01", 12 + k * 19), creak(0.35, 9, 16, 1.9, k, 0.03), -29, -0.1)  # it creeps, the house on its back creaks
-    air.add(at("c01", 4), cloth(3.6, 3.2, 1, 0.8), -24, -0.4)
+near, air = Bus("room", 0.22), Bus("wood", 0.34)
 
 
-def gust():
-    near.add(at("c02", 4), whoosh(2.6, 180, 2400, 700, 0.40, 0.9, 3), -15, 0.9, -0.7)
-    near.bed(at("c02", 0), at("c03", 30), lambda s: wind(4, 560, s) + 0.5 * leaves(4, s), -24, 0.4)
-    air.add(at("c02", 12), cloth(3.0, 9, 4, 1.1), -20, -0.5)
-    air.add(at("c02", 14), creak(1.1, 8, 34, 1.4, 9, 0.04), -26, -0.3)
-    near.add(at("c02", 24), pop(820, 300, 0.10), -19, 0.25)
-    near.add(at("c02", 27), pop(900, 340, 0.09), -20, 0.4)  # two eyes go in ..
-    near.add(at("c02", 42), pop(300, 760, 0.11), -25, 0.25)
-    near.add(at("c02", 45), pop(330, 820, 0.10), -23, 0.4)  # .. and look out again
+def simmer(d, s):
+    """hot water that has just stopped boiling: a low breath and small ticks"""
+    return 0.5 * bp(noise(d, 200, 6000, -0.4), 900 + 300 * lfo(d, 1.5, s), 0.7) + 0.25 * grains(d, 14, 900, 3000, (0.004, 0.012), seed=s)
 
 
-def away():
-    near.add(at("c03", 9), pop(500, 1500, 0.05), -23, 0.3)
-    near.add(at("c03", 9), boom(0.30, 190, 90, 0.6), -19, 0.3)
-    air.add(at("c03", 9), shape(cloth(2.8, 6, 7, 1.6), (0, 1), (3.1, 0.1)), -20, 0.35, -0.5)  # the peg gives, the sheet claps and is gone
-    near.add(at("c03", 6), whoosh(1.8, 200, 1900, 300, 0.35, 0.9, 8), -13, 0.7, -0.8)
-    near.bed(at("c03", 24), at("c03", 95), lambda s: wind(2.9, 360, s), -27)
-    air.add(at("c03", 14), grains(1.4, 60, 2500, 9000, (0.002, 0.014), ((0, 0), (0.4, 1), (1.4, 0)), 3), -23, -0.2, -0.8)
-    air.add(at("c03", 60), chirp(0, 9), -27, -0.6)
+def steam(d, s):
+    return hp(noise(d, 2500, 11000, -0.5), 2500) * (0.35 + 0.65 * lfo(d, 1.2, s))
 
 
-climb()
-gust()
-away()
+def pouring(d, s=3):
+    """a thin stream into wet coffee: soft, round, full of small bubbles; its pitch climbs as the dripper fills"""
+    t = T_(d)
+    f = 620 + 420 * t / d + 160 * lfo(d, 7, s)
+    a = bp(noise(d, 250, 7000, -0.35), f, 2.6) * (0.55 + 0.6 * lfo(d, 11, s + 1))
+    b = brook(d, s)[: len(t)]
+    c = bp(noise(d, 1800, 9000, -0.3), 3600 + 900 * lfo(d, 5, s + 2), 1.0) * (0.3 + 0.4 * lfo(d, 9, s + 3))
+    return shape(0.9 * norm(a) + 0.9 * norm(b) + 0.22 * norm(c), (0, 0), (0.07, 1), (d - 0.12, 1), (d, 0))
+
+
+def plip(f, s=0):
+    """a drop into a glass half full: a bubble that rings upward, and the glass answers"""
+    n = int(0.9 * SR)
+    y = np.zeros(n)
+    q = drip(f)
+    y[: len(q)] += q
+    q = drip(f * 1.42) * 0.45
+    k = int(0.075 * SR)
+    y[k : k + len(q)] += q
+    x = np.zeros(n)
+    x[:40] = np.hanning(40)
+    return y + 0.16 * norm(modal(x, [1870 + 30 * s, 3110, 4730], [0.30, 0.18, 0.10], [1, 0.5, 0.25]))
+
+
+def dark():
+    near.bed(0, at("c02", 6), lambda s: simmer(2.8, s), -33, 0.5)
+    near.bed(at("c01", 4), at("c01", 58), lambda s: steam(2.4, s), -36, 0.7)
+    air.bed(0, at("c03", 0), lambda s: wind(5.6, 260, s), -38, 0.8)
+    air.add(at("c01", 34), chirp(2, 4), -32, -0.7)  # the first bird, far away
+
+
+def water():
+    near.add(at("c02", 2), clank(2.6, 0.5, 3, 0.4), -33, 0.35)  # the lid moves as the kettle tips
+    near.add(at("c02", 15), pouring((72 - 15) / 24 + 0.10), -19, -0.15)
+
+
+def drops():
+    near.bed(at("c03", 0), at("c03", 58), lambda s: lp(noise(2.5, 60, 900, -0.5), 500), -42, 0.5)
+    for i, (f, p) in enumerate(((14, 900), (32, 1010), (50, 1120))):
+        near.add(at("c03", f), plip(p, i), -19, -0.05)
+        near.add(at("c03", f + 7), drip(p * 1.7), -30, 0.1)  # the bead falls back
+
+
+def sun():
+    air.bed(at("c04", 0), at("c04", 108), lambda s: wind(4.6, 330, s) + 0.5 * leaves(4.6, s), -33, 0.8)
+    air.add(at("c04", 8), chirp(1, 2), -26, -0.6)
+    air.add(at("c04", 27), chirp(3, 5), -27, 0.6)
+    air.add(at("c04", 62), chirp(0, 9), -28, -0.2)
+    near.bed(at("c04", 4), at("c04", 100), lambda s: steam(4.1, s), -39, 0.9)
+
+
+dark()
+water()
+drops()
+sun()
 if __name__ == "__main__":
-    mix([near, air], music=dict(pluck=1.25, wind=1.2, strings=1.1), duck=((0, 1), (4, 1), (4.3, 0.85), (6.3, 0.9), (6.6, 1)))
+    mix([near, air], music=dict(keys=1.1, pluck=0.9, strings=0.62, wind=0.7), duck=((0, 1), (at("c02", 10), 1), (at("c02", 20), 0.72), (at("c03", 55), 0.78), (at("c04", 4), 1)))

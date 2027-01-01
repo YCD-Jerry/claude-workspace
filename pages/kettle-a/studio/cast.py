@@ -161,7 +161,7 @@ def dripper():
 
     cone.skin = ribs
     nozzle = lathe([(0.13, 0.0), (0.115, -0.13), (0.09, -0.14)], 40, CERAM, 3, wob=0.0)
-    ear = tube(spline3([(0.54, 0, 0.63), (0.74, 0, 0.65), (0.83, 0, 0.50), (0.72, 0, 0.34), (0.36, 0, 0.30)], 30), 0.044, CERAM, 4, 14)
+    ear = tube(spline3([(-0.54, 0, 0.63), (-0.74, 0, 0.65), (-0.83, 0, 0.50), (-0.72, 0, 0.34), (-0.36, 0, 0.30)], 30), 0.044, CERAM, 4, 14)
     p = Puppet(
         "dripper",
         {"root": (None, (0, 0, 0))},
@@ -186,7 +186,7 @@ def paper(W, pose):
     rows = []
     for u in np.linspace(0, 1, 9):
         r = 0.18 + (0.655 - 0.18) * u
-        z = 0.07 + 0.80 * u + (0.018 * np.sin(3 * a + 1) + 0.010 * np.sin(7 * a)) * u
+        z = 0.07 + 0.77 * u + (0.016 * np.sin(3 * a + 1) + 0.010 * np.sin(7 * a)) * u
         rows.append(np.stack([r * np.sin(a), -r * np.cos(a), np.broadcast_to(z, a.shape)], -1))
     m = sheet(np.array(rows), PAPER, 0, PAPER, wrap=True, th=0.012, per=2)
     R, p = W["root"][:3, :3], W["root"][:3, 3]
@@ -202,14 +202,19 @@ def paper(W, pose):
     return o
 
 
+def bed_top(up):
+    """how high the middle of the coffee stands, above the foot of the dripper"""
+    return 0.53 + 0.13 * up + 0.05 * up
+
+
 def bed(W, pose):
     """the coffee: dry grounds, then the water darkens them from the middle and they swell and foam. wet, foam, rise: 0..1, t: seconds (bubbles)"""
     w, fo, up, t = (pose.get(k, 0.0) for k in ("wet", "foam", "rise", "t"))
-    z0 = 0.50 + 0.13 * up
-    R1 = 0.18 + (0.655 - 0.18) * (z0 - 0.07) / 0.80 - 0.006
+    z0 = 0.53 + 0.13 * up
+    R1 = 0.18 + (0.655 - 0.18) * (z0 - 0.07) / 0.77 - 0.006
     rr = np.linspace(0, 1, 14)
     a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
-    V = np.array([np.stack([q * R1 * np.sin(a), -q * R1 * np.cos(a), np.full(72, z0 + 0.075 * up * (1 - q**2) ** 1.0 - 0.05 * up * math.exp(-((q / 0.16) ** 2)) * min(fo * 3, 1))], -1) for q in np.maximum(rr, 0.004)])
+    V = np.array([np.stack([q * R1 * np.sin(a), -q * R1 * np.cos(a), np.full(72, z0 + 0.075 * up * (1 - q**2) ** 1.0)], -1) for q in np.maximum(rr, 0.0006)])
     V[..., 2] += 0.016 * (fbm(V.reshape(-1, 3), 7.0, 2, 3).reshape(V.shape[:2]) - 0.5) * 2
     m = M().add(V.reshape(-1, 3), np.array(grid_faces(14, 72)), GROUNDS, 5, unit(np.stack([V[..., 0] * 0.3, V[..., 1] * 0.3, 0 * V[..., 0] + 1], -1)).reshape(-1, 3))
     o = _put(m, W["root"])
@@ -224,7 +229,7 @@ def bed(W, pose):
         n2 = wave(np.c_[q[:, :2], 0 * r + t * 0.35 + 5], 9.0, 8)
         rw, rf = 1.25 * w, 0.95 * fo
         c = np.where(r + 0.45 * n < rw, WET, GROUNDS)
-        c = np.where((r + 0.55 * n < rf) & (r > 0.10), FOAM, c)
+        c = np.where((r + 0.55 * n < rf) & (r > -1), FOAM, c)
         c = np.where((np.abs(r + 0.5 * n - rf * 0.55) < 0.11 * fo) & (n2 > -0.05) & (r > 0.14), FOAM_HI, c)
         return c, pid
 
@@ -265,7 +270,7 @@ def server():
     bulb.skin = shine
     lip = torus(0.43, 0.018, GLASS, 2, 80, 10)
     ear = tube(spline3([(-0.44, 0, 0.90), (-0.70, 0, 0.98), (-0.95, 0, 0.84), (-0.96, 0, 0.58), (-0.80, 0, 0.38), (-0.60, 0, 0.34)], 40), 0.048, GLASS, 3, 16)
-    ear.skin = lambda P, cls, pid: (np.where((P[:, 2] > 0.90) & (P[:, 1] < -0.02) | (P[:, 0] < -0.955) & (P[:, 2] > 0.5), GLINT, GLASS), pid)
+    ear.skin = lambda P, cls, pid: (np.where((P[:, 1] < -0.014) & (P[:, 1] > -0.040) & ((P[:, 2] > 0.945) & (P[:, 0] > -0.86) | (P[:, 0] < -0.955) & (P[:, 2] > 0.56) & (P[:, 2] < 0.80)), GLINT, GLASS), pid)
     p = Puppet("server", {"root": (None, (0, 0, 0))}, [("bulb", "root", bulb), ("lip", "root", M().join(lip, T(z=LIP))), ("ear", "root", ear)], {}, lambda q, pup: {"root": T(*q.get("at", (0, 0, 0)))})
     p.rest = {}
     p.scene = dict(glow=1.0)
@@ -289,9 +294,9 @@ def pool_(W, pose):
     if L <= 0.055:
         return SPECK(W)
     z = np.linspace(0.045, L, 16)
-    m = lathe([(0.001, 0.045), *[(max(inner(q), 0.01), q) for q in z]], 96, COFFEE, 1, smooth=False, wob=0.0, k=0.2)
-    R1 = inner(L)
-    rr, a = np.linspace(0.004, 1, 26), np.linspace(0, 2 * np.pi, 96, endpoint=False)
+    m = lathe([(0.001, 0.045), *[(max(inner(q), 0.01) * min(1, (L - 0.045) / 0.045) ** 0.5, q) for q in z]], 96, COFFEE, 1, smooth=False, wob=0.0, k=0.2)
+    R1 = inner(L) * min(1, (L - 0.045) / 0.045) ** 0.5  # the first of it is a puddle
+    rr, a = np.linspace(0.0006, 1, 26), np.linspace(0, 2 * np.pi, 96, endpoint=False)
     X, Y = (rr[:, None] * R1 * f(a)[None] for f in (np.sin, lambda v: -np.cos(v)))
     Z = np.full(X.shape, L)
     for x, y, r, s in rings:
@@ -324,10 +329,10 @@ def drop_(W, pose):
     tear = lambda r, l: lathe([(0.001, -r), (r * 0.72, -r * 0.72), (r, 0), (r * 0.66, r * 0.9 + 0.3 * l), (r * 0.22, r * 1.6 + 0.8 * l), (0.001, r * 2.0 + l)], 28, COFFEE, 4, wob=0.0)
     any_ = False
     if d:
-        o.join(tear(0.050, 0.10 * d[1]), T(z=d[0]))
+        o.join(tear(0.040, 0.09 * d[1]), T(z=d[0]))
         any_ = True
     if h > 0.04:
-        o.join(tear(0.018 + 0.032 * h, 0.03), T(z=SEAT - 0.145 - 0.07 * h))
+        o.join(tear(0.016 + 0.024 * h, 0.03), T(z=SEAT - 0.145 - 0.07 * h))
         any_ = True
     if c:  # the bead that jumps back out
         o.join(sphere(c[1], COFFEE, 5, 12, 20), T(z=c[0]))

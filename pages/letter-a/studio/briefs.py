@@ -50,6 +50,8 @@ BRIEFS = {
     "flat": brief(
         "Interior of a very small plain rented room high up in a big city in the evening, seen straight on from standing height. A wide wooden floor of warm brown boards, open and empty, fills the bottom third of the picture, the wall meets the floor in one level line well above the bottom edge. A plain flat wall in soft dusty blue fills the rest, bare and empty in the middle and on the right. On the left side of the wall one large square window with a cream frame looks out on many tall city towers in plum and violet with hundreds of small glowing yellow windows under a deep pink and violet evening sky. At the far right edge the end of a narrow single bed with a coral blanket. Nothing stands on the floor, nothing hangs on the wall.",
         19,
+        init="flat_layout.png",
+        noise=[0.5, 0.3],
     ),
 }
 

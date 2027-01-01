@@ -151,9 +151,16 @@ class Watch(film.Hand):
         loc, look = (np.array(v, float) for v in st.cam[:2])
         ahead = (look - loc) / np.linalg.norm(look - loc)
         right = np.cross(ahead, [0, 0, 1.0])
-        there = {}
+        there, s.short = {}, getattr(s, "short", {})
+        soft = {id(o): k for o, _, k in st.live}
         for o, p, *_ in st.rigid + st.live:
             if not o.hidden:
+                if id(o) in soft and len(p.W) == 1:  # a ribbon, a rope: made anew for every pose, and its one joint says nothing about where it is
+                    m = soft[id(o)](p.W, p.now)
+                    if m is not None and m.n:
+                        V = m.arr()[0]
+                        there.setdefault(p.name, []).extend(V[:: max(1, len(V) // 60)])
+                        continue
                 a, b = (o.V.min(0), o.V.max(0)) if (o, p) in [q[:2] for q in st.rigid] and len(o.V) else (None, None)
                 there.setdefault(p.name, []).extend([] if a is None else [[x, y, z] @ o.W[:3, :3].T + o.W[:3, 3] for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])])
         me = sys._getframe(1).f_locals.get("s")
@@ -170,6 +177,9 @@ class Watch(film.Hand):
         s.alive = getattr(s, "alive", set()) | ({layer} if any(hasattr(st.cast[n], "crown") or hasattr(st.cast[n], "feet") for n in there) else set())
         for n, box in there.items():
             p = st.cast[n]
+            for side, d in getattr(p, "short", {}).items():
+                d > 0.04 and s.short.setdefault((n, side), {}).update({f: d})
+            p.short = {}
             J = np.array([T_[:3, 3] for T_ in p.W.values()])
             front = p.W[getattr(p, "front", next(iter(p.W)))][:3, :3] @ [0, -1, 0]
             front = front / (np.linalg.norm(front) + 1e-9)
@@ -189,7 +199,8 @@ def watch(c):
         D = [(a, b, np.linalg.norm(q[b][0] - q[a][0], axis=1).max()) for a, b in zip(F, F[1:]) if b - a <= 8]
         for j, (a, b, d) in enumerate(D):
             near = max([x for *_, x in D[max(0, j - 3) : j] + D[j + 1 : j + 4]], default=0)
-            d > 1.9 * near + 0.024 * max(W, H) and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
+            parked = d > 3 * max(W, H)  # put away far outside, or fetched from there: it is told under "comes in" and "goes out"
+            d > 1.9 * near + 0.024 * max(W, H) and not parked and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
         slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v and shown(y)], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
         slip = [t for t in slip if t[2] > 5 and not getattr(film.CUTS[c], "TRACK", ())]
         len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
@@ -212,6 +223,8 @@ def watch(c):
         if len(far) > 2:
             d = max(far.values(), key=abs)
             out.append(f"{who} is up to {abs(d):.0f} px {'over' if d > 0 else 'under'} the ground, frames {min(far)} to {max(far)}: its shadow lies elsewhere (SLOPE, floor(). Right only if it sits on something, or jumps)")
+    for (who, side), q in getattr(h, "short", {}).items():
+        out.append(f"{who}: the {'left' if side == 'L' else 'right'} hand stays up to {max(q.values()) * 100:.0f} cm short of what it reaches for, frames {min(q)} to {max(q)}: step nearer or bend, unless it cannot be seen")
     still = []
     for layer, q in h.L.items():
         start = sorted({a for _, a in q})

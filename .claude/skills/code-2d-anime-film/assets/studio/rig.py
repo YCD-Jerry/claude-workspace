@@ -51,7 +51,9 @@ def ik2(o, t, l1, l2, pole):
 
 class Puppet:
     """joints: {name: (parent or None, offset)}, parents first; every limb hangs along -Z at rest.
-    parts: [(name, joint, M)] stiff. live: {name: f(W, pose) -> M} soft, in world space. solve(pose, puppet) -> {joint: 4x4 turn}"""
+    parts: [(name, joint, M)] stiff. live: {name: f(W, pose) -> M} soft, in world space. solve(pose, puppet) -> {joint: 4x4 turn}.  rest: the pose it has on the sheet"""
+
+    rest = {}
 
     def __init__(s, name, joints, parts=(), live=None, solve=None):
         s.name, s.J, s.parts, s.live, s.solve = name, joints, list(parts), live or {}, solve or (lambda p, q: p)

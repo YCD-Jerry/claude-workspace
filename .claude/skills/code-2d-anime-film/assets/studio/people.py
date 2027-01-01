@@ -833,6 +833,7 @@ def reach(pup, pose, side, where, u=1.0, palm=None, grip=None, elbow=None):
     lay it on a head, (0, 0, 1) to hold something out. elbow: the way it points; by itself it is behind a hand that hangs, under one that is held out, in front under one that is up, and out to the side when the arm is folded: a cup, a lamp, an
     umbrella before the chest. Behind the forearm the rest of the arm would be lost.
     Only the arm moves: whoever stands too far away has to step nearer or bend first"""
+    pup.short = dict(getattr(pup, "short", {}), **{side: 0.0})  # check.py flow tells how far the hand stays away from it
     q, K, h, e = dict(pose), pup.K, "hand_" + side, "elbow_" + side
     if palm is not None:
         q["face_" + side] = tuple(np.array(palm, float) * u)
@@ -849,6 +850,9 @@ def reach(pup, pose, side, where, u=1.0, palm=None, grip=None, elbow=None):
         d = np.asarray(where, float) - (W[j] @ np.append(off, 1))[:3]
         a = (np.linalg.inv(W["chest"]) @ np.append(W[j][:3, 3] + d, 1))[:3]
         full[h] = tuple(a + K["chest0"] - K["hands0"][side])
+    if u > 0.95:
+        W = pup.world(full)
+        pup.short[side] = float(np.linalg.norm(np.asarray(where, float) - (W[j] @ np.append(off, 1))[:3]))
     q[h], q[e] = tuple(lerp(pose.get(h, (0, 0, 0)), full[h], u)), tuple(lerp(pose.get(e, (out, 1.0, -0.35)), full[e], u))
     return q
 

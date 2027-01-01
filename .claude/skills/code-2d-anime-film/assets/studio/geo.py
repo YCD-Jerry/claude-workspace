@@ -174,6 +174,9 @@ class M:
         return s
 
     def join(s, o, T=None, pid0=0):
+        """takes the faces along, not the painting on them: m.skin and m.brush belong to a whole mesh. Put them on after the last join, or make that piece a part of its own in prop()"""
+        if (o.skin or o.brush) and o is not s:
+            print("! join: the skin or brush of what is joined stays behind, see M.join", flush=True)
         V, sn = o.arr()
         if T is not None:
             R = T[:3, :3]

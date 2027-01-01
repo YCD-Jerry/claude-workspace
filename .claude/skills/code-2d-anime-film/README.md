@@ -18,13 +18,11 @@
 
 ![《红叶》的四张静帧](https://raw.githubusercontent.com/YCD-Jerry/claude-workspace/main/pages/fox-red-leaf/stills.jpg)
 
-给它一首曲子和一句故事，画面就踩着拍子走，这是[《一把伞》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/umbrella)：
+也可以给它一首曲子，画面会踩着拍子走。
 
-![《一把伞》的四张静帧](https://raw.githubusercontent.com/YCD-Jerry/claude-workspace/main/pages/umbrella/stills.jpg)
+**拿手的是风景、天气、车船、器物和动物；人画不好**，一动就像橱窗模特。人的故事会换成动物来演，或者让他的东西替他演。
 
-人和动物是现成的，会走、跑、坐、睡、哭、笑、害怕、撒欢、飞、落：
-
-![现成的人](references/people.jpg)
+动物是现成的，会走、跑、坐、睡、哭、笑、害怕、撒欢、飞、落：
 
 ![现成的动物](references/animals.jpg)
 

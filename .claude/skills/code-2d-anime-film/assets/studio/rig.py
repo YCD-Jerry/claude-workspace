@@ -53,6 +53,8 @@ class Puppet:
     """joints: {name: (parent or None, offset)}, parents first; every limb hangs along -Z at rest.
     parts: [(name, joint, M)] stiff. live: {name: f(W, pose) -> M} soft, in world space. solve(pose, puppet) -> {joint: 4x4 turn}"""
 
+    rest = dict(at=(0, 0, 0), turn=(0, 0, 0))  # how it stands on its sheet, until you say otherwise
+
     def __init__(s, name, joints, parts=(), live=None, solve=None):
         s.name, s.J, s.parts, s.live, s.solve = name, joints, list(parts), live or {}, solve or (lambda p, q: p)
 
@@ -74,9 +76,7 @@ def prop(name, *parts, live=None):
     Its pose: at, turn, size, or M, a whole matrix: that of a joint, rig.between, people.on. p.noshade = ("stick",): parts that throw no shadow, a thin one's on somebody's clothes looks like a print"""
     place = lambda q, pup: {"root": q["M"] if "M" in q else T(*q.get("at", (0, 0, 0)), *q.get("turn", (0, 0, 0)), s=q.get("size", 1.0))}
     parts = [q if isinstance(q, tuple) else (f"part{i}", q) for i, q in enumerate(parts)]
-    p = Puppet(name, {"root": (None, (0, 0, 0))}, [(n, "root", m) for n, m in parts], live, place)
-    p.rest = dict(at=(0, 0, 0), turn=(0, 0, 0))
-    return p
+    return Puppet(name, {"root": (None, (0, 0, 0))}, [(n, "root", m) for n, m in parts], live, place)
 
 
 def limbs(P, W, pose, base, joints, l1, l2, target, turned, pole, x=1):

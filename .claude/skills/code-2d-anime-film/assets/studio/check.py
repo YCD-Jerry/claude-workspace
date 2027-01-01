@@ -152,9 +152,10 @@ class Watch(film.Hand):
         ahead = (look - loc) / np.linalg.norm(look - loc)
         right = np.cross(ahead, [0, 0, 1.0])
         there = {}
-        for o, p, *_ in st.rigid + st.live:
+        for o, p, *how in st.rigid + st.live:
             if not o.hidden:
-                a, b = (o.V.min(0), o.V.max(0)) if (o, p) in [q[:2] for q in st.rigid] and len(o.V) else (None, None)
+                V = o.V if (o, p) in [q[:2] for q in st.rigid] else how[0](p.W, p.now).arr()[0] if len(p.W) == 1 else ()  # a ribbon, a letter that folds: made anew for every drawing, no joint says where it is
+                a, b = (V.min(0), V.max(0)) if len(V) else (None, None)
                 there.setdefault(p.name, []).extend([] if a is None else [[x, y, z] @ o.W[:3, :3].T + o.W[:3, 3] for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])])
         me = sys._getframe(1).f_locals.get("s")
         s.gap = getattr(s, "gap", {})
@@ -170,7 +171,7 @@ class Watch(film.Hand):
         s.alive = getattr(s, "alive", set()) | ({layer} if any(hasattr(st.cast[n], "crown") or hasattr(st.cast[n], "feet") for n in there) else set())
         for n, box in there.items():
             p = st.cast[n]
-            J = np.array([T_[:3, 3] for T_ in p.W.values()])
+            J = np.array([T_[:3, 3] for T_ in p.W.values()] if len(p.W) > 1 or not (p.live and box) else [np.mean(box, 0)])
             front = p.W[getattr(p, "front", next(iter(p.W)))][:3, :3] @ [0, -1, 0]
             front = front / (np.linalg.norm(front) + 1e-9)
             feet = p.feet(p.W, p.now) if hasattr(p, "feet") else []
@@ -186,14 +187,16 @@ def watch(c):
     shown = lambda p: -20 < p[0] < W + 20 and -20 < p[1] < H + 20  # what feet do below the edge of a close-up is nobody's business
     for who, q in seen.items():
         F = sorted(q)
+        off = lambda f: (q[f][5].max(0) < 0).any() or (q[f][5].min(0) > [W, H]).any()
         D = [(a, b, np.linalg.norm(q[b][0] - q[a][0], axis=1).max()) for a, b in zip(F, F[1:]) if b - a <= 8]
         for j, (a, b, d) in enumerate(D):
             near = max([x for *_, x in D[max(0, j - 3) : j] + D[j + 1 : j + 4]], default=0)
-            d > 1.9 * near + 0.024 * max(W, H) and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
+            if d > 1.9 * near + 0.024 * max(W, H) and not (off(a) and off(b)):
+                out.append(f"{who} is there all at once on frame {b}" if off(a) else f"{who} is gone all at once after frame {a}" if off(b) else f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
         slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v and shown(y)], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
         slip = [t for t in slip if t[2] > 5 and not getattr(film.CUTS[c], "TRACK", ())]
         len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
-        out_of = [f for f in F if (q[f][5].max(0) < 0).any() or (q[f][5].min(0) > [W, H]).any()]
+        out_of = [f for f in F if off(f)]
         there = [f for f in F if f not in out_of]
         away = [f for f in out_of if there and there[0] < f < there[-1]]
         if not there:

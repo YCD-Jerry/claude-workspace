@@ -266,6 +266,8 @@ def sheet(name="", light="noon", side=-60):
         if name not in kit:
             sys.exit(f"sheet of whom? There is no {name or 'name'} in cast*.py; out of the kit there are {', '.join(kit)}")
         f = lambda: kit[name][0](name, **kit[name][1])
+    if light not in LIGHT:
+        sys.exit(f"sheet {name}: there is no light {light!r}, only {', '.join(LIGHT)}")
     out = []
     dark = light in ("night", "dusk", "dawn")
     g = np.float32([0.12, 0.18, 0.34] if dark else [0.80, 0.78, 0.70])

@@ -174,6 +174,8 @@ class M:
         return s
 
     def join(s, o, T=None, pid0=0):
+        if o.skin or o.brush:  # a pattern knows nothing but points in space: in the bigger thing it would have no way to find its own piece again
+            raise ValueError("join() would lose the pattern of this mesh (its skin or brush). Keep it a part of its own, prop('ring', ('tube', a), ('rope', b)), or give the pattern to the joined mesh")
         V, sn = o.arr()
         if T is not None:
             R = T[:3, :3]

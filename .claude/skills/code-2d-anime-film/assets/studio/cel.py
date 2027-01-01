@@ -183,7 +183,7 @@ def _edges(z, n, cls, pid, oid, fol, soft, zthr, crease, leaf):
                         e = 0.92 if jump > zthr * zm * 2.5 else 0.72
                     elif jump > zthr * zm:
                         e = 0.85
-                    elif pid[y, x] != pid[y1, x1]:
+                    elif abs(pid[y, x] - pid[y1, x1]) > 0.3:  # a number that grows slowly along the form draws no line
                         e = 0.55
                     else:
                         dt = n[y, x, 0] * n[y1, x1, 0] + n[y, x, 1] * n[y1, x1, 1] + n[y, x, 2] * n[y1, x1, 2]
@@ -879,6 +879,7 @@ def _wash(C, A, d, zone, scale, k, paper=(250, 245, 234)):
 
 def cel(d, scene, scale, boil=0):
     """the finished drawing: RGB 0..255, alpha, extras, all at pass resolution. scale: pass pixels per picture pixel"""
+    d["pid"] = d["pid"].astype(np.float32)
     for i, f in d.get("skin", {}).items():
         m = d["oid"] == i
         if m.any():
@@ -889,7 +890,7 @@ def cel(d, scene, scale, boil=0):
         d["z"],
         d["n"],
         cls,
-        d["pid"].astype(np.int32),
+        d["pid"],
         d["oid"].astype(np.int32),
         fol,
         SMOOTH,

@@ -32,7 +32,7 @@
 | --- | --- |
 | 流程和踩坑表 | [`SKILL.md`](SKILL.md) |
 | 背景怎么画、角色怎么造、特效、声音 | [`references/`](references) |
-| 引擎和四个样例的源码 | [`assets/`](assets) |
+| 引擎和五个样例的源码 | [`assets/`](assets) |
 
 它来自 99 秒短片[《灯守》](https://github.com/YCD-Jerry/claude-workspace/tree/main/pages/moss-keeper-opus)的制作过程：引擎、画稿写法、验收过的特效、踩过的坑，都整理成了能直接用的样子。
 

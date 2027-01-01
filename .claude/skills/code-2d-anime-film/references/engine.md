@@ -3,7 +3,7 @@
 建角色和写 `cuts.py` 之前读。函数的参数写在各文件的注释里，这里只讲怎么选、怎么不出错。
 
 - **你来写**：`briefs.py` 画稿，`cast.py` 角色，`cuts.py` 镜头，`score.py` 音乐，`sound.py` 音效。现有内容是蜗牛样片，读懂再换掉。镜头多就按场次分成 `cuts_a.py`、`cuts_b.py`，成片顺序就是文件名的顺序。
-- **另外三个样例**，挑和你最像的读，要跑就把里面的文件盖到 `studio/` 上：`assets/girl-hat/` 三镜 12 秒，人、脸、帽子被风吹走、山坡；`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手，配好了声音。
+- **另外四个样例**，挑和你最像的读，要跑就把里面的文件盖到 `studio/` 上：`assets/umbrella/` 六镜 22 秒，两个人同打一把伞、踩着用户的歌走、从车里下来、摸头、雨、慢慢洇湿的衣服、站牌；`assets/girl-hat/` 三镜 12 秒，人、脸、帽子被风吹走、山坡；`assets/fox-robin/` 一镜 6 秒，动物；`assets/lantern-whale/` 四镜 18 秒，夜景、会发光的角色、跟拍、道具换手，自己写的配乐。
 - **引擎，一般不动**：scene 镜头底座，geo 造型，rig 关节，people 人，animals / birds 动物，label 字和图案，stage 布景和物理，passes 取数据，cel 描线上色，comp 合成，light 夜景和灯，fx / recipes 特效，plants 植物，motion 节奏，film / run 画和拍，check 检查，midi / foley / record 声音，build 打包。
 
 ## 最小的一部片子

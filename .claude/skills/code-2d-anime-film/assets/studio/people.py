@@ -380,24 +380,26 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     def trunk(W, pose):
         """the top, its sleeves in one piece with it: a shoulder has no seam that could open"""
         n, kid_ = over_ * z, 1 + 0.16 * kid
+        hang = 0.052 if out_ else 0.020  # as wide at the waist as at the hem, or tucked in
         L = [
             ball(at(W, "chest", 0, 0.004, 0.026), bust * n * [1, 1, 1.15], TOP, X(W, "chest"), k=0.05 * z),
-            *(limb(at(W, "waist", x, 0, 0.03 - 0.03 * wool), at(W, "chest", x, 0, 0.0), 0.052 * n * kid_ * (0.3 + 0.7 * b), 0.058 * n * kid_ * (0.4 + 0.6 * b), TOP, k=(0.06 - 0.02 * wool) * z) for x in ((-0.020, 0.020) if wool else (0,))),
+            *(limb(at(W, "waist", x, 0, 0.03 - 0.03 * wool), at(W, "chest", x, 0, 0.0), 0.052 * n * kid_ * (0.3 + 0.7 * b), 0.058 * n * kid_ * (0.4 + 0.6 * b), TOP, k=(0.06 - 0.02 * wool) * z) for x in ((-hang, hang) if wool else (0,))),
             ball(at(W, "pelvis", 0, 0.006, 0.006), np.array([hw + (0.052 if out_ else 0.040), 0.070 if out_ else 0.056, 0.064 if out_ else 0.050]) * n * (0.5 + 0.5 * b), TOP, X(W, "pelvis"), k=0.05 * z),
             *(limb(at(W, "th" + s), at(W, "th" + s, 0, 0, -0.24 * th), 0.058 * (0.5 + 0.5 * b) * z, 0.057 * (0.5 + 0.5 * b) * z, TOP, k=0.03 * z) for s in "LR" * bool(out_)),  # lies over the thighs, or they look out above the hem
             limb(at(W, "chest", 0, 0.004, 0.04), at(W, "neck", 0, 0, -0.004), 0.046 * n, 0.030 * n * (1 + 0.2 * male), TOP, k=0.05 * z),
         ]
-        cuffs = []
-        for s in "LR":
+        cuffs, arms = [], []
+        for i, s in enumerate("LR", 1):
             a, e, w = (at(W, k + s) for k in ("ua", "fa", "ha"))
+            arms.append((a, e - a))
             L.append(limb(at(W, "neck", 0.25 * J["ua" + s][1][0], 0.002, -0.020), a, 0.026 * n, arm[0] * 1.16 * n, TOP, k=0.04 * z))
             if sleeve < 1:
                 c = a + (e - a) * 1.45 * sleeve
-                L.append(limb(a, c, arm[0] * 1.16 * n, arm[0] * 1.42 * n, SLEEVE[s], k=0.02 * z))  # no longer than that: what hangs over would stick to the ribs
+                L.append(limb(a, c, arm[0] * 1.16 * n, arm[0] * 1.42 * n, SLEEVE[s], k=0.02 * z, pid=i))  # no longer than that: what hangs over would stick to the ribs
                 cuffs.append((c, e - a, SLEEVE[s], 1.5 * arm[0] * n))
             else:
                 c, rm = a + (e - a) * 0.16, arm[0] * 1.14 * n
-                L += [limb(a, c, arm[0] * 1.16 * n, rm, TOP, k=0.02 * z), limb(c, e, rm, arm[1] * 1.24 * n, TOP, k=0.004 * z), limb(e, w + (w - e) * 0.25, arm[1] * 1.24 * n, arm[2] * 1.58 * n, SLEEVE[s], k=0.008 * z)]
+                L += [limb(a, c, arm[0] * 1.16 * n, rm, TOP, k=0.02 * z), limb(c, e, rm, arm[1] * 1.24 * n, TOP, k=0.004 * z, pid=i), limb(e, w + (w - e) * 0.25, arm[1] * 1.24 * n, arm[2] * 1.58 * n, SLEEVE[s], k=0.008 * z, pid=i)]
                 cuffs.append((w - (w - e) * 0.02, w - e, SLEEVE[s], 1e9))
         g = soft(L, k=0.05 * z, h=h * 0.85 * pose.get("fine", 1.0), lean=0.10)
         if out_:
@@ -406,7 +408,17 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             trim(g, *c[:2], TIN, only=c[2], wide=c[3], deep=0.0015 * z)
         trim(g, at(W, "neck", 0, 0, 0.000 if top[0] != "sweater" else 0.016), X(W, "neck")[:, 2], SKIN if top[0] in ("shirt", "dress") else None, only=TOP, near=0.066 * z)  # no further: a raised arm is above the neck too
         near = g.skin
-        g.skin = lambda P, cls, pid: (lambda c, q: (np.where((c == SLEEVE["L"]) | (c == SLEEVE["R"]), TOP, c), q))(*near(P, cls, pid))
+
+        def skin(P, cls, pid):
+            """an arm that lies against the body: the cloth has no seam there, yet the pen draws the inner edge of the arm, from a little under the armpit to the cuff"""
+            c, q = near(P, cls, pid)
+            q = np.array(np.broadcast_to(q, len(P)), float)
+            for i, ((a, d), (end, way, *_)) in enumerate(zip(arms, cuffs), 1):
+                f = q == i
+                q[f] = (0.98, 0.65)[i - 1] * sm(0.10, 0.45, (P[f] - a) @ d / (d @ d)) * ((P[f] - end) @ way < 0)
+            return np.where((c == SLEEVE["L"]) | (c == SLEEVE["R"]), TOP, c), q
+
+        g.skin = skin
         return g
 
     def bare_(s):

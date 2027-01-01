@@ -375,7 +375,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     arm = np.array([0.0270, 0.0230, 0.0175]) * (0.55 + 0.45 * b) * (1 + 0.15 * male)
 
     wool = top[0] in ("sweater", "coat")  # hangs straight, it has no waist
-    out_ = legs and legs[0] in ("trousers", "shorts") and top[0] == "sweater"  # worn over them
+    out_ = legs and legs[0] in ("trousers", "shorts") and top[0] in ("sweater", "shirt")  # worn over them
 
     def trunk(W, pose):
         """the top, its sleeves in one piece with it: a shoulder has no seam that could open"""
@@ -383,7 +383,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         L = [
             ball(at(W, "chest", 0, 0.004, 0.026), bust * n * [1, 1, 1.15], TOP, X(W, "chest"), k=0.05 * z),
             *(limb(at(W, "waist", x, 0, 0.03 - 0.03 * wool), at(W, "chest", x, 0, 0.0), 0.052 * n * kid_ * (0.3 + 0.7 * b), 0.058 * n * kid_ * (0.4 + 0.6 * b), TOP, k=(0.06 - 0.02 * wool) * z) for x in ((-0.020, 0.020) if wool else (0,))),
-            ball(at(W, "pelvis", 0, 0.006, 0.006), np.array([hw + (0.048 if out_ else 0.040), 0.068 if out_ else 0.056, 0.062 if out_ else 0.050]) * n * (0.5 + 0.5 * b), TOP, X(W, "pelvis"), k=0.05 * z),
+            ball(at(W, "pelvis", 0, 0.006, 0.006), np.array([hw + (0.052 if out_ else 0.040), 0.070 if out_ else 0.056, 0.064 if out_ else 0.050]) * n * (0.5 + 0.5 * b), TOP, X(W, "pelvis"), k=0.05 * z),
+            *(limb(at(W, "th" + s), at(W, "th" + s, 0, 0, -0.24 * th), 0.058 * (0.5 + 0.5 * b) * z, 0.057 * (0.5 + 0.5 * b) * z, TOP, k=0.03 * z) for s in "LR" * bool(out_)),  # lies over the thighs, or they look out above the hem
             limb(at(W, "chest", 0, 0.004, 0.04), at(W, "neck", 0, 0, -0.004), 0.046 * n, 0.030 * n * (1 + 0.2 * male), TOP, k=0.05 * z),
         ]
         cuffs = []
@@ -400,7 +401,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                 cuffs.append((w - (w - e) * 0.02, w - e, SLEEVE[s], 1e9))
         g = soft(L, k=0.05 * z, h=h * 0.85 * pose.get("fine", 1.0), lean=0.10)
         if out_:
-            trim(g, at(W, "pelvis", 0, 0, -0.028), -X(W, "pelvis")[:, 2], TIN, only=TOP, near=0.13 * z)
+            trim(g, at(W, "pelvis", 0, 0, -0.036 if wool else -0.030), -X(W, "pelvis")[:, 2], TIN, only=TOP, near=0.17 * z)
         for c in cuffs:
             trim(g, *c[:2], TIN, only=c[2], wide=c[3], deep=0.0015 * z)
         trim(g, at(W, "neck", 0, 0, 0.000 if top[0] != "sweater" else 0.016), X(W, "neck")[:, 2], SKIN if top[0] in ("shirt", "dress") else None, only=TOP, near=0.066 * z)  # no further: a raised arm is above the neck too

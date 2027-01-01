@@ -114,6 +114,7 @@ def pages(step=None):
     [os.remove(p) for p in glob.glob(f"{R}/look/page_*.png")]
     for i in range(0, len(P), 24):
         film.page(P[i : i + 24], 480, 4, f"{R}/look/page_{i // 24 + 1:02d}.png")
+    print(f"one picture every {step / 24:.1f} s: tell whoever looks at them, what happens in between is not there")
 
 
 class Watch(film.Hand):
@@ -184,7 +185,7 @@ def watch(c):
             near = max([x for *_, x in D[max(0, j - 3) : j] + D[j + 1 : j + 4]], default=0)
             d > 1.9 * near + 0.024 * max(W, H) and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
         slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v and shown(y)], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
-        slip = [t for t in slip if t[2] > 5]
+        slip = [t for t in slip if t[2] > 5 and not getattr(film.CUTS[c], "TRACK", ())]
         len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
         out_of = [f for f in F if (q[f][5].max(0) < 0).any() or (q[f][5].min(0) > [W, H]).any()]
         there = [f for f in F if f not in out_of]
@@ -197,6 +198,7 @@ def watch(c):
         there and there[-1] < F[-1] and way[1].append(f"{who} after frame {there[-1]}")
         for e, f, ok in ((0, F[0], F[0] < 8), (1, F[-1], F[-1] >= n - 8)):
             x, r, a = q[f][0][:, 0].mean() / W, q[f][1], q[f][2]
+            x, r = (1 - x, -r) if getattr(film.CUTS[c], "FLIP", False) else (x, r)
             if ok and f not in out_of:
                 ends[e][who] = ("left" if x < 0.38 else "right" if x > 0.62 else "middle") + (" looking " + ("right" if r > 0.45 else "left" if r < -0.45 else "away" if a > 0 else "at us"))
     for who, q in getattr(h, "gap", {}).items():

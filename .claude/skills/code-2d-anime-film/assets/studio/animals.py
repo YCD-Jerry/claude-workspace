@@ -206,6 +206,30 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
         q = [((1 - 2 * (i % 2)) * (sw * 0.92 if i < 2 else hw) + x, (-long / 2 + 0.01 if i < 2 else long / 2 + 0.09) + dy, dz) for i, (x, dy, dz, _) in q]
         return [((W["root"] @ np.append(p, 1))[:3], p[2] < 0.01) for p in q]
 
+    def legs(W, pose):
+        """every leg from the top: front or not, shoulder, elbow, wrist, ankle, the way up from the ground to the wrist, lean, how high the foot is"""
+        R, z = W["root"][:3, :3] / size, size
+        for i, ((p, _), (x, dy, dz, lean)) in enumerate(zip(feet(W, pose), pose.get("paws") or ((0, 0, 0, 0),) * 4)):
+            s, fore = 1 - 2 * (i % 2), i < 2
+            o = (W["chest" if fore else "hips"] @ [s * (sw if fore else hw), -0.02 + 0.22 * dy if fore else 0.01, -0.07, 1])[:3]  # the shoulder blade slides along
+            up = unit(R.T @ (o - p)) * [1, 1, 1] * 0.55 + [0, 0.0 if fore else 0.26, 0.45]
+            up = rot(lean)[:3, :3] @ unit(up)
+            l, l1, l2 = (0.13, 0.29, 0.32) if fore else (0.27, 0.31, 0.32)
+            w = p + R @ up * l * z
+            u, v, _ = ik2(o, w, l1 * z, l2 * z, R @ [0, 1.0 if fore else -1.0, 0.05])
+            yield fore, o, o + u * l1 * z, w, p + R @ [0, 0, (0.028 if hoof else 0.040) * z], up, lean, dz
+
+    def bones(W, pose):
+        """the legs have no joints, but label.dye has to know where they are"""
+        B, x = {}, W["root"][:3, 0] / size
+        for i, (_, *L, _, _, _) in enumerate(legs(W, pose)):
+            for n, a, b in zip(("upper", "lower", "foot"), L, L[1:]):
+                c, m = unit(a - b), np.eye(4)
+                q = unit(x - c * (x @ c))
+                m[:3, :3], m[:3, 3] = np.stack([q, np.cross(c, q), c], 1) * size, a
+                B[f"{n} {i}"] = m, (0, 0, -np.linalg.norm(a - b) / size)
+        return B
+
     def body(W, pose):
         at = lambda j, *p: (W[j] @ np.append(p, 1))[:3]
         X = lambda j: W[j][:3, :3] / size
@@ -239,20 +263,8 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
         for q in range(3 * bool(bib) * (pose.get("bib", 1) > 0.5)):
             x = (q - 1) * 0.42
             S.append(limb(at("chest", x * chest, -0.62 * chest, 0.02), at("chest", x * chest * 1.3, -1.42 * chest, -0.62 * chest - 0.03 * (q == 1)), 0.42 * chest * z, 0.01 * z, TUFT, k=0.03 * z))  # fmt: skip
-        paws = pose.get("paws") or ((0, 0, 0, 0),) * 4
         ends = [p for p, _ in feet(W, pose)]
-        for i, (p, (x, dy, dz, lean)) in enumerate(zip(ends, paws)):
-            s = 1 - 2 * (i % 2)
-            fore = i < 2
-            j = "chest" if fore else "hips"
-            o = at(j, s * (sw if fore else hw), -0.02 + 0.22 * dy if fore else 0.01, -0.07)  # the shoulder blade slides along
-            foot = 0.028 if hoof else 0.040
-            up = unit(R.T @ (o - p)) * [1, 1, 1] * 0.55 + [0, 0.0 if fore else 0.26, 0.45]
-            up = rot(lean)[:3, :3] @ unit(up)
-            l, l1, l2 = (0.13, 0.29, 0.32) if fore else (0.27, 0.31, 0.32)
-            w = p + R @ up * l * z
-            u, v, _ = ik2(o, w, l1 * z, l2 * z, R @ [0, 1.0 if fore else -1.0, 0.05])
-            k = o + u * l1 * z
+        for fore, o, k, w, e, up, lean, dz in legs(W, pose):
             q = slim * z
             c = HOOF if hoof else LEG
             if fore:
@@ -265,7 +277,6 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
                     limb(o, k, 0.150 * q, 0.090 * q, WOOL if wool else THIGH, k=0.09 * z),
                     limb(k, w, 0.082 * q, 0.047 * q, LEG, k=0.03 * z),
                 ]
-            e = p + R @ [0, 0, foot * z]
             S.append(limb(w, e, 0.047 * q, 0.046 * q, LEG, k=0.03 * z))
             toe = rot(np.clip(-lean * 0.6 - (up[1] - (0 if fore else 0.4)) * 30 * (dz > 0.02), -80, 80))[:3, :3]
             S.append(
@@ -420,7 +431,8 @@ def beast(name, size, long, chest, belly, rump, neck, skull, snout, coat, under,
     if antlers:
         parts.append(("antlers", "head", rack(r, HORN, m("antler tips", tuple(lerp(np.array(antlers), np.array((255, 246, 226)), 0.6)), on=HORN))))
     p = Puppet(name, J, parts, {"body": body, "mouth": mouth}, solve)
-    p.hangs = []
+    p.hangs, p.bones = [], bones
+    p.thick = dict(chest=0.9 * chest, mid=0.9 * belly, hips=0.85 * rump, neck=0.8 * r, head=0.9 * r, upper=0.09 * slim, lower=0.06 * slim, foot=0.05 * slim)
     if not stub:
         L, w = tail[1], tail[2]
         lift = (-62, -44, -14, 24, 30, 26, 22) if tail[0] == "bush" else (10, 34, 66, 76, 66, 28, -20)  # how steep each piece is

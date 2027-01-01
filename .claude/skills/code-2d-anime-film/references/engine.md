@@ -71,6 +71,7 @@ class A2(A1):
 | `BLUR = 4`，`SOFT = {"deer": 5}` | 画、某一层虚焦。特写的背景虚 3–4 |
 | `MOVE = [(0, (960, 540, 1)), (60, (1000, 520, 1.1))]` | 推拉摇。要摇得远，画宽一点，写 `WIDE = 2592` |
 | `TRACK = [(0, (960, 540, 1.1)), (60, (960, 540, 1))]` | 写法一样，只动背后那张画：人在原地走（`at` 不变），镜头像在跟着他。朝我们走就缩小，走远就放大，画虚一点 |
+| `FLIP = True` | 整镜左右翻转：`flow` 说某人换了边，又不想重摆，就用它。画面里不能有字，光也会从另一边来 |
 | `MIRROR = .2` | 地面映出站着的人：湿路 .2，打蜡的地板 .12，静水 .6 |
 | `ON = 1` | 一拍一，给特别快的 |
 | `def seen(s, name, f)` | 某一层什么时候在场 |
@@ -102,6 +103,7 @@ class A2(A1):
 | 布、旗、鳍、薄翼 | 点阵 + `Hang` + `sheet` |
 | 杯里的水、瓶里的酒 | `fill(杯子的轮廓, 水面高, 颜色, 水面颜色)` |
 | 招牌、书名、商标、球衣号码、手机屏 | `label(m, "小卖部" 或 "logo.png", at=.., wide=..)`，平的、卷在罐子上的、跟着身体走的都行，暗处自动变暗。用法在 `label.py` 开头 |
+| 条纹、波点、格子、补丁、泥点、湿了一块；虎斑、三花、斑点 | `from label import dye`，`dye(girl(), "top", 在哪里, 颜色..)`：图案长在布和毛上，跟着胳膊腿走，也能随姿势里的一个数慢慢扩大。写法抄 `label.py` 里那几行，样子见 `people.jpg` 倒数第二排 |
 | 一片会演戏的叶子、花瓣 | `plants.leaf("leaf", "maple")`，还有 plane oak beech willow petal ginkgo；落下来用 `st.pose(a, flutter(t, 从, 到, 秒数))`，两头悬停、中间滑落，准时落在“到” |
 | 尾巴、须、触角 | 一串点 + `Hang` + `tube`；点阵写成姿势的函数，尾巴就能绕着身子睡 |
 | 大片花纹 | `m.skin` 按位置分色 |
@@ -120,7 +122,7 @@ class A2(A1):
 
 ## 动物（`animals.py`、`birds.py`，样子见 `animals.jpg`）
 
-fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackbird，现成可用；`./py film.py sheet deer gold -40` 画出它的每个姿势，最后的数是从哪个角度看。在 `cast.py` 里 `from animals import *`、`from birds import *`，再写 `def fox(): return beast("fox", **FOX)`、`def robin(): return bird("robin", **ROBIN)`，就能上镜头。要别的，拿最像的一种改数字，这就是耳廓狐：`beast("fennec", **dict(FOX, size=.3, coat=(236, 208, 164), socks=None, ears=("point", .15, .42, 30)))`。
+fox wolf cat dog bear rabbit deer fawn sheep，bluetail robin sparrow tit blackbird，现成可用；`./py film.py sheet deer gold -40` 画出它的每个姿势，最后的数是从哪个角度看。在 `cast.py` 里 `from animals import *`、`from birds import *`，再写 `def fox(): return beast("fox", **FOX)`、`def robin(): return bird("robin", **ROBIN)`，就能上镜头。要别的，拿最像的一种改数字，这就是耳廓狐：`beast("fennec", **dict(FOX, size=.3, coat=(236, 208, 164), socks=None, ears=("point", .15, .42, 30)))`。花色用 `dye`。
 
 ```python
 # 在 play(s, st, f) 里，t = f / 24

@@ -84,6 +84,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     }  # fmt: skip
     chest0 = np.array([0, 0, leg + 0.05 + (S - leg) * 0.42])
     hands0 = {s: np.array([x * (sw + 0.036 + 0.018 * build * (top[0] in ("sweater", "coat") or long)), -0.018, S - 1.965 * fore - 0.01]) for s, x in (("L", 1), ("R", -1))}
+    beside = max(0.0, (hw + 0.048) * {"sweater": 1.06, "coat": 1.14}.get(top[0], 0) * (0.5 + 0.5 * build) + 0.030 * (0.55 + 0.45 * build) + 0.012 - hands0["L"][0])  # an arm that hangs, hangs beside the hem
     ball_, heel = 0.062, 0.028  # from the ankle to the ball of the foot, to the heel
 
     def sunk(q):
@@ -113,7 +114,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         for i, (s, x) in enumerate((("L", 1), ("R", -1))):
             base = W["chest"]
             o0 = (base @ np.append(J["ua" + s][1], 1))[:3]
-            tgt = (base @ np.append(hands0[s] + v("hand_" + s) + np.array([0.06 * x, 0.02, 0.14]) * u * apart - chest0, 1))[:3] if not q.get("hold_" + s) else np.asarray(q["hold_" + s], float)
+            far = v("hand_" + s)
+            tgt = (base @ np.append(hands0[s] + far + np.array([0.06 * x, 0.02, 0.14]) * u * apart + [x * beside * max(0, 1 - np.linalg.norm(far) / 0.25), 0, 0] - chest0, 1))[:3] if not q.get("hold_" + s) else np.asarray(q["hold_" + s], float)
             pole = q.get("elbow_" + s, (x * 0.35, 1.0, -0.35))
             put(o, W, base, o0, tgt, up * size, fore * size, base[:3, :3] @ pole, ("ua" + s, "fa" + s), None)
             o["ha" + s] = rot(*q.get("palm_" + s, (0, 0, 0)))
@@ -372,6 +374,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     sleeve = {"shirt": 0.52, "dress": 0.50, "sweater": 1.0, "coat": 1.0}[top[0]]  # how far down the arm
     arm = np.array([0.0270, 0.0230, 0.0175]) * (0.55 + 0.45 * b) * (1 + 0.15 * male)
 
+    wool = top[0] in ("sweater", "coat")  # hangs straight, it has no waist
     out_ = legs and legs[0] in ("trousers", "shorts") and top[0] == "sweater"  # worn over them
 
     def trunk(W, pose):
@@ -379,8 +382,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         n, kid_ = over_ * z, 1 + 0.16 * kid
         L = [
             ball(at(W, "chest", 0, 0.004, 0.026), bust * n * [1, 1, 1.15], TOP, X(W, "chest"), k=0.05 * z),
-            limb(at(W, "waist", 0, 0, 0.03), at(W, "chest", 0, 0, 0.0), 0.052 * n * kid_ * (0.3 + 0.7 * b), 0.058 * n * kid_ * (0.4 + 0.6 * b), TOP, k=0.06 * z),
-            ball(at(W, "pelvis", 0, 0.006, 0.006), np.array([hw + (0.056 if out_ else 0.040), 0.072 if out_ else 0.056, 0.062 if out_ else 0.050]) * n * (0.5 + 0.5 * b), TOP, X(W, "pelvis"), k=0.05 * z),
+            *(limb(at(W, "waist", x, 0, 0.03 - 0.03 * wool), at(W, "chest", x, 0, 0.0), 0.052 * n * kid_ * (0.3 + 0.7 * b), 0.058 * n * kid_ * (0.4 + 0.6 * b), TOP, k=(0.06 - 0.02 * wool) * z) for x in ((-0.020, 0.020) if wool else (0,))),
+            ball(at(W, "pelvis", 0, 0.006, 0.006), np.array([hw + (0.048 if out_ else 0.040), 0.068 if out_ else 0.056, 0.062 if out_ else 0.050]) * n * (0.5 + 0.5 * b), TOP, X(W, "pelvis"), k=0.05 * z),
             limb(at(W, "chest", 0, 0.004, 0.04), at(W, "neck", 0, 0, -0.004), 0.046 * n, 0.030 * n * (1 + 0.2 * male), TOP, k=0.05 * z),
         ]
         cuffs = []
@@ -667,7 +670,7 @@ POSES = {k: {**STAND, **p} for k, p in dict(
     point=dict(hand_R=(-0.02, -0.34, 0.33), elbow_R=(-0.6, 0.4, -0.8), torso=(0, 0, 12), grip_R=0.25, head=(-4, 0, 0)),
     hold=dict(hand_L=(-0.075, -0.17, 0.155), hand_R=(0.075, -0.17, 0.155), palm_L=(-20, 0, 0), palm_R=(-20, 0, 0), elbow_L=(0.7, 0.8, -0.6), elbow_R=(-0.7, 0.8, -0.6), grip_L=0.3, grip_R=0.3, head=(12, 0, 0)),
     cheer=dict(hand_L=(0.07, -0.03, 0.54), hand_R=(-0.07, -0.03, 0.54), elbow_L=(1, 0.2, -0.3), elbow_R=(-1, 0.2, -0.3), grip_L=-0.8, grip_R=-0.8, head=(-14, 0, 0), torso=(-6, 0, 0), smile=1.0, mouth=0.8),
-    bow=dict(hips=(0, 0.05, -0.004), pelvis=(24, 0, 0), torso=(22, 0, 0), neck=(6, 0, 0), eyes=0.0, hand_L=(-0.06, -0.06, 0.03), hand_R=(0.06, -0.06, 0.03)),
+    bow=dict(hips=(0, 0.05, -0.004), pelvis=(24, 0, 0), torso=(22, 0, 0), neck=(6, 0, 0), eyes=0.0, hand_L=(-0.045, -0.172, 0.04), hand_R=(0.045, -0.172, 0.04)),
     think=dict(hand_R=(0.13, -0.10, 0.34), elbow_R=(-0.5, 0.2, -1), palm_R=(-30, 0, 20), grip_R=0.6, hand_L=(-0.15, -0.14, 0.16), elbow_L=(0.6, 0.5, -1), head=(6, 8, -6), look=(0.3, 0.6)),
     hide=dict(hand_L=(-0.08, -0.13, 0.38), hand_R=(0.08, -0.13, 0.38), elbow_L=(0.5, -0.4, -1), elbow_R=(-0.5, -0.4, -1), palm_L=(0, 0, 70), palm_R=(0, 0, -70), head=(22, 0, 0), torso=(12, 0, 0), eyes=0.0, brow=-0.9),
     call=dict(hand_L=(-0.06, -0.12, 0.37), hand_R=(0.06, -0.12, 0.37), elbow_L=(1, 0.1, -0.5), elbow_R=(-1, 0.1, -0.5), palm_L=(0, 0, 40), palm_R=(0, 0, -40), head=(-10, 0, 0), torso=(-4, 0, 0), mouth=0.9, brow=-0.2),

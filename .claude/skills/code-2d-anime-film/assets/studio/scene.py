@@ -85,6 +85,7 @@ class Scene:
     FLY = ()  # layers with no ground under them: no shadow, no grass
     MOVE = ()  # [(frame, (centre x, y, times larger)), ..]: the lens goes over the finished picture
     TRACK = ()  # the same, but only for the painting: the lens goes along with somebody who walks on the spot, and what lies behind him grows, or falls back
+    FLIP = False  # the finished picture turned left to right, the cheap cure when two cuts disagree on who stands on which side. Lettering belongs in after() then, and the light comes from the other side
     PRE, ON = 24, 2  # frames before the cut, frames to a drawing: 1 for what is very fast
 
     def play(s, st, f):
@@ -108,6 +109,8 @@ class Scene:
     # the set ---------------------------------------------------------------------------------------
     def set(s):
         """the stage with everybody on it. More of a set: st = super().set(); st.add("cart", cart()); return st"""
+        if not isinstance(s.WIDE, int) or s.WIDE < W:
+            raise ValueError(f"{s.name}: WIDE = {s.WIDE}, but that is how many pixels wide the painting is laid out, {W} or more. Words in capitals are the engine's: call your own something else")
         cast = type(s).CAST
         st = s.st = Stage(*[make() for make in (cast if isinstance(cast, (tuple, list)) else (cast,))], res=(s.WIDE, H))
         if s.FACE:
@@ -293,4 +296,4 @@ class Scene:
         a = s.over(a, f)
         if s.MOVE or s.WIDE != W:
             a = view(a, *(path(s.MOVE, f) if s.MOVE else (s.WIDE / 2, H / 2, 1.0)))
-        return s.after(bloom(a, 0.86, 0.2), f)
+        return s.after(bloom(np.ascontiguousarray(a[:, ::-1]) if s.FLIP else a, 0.86, 0.2), f)

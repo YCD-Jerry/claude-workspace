@@ -48,14 +48,16 @@ def dark():
 
 def water():
     near.add(at("c02", 2), clank(2.6, 0.5, 3, 0.4), -33, 0.35)  # the lid moves as the kettle tips
+    for i, f in enumerate((39, 47, 54, 60, 66, 72)):
+        near.add(at("c02", f), drip(1500 + 130 * (i * 3 % 4)), -27, -0.25)  # the first drops on bare glass
     near.add(at("c02", 15), pouring((72 - 15) / 24 + 0.10), -19, -0.15)
 
 
 def drops():
     near.bed(at("c03", 0), at("c03", 58), lambda s: lp(noise(2.5, 60, 900, -0.5), 500), -42, 0.5)
-    for i, (f, p) in enumerate(((14, 900), (32, 1010), (50, 1120))):
+    for i, (f, p) in enumerate(((12, 900), (30, 1010), (42, 940), (54, 1120))):
         near.add(at("c03", f), plip(p, i), -19, -0.05)
-        near.add(at("c03", f + 7), drip(p * 1.7), -30, 0.1)  # the bead falls back
+        near.add(at("c03", min(f + 7, 60)), drip(p * 1.7), -30, 0.1)  # the bead falls back
 
 
 def sun():
@@ -71,4 +73,4 @@ water()
 drops()
 sun()
 if __name__ == "__main__":
-    mix([near, air], music=dict(keys=1.1, pluck=0.9, strings=0.62, wind=0.7), duck=((0, 1), (at("c02", 10), 1), (at("c02", 20), 0.72), (at("c03", 55), 0.78), (at("c04", 4), 1)))
+    mix([near, air], music=dict(keys=1.1, pluck=0.9, strings=0.62, wind=0.7), duck=((0, 1), (at("c02", 10), 1), (at("c02", 20), 0.72), (at("c03", 55), 0.78), (at("c04", 4), 0.82)))

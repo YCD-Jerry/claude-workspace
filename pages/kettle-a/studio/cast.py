@@ -161,7 +161,7 @@ def dripper():
 
     cone.skin = ribs
     nozzle = lathe([(0.13, 0.0), (0.115, -0.13), (0.09, -0.14)], 40, CERAM, 3, wob=0.0)
-    ear = tube(spline3([(-0.54, 0, 0.63), (-0.74, 0, 0.65), (-0.83, 0, 0.50), (-0.72, 0, 0.34), (-0.36, 0, 0.30)], 30), 0.044, CERAM, 4, 14)
+    ear = tube(spline3([(-0.595, 0, 0.63), (-0.76, 0, 0.645), (-0.84, 0, 0.50), (-0.73, 0, 0.34), (-0.385, 0, 0.30)], 30), 0.044, CERAM, 4, 14)
     p = Puppet(
         "dripper",
         {"root": (None, (0, 0, 0))},
@@ -193,9 +193,8 @@ def paper(W, pose):
 
     def skin(P, cls, pid):
         q = (P - p) @ R
-        edge = 0.56 + 0.20 * min(w * 1.4, 1) + 0.05 * wave(q, 3.1, 4)
-        fold = np.abs(ang(q) - 58 - 10 * q[:, 2]) < 1.3
-        return np.where((q[:, 2] < edge) & (w > 0.02), PAP_WET, PAPER), pid + fold
+        edge = 0.50 + 0.25 * min(w * 1.3, 1) + 0.05 * wave(q, 3.1, 4)
+        return np.where((q[:, 2] < edge) & (w > 0.02), PAP_WET, PAPER), pid
 
     o = _put(m, W["root"])
     o.skin = skin
@@ -291,7 +290,7 @@ SPECK = lambda W: M().add(np.array([[0, 0, 0.2], [1e-5, 0, 0.2], [0, 1e-5, 0.2]]
 def pool_(W, pose):
     """rings: [(x, y, radius, strength)]"""
     L, rings = pose.get("level", 0.0), pose.get("rings", ())
-    if L <= 0.055:
+    if L <= 0.0502:
         return SPECK(W)
     z = np.linspace(0.045, L, 16)
     m = lathe([(0.001, 0.045), *[(max(inner(q), 0.01) * min(1, (L - 0.045) / 0.045) ** 0.5, q) for q in z]], 96, COFFEE, 1, smooth=False, wob=0.0, k=0.2)
@@ -301,7 +300,7 @@ def pool_(W, pose):
     Z = np.full(X.shape, L)
     for x, y, r, s in rings:
         q = np.hypot(X - x, Y - y)
-        Z = Z + 0.022 * s * np.exp(-(((q - r) / 0.035) ** 2))
+        Z = Z + 0.006 * s * np.exp(-(((q - r) / 0.035) ** 2))
     m.add(np.stack([X, Y, Z], -1).reshape(-1, 3), np.array(grid_faces(26, 96)), COF_TOP, 2, np.tile([0, 0, 1.0], (X.size, 1)))
     p = W["root"][:3, 3]
 
@@ -311,7 +310,12 @@ def pool_(W, pose):
         r0 = np.hypot(q[:, 0], q[:, 1])
         lit = (ang(q) > 18 + 12 * np.sin(q[:, 2] * 9)) & (ang(q) < 70) & (q[:, 2] < L - 0.05) & (q[:, 2] > 0.07)  # the light that came in on the left gathers on the far side
         c = np.where(top, COF_TOP, np.where(lit, COF_LIT, COFFEE))
-        c = np.where(top & (r0 > R1 - 0.030), COF_RING, c)
+        if L < 0.10:  # a thin puddle: dark, no rim to it
+            c = np.where(top, COFFEE, c)
+        else:
+            c = np.where(top & (r0 > R1 - 0.018), COF_RING, c)
+        u, v = q[:, 0] / R1 + 0.42, q[:, 1] / R1 - 0.34  # the window lies on it
+        c = c if rings else np.where(top & (np.abs(u + 0.5 * v) < 0.20) & (np.abs(v) < 0.24) & (np.abs(u + 0.5 * v) > 0.022), COF_RING if L >= 0.10 else COF_TOP, c)
         for x, y, r, s in rings:
             d = np.abs(np.hypot(q[:, 0] - x, q[:, 1] - y) - r)
             c = np.where(top & (d < 0.020 * s + 0.004) & (s > 0.08), COF_RING, c)

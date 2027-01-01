@@ -72,7 +72,7 @@ def wisps(d, x, y, size, seed, lean, since, high, strands):
         w = size * (9 + 62 * hh) * (0.85 + 0.4 * np.sin(6.0 * hh - t * 2.0 + 2 * p)) * (1 - 0.62 * hh)
         tip = 2.2 * np.clip((h - front + 0.34 + 0.07 * i) / 0.34, 0, 2)  # the first of it ends in a point
         best = np.maximum(best, 1 - np.abs(X - c) / np.maximum(w, 1.0) - 1.5 * np.clip(hh - 0.30 - 0.12 * i, 0, 1) - tip + 0.9 * n2 * hh**0.5)
-    best = np.where((h > -0.004) & (h < front + 0.25 * n1), best, -9)
+    best = np.where((h > -0.004) & (h < np.minimum(front + 0.25 * n1, 1.1)), best - 3 * np.clip(hh - 0.85, 0, 1), -9)
     out = cv2.GaussianBlur((best > 0.0).astype(np.float32), (0, 0), 1.3)
     ins = cv2.GaussianBlur((best > 0.42).astype(np.float32), (0, 0), 1.0)
     root = sm(-0.004, 0.06, h)
@@ -86,7 +86,7 @@ class C01(Sill):
     """before sunrise, all is ready"""
 
     TINT, SUN = (0.36, 0.44, 0.68), BEFORE
-    MOVE = [(0, (540, 960, 1.0)), (59, (545, 1010, 1.045))]
+    MOVE = [(0, (540, 960, 1.0)), (59, (544, 998, 1.045))]
 
     def play(s, st, f):
         s.rest(st)
@@ -94,7 +94,7 @@ class C01(Sill):
 
     def under(s, a, f):
         x, y = s.px(KET[0] + TIP[0] - 0.04, KET[1], TIP[2] + 0.02)
-        return s.steam(a, f, x, y, 0.8, op=0.62, tint=(0.70, 0.78, 0.94))
+        return s.steam(a, f, x, y, 0.8, op=0.62, tint=(0.70, 0.78, 0.94), lean=1.0, strands=2)
 
 
 @cut("c02", 72)
@@ -102,15 +102,16 @@ class C02(Sill):
     """the water"""
 
     SUN, DOWN, HORIZON = VIOLET, 42, None
-    LOOK = (446, 1120, 1.45)
+    LOOK = (428, 1120, 1.45)
     LAYERS = "coffee", "server", "dripper", "kettle"
     FLY = ("coffee", "dripper", "kettle")
+    DRIPS = (34, 42, 49, 55, 61, 67)  # the first of it comes through
     GO, LAND = 12, 17  # the water leaves the spout, and reaches the coffee
 
     def tip(s, f):
         u = max(0, f - s.GO) / 24
         k = ease((f - s.GO) / 16)
-        a = 2 * math.pi * u / 1.55
+        a = 2 * math.pi * u / 2.1
         return np.array([POT[0] + 0.33 + 0.17 * k * math.sin(a), 0.16 + 0.13 * k * (math.cos(a) - 1) + 0.10 * k, SEAT + 1.78 + 0.02 * math.sin(a * 0.5)])
 
     def tilt(s, f):
@@ -118,7 +119,7 @@ class C02(Sill):
 
     def play(s, st, f):
         w = ease((f - s.LAND) / 34, "out")
-        s.rest(st, 0, 0.05 + 0.07 * ease((f - 40) / 32))
+        s.rest(st, 0, 0.050 + 0.023 * max(0, f - s.DRIPS[0] - 5) / 30, drop=next(((SEAT - 0.30 - 0.80 * ((f - q) / 5) ** 1.7, (f - q) / 5) for q in s.DRIPS if 0 <= f - q < 5), None))
         st.pose("dripper", dict(at=(POT[0], POT[1], SEAT), wet=w, foam=ease((f - s.LAND - 5) / 42), rise=ease((f - s.LAND - 3) / 46), t=f / 24))
         st.pose("kettle", dict(tip=s.tip(f), tilt=s.tilt(f)))
 
@@ -150,7 +151,7 @@ class C02(Sill):
 
     def between(s, a, name, f):
         """the steam of the coffee goes up behind the spout"""
-        return s.steam(a, f, *s.px(POT[0] - 0.10, 0.15, SEAT + 0.72), 1.35, seed=9, op=0.50, lean=0.5, strands=2, high=620, since=s.LAND, tint=(0.90, 0.88, 0.98)) if name == "kettle" else a
+        return s.steam(a, f, *s.px(POT[0] - 0.10, 0.15, SEAT + 0.72), 1.35, seed=9, op=0.50, lean=0.5, strands=2, high=620, since=s.LAND - 12, tint=(0.90, 0.88, 0.98)) if name == "kettle" else a
 
     def over(s, a, f):
         d = f // 2 * 2
@@ -205,10 +206,11 @@ class C03(Sill):
     LAYERS = "coffee", "server", "dripper"
     CAST = server, coffee, dripper
     TINT = (0.84, 0.76, 0.86)
-    LET, FALL = (6, 24, 42), 8  # drops let go at these frames and fall so long
+    MOVE = [(0, (540, 960, 1.0)), (59, (540, 1000, 1.05))]
+    LET, FALL = (4, 22, 34, 46), 8  # drops let go at these frames and fall so long
 
     def level(s, f):
-        return 0.34 + sum(0.022 * ease((f - q - s.FALL) / 10) for q in s.LET)
+        return 0.22 + 0.05 * f / s.n + sum(0.035 * ease((f - q - s.FALL) / 10) for q in s.LET)
 
     def play(s, st, f):
         L, rings, drop, bead = s.level(f), [], None, None
@@ -221,22 +223,27 @@ class C03(Sill):
             if k >= 0:
                 for d, e in ((0, 1.0), (0.14, 0.7)):
                     if k > d:
-                        rings.append((0.0, 0.0, 0.05 + 0.62 * (k - d), e * max(0, 1 - (k - d) / 0.95)))
+                        rings.append((0.035 * math.sin(i * 2.3), 0.05 * math.cos(i * 1.7), 0.05 + 0.62 * (k - d), e * max(0, 1 - (k - d) / 0.95)))
                 if 0.06 < k < 0.36:
                     v = (k - 0.06) / 0.30
-                    bead = (L + 0.02 + 0.17 * 4 * v * (1 - v), 0.026)
+                    bead = (L + 0.02 + (0.17, 0.12, 0.20, 0.10, 0.16)[i] * 4 * v * (1 - v), (0.026, 0.020, 0.028, 0.018, 0.024)[i])
         nxt = min((q for q in (*s.LET, 62) if q > f), default=62)
         hang = ease(1 - (nxt - f) / 15) if nxt - f < 15 else 0.0
         st.pose("server", dict(at=POT))
         st.pose("coffee", dict(at=POT, level=L, rings=[r for r in rings if r[3] > 0.05], drop=drop, hang=hang, bead=bead))
         st.pose("dripper", dict(at=(POT[0], POT[1], SEAT), wet=1, foam=1, rise=0.6))
 
+    def over(s, a, f):
+        """the morning goes on meanwhile"""
+        k = ease(f / s.n)
+        return a * (np.float32((0.84, 0.82, 0.96)) * (1 - k) + np.float32((1.0, 0.97, 0.98)) * k)
+
 
 @cut("c04", 108)
 class C04(Sill):
     """the sun, and the line"""
 
-    MOVE = [(0, (540, 1060, 1.06)), (107, (540, 960, 1.0))]
+    MOVE = [(0, (540, 1012, 1.06)), (107, (540, 960, 1.0))]
     LINE = 34
 
     def play(s, st, f):
@@ -246,17 +253,17 @@ class C04(Sill):
 
     def under(s, a, f):
         x, y = s.px(POT[0], 0.1, SEAT + 0.80)
-        a = s.steam(a, f, x, y, 1.15, seed=7, op=0.60)
+        a = s.steam(a, f, x, y, 1.15, seed=7, op=0.60, high=440)
         x, y = s.px(KET[0] + TIP[0] - 0.04, KET[1], TIP[2] + 0.02)
         return s.steam(a, f, x, y, 0.6, seed=2, op=0.5, strands=2)
 
     def over(s, a, f):
         """the light comes from the upper left down to the sill"""
         Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
-        u = -0.35 + 2.1 * ease(f / 50)
+        u = -0.30 + 1.75 * ease((f + 6) / 84)
         e = (Y + 0.35 * X) / (H + 0.35 * W) + 0.10 * (field(300, 200, 0, 0, 0, 3, 3) - 0.5)
-        m = sm(0.34, 0.0, e - u)[..., None]
-        a = a * (np.float32((0.70, 0.66, 0.84)) * (1 - m) + m)
+        m = sm(0.62, 0.0, e - u)[..., None]
+        a = a * (np.float32((0.78, 0.71, 0.84)) * (1 - m) + m)
         a = over(a, np.float32([0.25, 0.22, 0.34]), flock(f // 2 / 12 - 0.9), 0.8)
         k = ease((f - s.LINE) / 14), ease((f - s.LINE - 16) / 14)  # one pane, a breath, the other pane
         for q, m in zip(k, lettering()):
@@ -282,4 +289,4 @@ def flock(t):
 @functools.lru_cache(1)
 def lettering():
     """on the two panes of the window; its bar is the pause"""
-    return [title(t, 98, "LXGW WenKai", x=x / W, y=300 / H, gap=0.10).astype(np.float32) for t, x in (("慢一点，", 366), ("刚刚好", 752))]
+    return [title(t, 94, "LXGW WenKai", x=x / W, y=300 / H, gap=0.10).astype(np.float32) for t, x in (("慢一点，", 350), ("刚刚好", 752))]

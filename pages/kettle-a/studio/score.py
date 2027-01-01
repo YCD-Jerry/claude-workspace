@@ -1,6 +1,6 @@
 """The music: a piano that is not in a hurry, 12.5 s.  ./py score.py, then ./py sound.py
 
-A beat is 12 frames, half a second. Three drops in c03 are three notes of the music; when the sun comes the strings open under it."""
+A beat is 12 frames, half a second. Four drops in c03 are four notes of the music; when the sun comes the strings open under it."""
 
 from midi import Part, play
 from foley import at
@@ -32,7 +32,7 @@ def pour():
 
 
 def drops():
-    for f, q, h in ((14, "A5", "A2 E3"), (32, "D6", "G2 D3"), (50, "E6", "A2 G3")):
+    for f, q, h in ((12, "A5", "A2 E3"), (30, "D6", "G2 D3"), (42, "B5", "B2"), (54, "E6", "A2 G3")):
         t = at("c03", f)
         mbx.n(t, 1.0, q, 76, 0.002)
         pno.n(t + 0.01, 0.8, h, 40, 0.004)

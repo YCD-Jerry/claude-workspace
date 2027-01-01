@@ -21,6 +21,8 @@ BRIEFS = {
     "room": brief(
         "Interior of a simple seaside cottage on a bright summer morning, seen straight on from standing height. A wide floor of honey-coloured wooden boards, open and empty, fills the bottom third of the picture, the wall meets the floor in one level line well above the bottom edge. A plain flat wall of pale cream plaster fills the rest, bare and empty in the middle and on the right. On the left side of the wall one large square window with a blue wooden frame looks out on a turquoise sea, a green headland and a light blue sky. Sunlight comes in from the upper left. No furniture, nothing stands on the floor, nothing hangs on the wall.",
         5,
+        init="room_layout.png",  # words alone leave the floor at a sixth
+        noise=[0.5, 0.3],
     ),
     "coast": brief(
         "Side view of a coast road on a bright summer morning. A flat straight road of pale cream asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom fifth of the picture. Just behind the road a narrow strip of fresh green grass with a few small yellow flowers. Behind it the wide open sea, and far green headlands with a tiny white lighthouse. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The sea is two flat bands, deep teal blue at the horizon and bright turquoise nearer. Above it a light blue sky with big simple cream clouds, sunlight from the upper left.",

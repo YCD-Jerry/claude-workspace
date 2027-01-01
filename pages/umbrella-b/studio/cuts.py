@@ -169,24 +169,25 @@ class C01(Stop):
 class C02(Stop):
     """车门开了，孙子跳下来跑进伞底，伞马上歪向他，奶奶摸摸他的头"""
 
-    CAST = nana, boy, umb, sign, bus
-    LAYERS = "bus", "sign", "nana boy umb"
+    CAST, GLEAM = (nana, boy, umb, bus), 0.0
+    LAYERS = "nana boy umb bus"  # 同一层：他得从车门里面出来，车身要挡得住他
     LOOK = (1130, 682, 1.7)
 
     def play(s, st, f):
         t = f / 24
-        st.pose("bus", dict(at=(s.HALT, s.ROAD, 0), door=up(f, -4, 10), bob=0.005 * math.sin(f * 1.7) - 0.02 * math.exp(-max(f - 20, 0) / 5) * (f >= 20)))
-        st.pose("sign", dict(at=s.POST))
+        st.pose("bus", dict(at=(s.HALT, s.ROAD, 0), door=up(f, -6, 9), bob=0.005 * math.sin(f * 1.7) - 0.02 * math.exp(-max(f - 20, 0) / 5) * (f >= 20)))
         door = np.array([s.HALT + sum(DOOR) / 2, s.ROAD - 0.75, 0])
         goal = np.array(s.HERE) + [0.56, -0.02, 0]
         d = goal - door
         far, hd = float(np.hypot(*d[:2])), math.degrees(math.atan2(d[0], -d[1]))
-        v, end = 3.35, 50  # 第几帧站定
-        k = gait((f - 6) / 24, "run", 1.25, v, heading=hd, stop=(end - 6) / 24 - 0.75, to=tuple(goal))
+        v, end = 3.35, 54  # 第几帧站定
+        k = gait((max(f, 6) - 6) / 24, "run", 1.25, v, heading=hd, stop=(end - 6) / 24 - 0.75, to=tuple(goal))
+        if f < 10:  # 门还在开，他站在门里等
+            k = dict(STAND, at=gait(0, "run", 1.25, v, heading=hd, stop=(end - 6) / 24 - 0.75, to=tuple(goal))["at"], turn=(0, 0, hd))
         y = k["at"][1]
         z = float(np.interp(y, (s.ROAD - 1.55, s.ROAD - 1.15, s.ROAD - 0.85, s.ROAD - 0.6), (0, 0.44, 0.55, 0.78)))
         k["at"] = (k["at"][0], y, z)
-        k = change(k, dict(STAND, turn=(0, 0, -52)), (f - 42) / 12, 1.25)
+        k = change(k, dict(STAND, turn=(0, 0, -52)), (f - 46) / 12, 1.25)
         k = add(k, smile=0.75, mouth=0.45 * (1 - up(f, 46, 56)), blush=0.3, head=(-16 * up(f, 40, 50) + 10 * up(f, 62, 68), 0, 0), glad=1.0 * (f >= 66), look=(0, 0.3))
         k["eyes"] = 0.0 if f >= 66 else blink(f, 46)
         near = up(f, 28, 47)
@@ -200,7 +201,7 @@ class C02(Stop):
         st.pose("boy", k)
         st.pose("nana", p)
         p = reach(st.cast["nana"], p, "L", G, grip=0.95)
-        pat = up(f, 52, 60)
+        pat = up(f, 55, 63)
         if pat:
             c = st.at(*st.cast["boy"].crown, "boy") + [-0.03 + 0.035 * math.sin((f - 60) * 2 * math.pi / 15) * (f > 60), -0.05, 0.015]
             p = reach(st.cast["nana"], p, "R", c, pat, palm=(0, 0, -1), grip=-0.1)
@@ -217,7 +218,7 @@ class Lane(Rain):
 class C03(Lane):
     """两个人一把伞往回走，伞越来越歪向孙子"""
 
-    LOOK = (960, 600, 1.12)
+    LOOK = (930, 690, 1.45)
 
     def play(s, st, f):
         talk = 0.5 * abs(math.sin(f * 0.42)) * (f < 44)
@@ -231,6 +232,10 @@ class Near(Lane):
     BLUR, GLEAM = 4.0, 0.0
     SPOT = (-0.30, 0.0, 0)
     DOWN = 3
+
+    def back(s, f):
+        """他们往前走，身后的桥慢慢变远"""
+        return view(super().back(f), W / 2, H / 2, lerp(1.09, 1.005, f / s.n))
 
 
 @cut("c04", B[21] - B[18])
@@ -260,7 +265,7 @@ class C05(Near):
 class C06(Near):
     """他悄悄把伞柄推回去一点，装作没事；奶奶发现了，笑了"""
 
-    FACE, BLUR = ((0.02, 0, 1.22), 0, (960, 540), 2.25), 4.0
+    FACE, BLUR = ((0.02, 0, 1.22), 0, (960, 545), 2.5), 4.0
 
     def play(s, st, f):
         push = up(f, 8, 20) * (1 - up(f, 52, 62))
@@ -288,7 +293,7 @@ class Home(Rain):
 class C07(Home):
     """背影，往亮着灯的家走。伞又慢慢歪过去，又被轻轻推回来"""
 
-    LOOK = (960, 590, 1.10)
+    LOOK = (980, 660, 1.35)
     MOVE = [(0, (960, 540, 1.04)), (90, (960, 530, 1.0))]
 
     def play(s, st, f):

@@ -55,16 +55,17 @@ class C901(Morning):
 class C902(Morning):
     """something is walking about. One eye, by a crack"""
 
-    AT, M, DOWN = (760, 1000), 1650, 4
+    AT, M, DOWN = (830, 1000), 1650, 4
     LOOK, BLUR = (900, 720, 2.1), 6.0
-    WHO, ROWS = (kid,), (("kid", ("kid",), -0.07),)
+    WHO, ROWS = (kid, bear), (("far", ("bear",), 2.2, 60), ("kid", ("kid",), -0.07))
+    SOFT = dict(far=7.0)
 
     def play(s, f):
         o = path([(0, [0]), (30, [0]), (38, [0.30]), (48, [0.26]), (56, [0.48]), (84, [0.48])], f)[0]
         look = path([(0, [0]), (56, [0]), (64, [0.8]), (84, [0.8])], f)[0]
         ear = path([(0, [0]), (14, [0]), (17, [0.5]), (22, [0]), (84, [0])], f)[0]
         p = dict(asleep(stay("sleep", 0.0, 0, 70), f), neck=(0, 0, -14), head=(0, 0, -26))
-        return dict(kid=worn(p, eyes=float(o), look=(float(look), 0.1), flop=0.5 * float(ear)))
+        return dict(kid=worn(p, **{**Tail.LYING, "out": 1.35}, eyes=float(o), look=(float(look), 0.1), flop=0.5 * float(ear)), bear=askew(1.34, 2.2, -96, 0, 1, 0.10))
 
 
 @cut("c903", 132)
@@ -80,7 +81,7 @@ class C903(Beside, Morning):
     def play(s, f):
         a, b = s.TUG
         on = path([(0, [0]), (a, [0]), (a + 10, [0.65]), (b, [0.65]), (b + 10, [1]), (132, [1])], f)[0]
-        q = askew(0.64, 0.40, -70, f, 1, 0.05, hood=float(on))
+        q = dict(askew(0.64, 0.40, -70, f, 1, 0.05, hood=float(on)), slip=(0.05, -0.15 * (1 - float(sm(0.6, 1.0, on)))))  # the edge of the wool lies by its ears: the lamb can just reach it
         q = add(q, head=(3 * path([(0, [0]), (b + 6, [0]), (b + 12, [1]), (b + 20, [0]), (132, [0])], f)[0], 0, 0))
         go = gait(f / 24, "walk", 0.31, heading=82, stop=(a - 18) / 24, to=(-0.21, -0.06, 0))
         # it gets up on its hind legs, its forefeet on that large nose, takes hold, and leans back
@@ -100,8 +101,9 @@ class C904(Beside, Morning):
 
     AT, M, DOWN = (960, 930), 620, 5
     LOOK, BLUR = (1010, 644, 1.25), 1.6
-    WHO = (elder, lynx, lamb)
-    ROWS = (("elder", ("elder",), 0.30, 2), ("lynx", ("lynx",), 0.28, 2), ("lamb", ("lamb",), 0.0))
+    WHO = (elder, lynx, lamb, big)
+    ROWS = (("far", ("big",), 1.9, 60), ("elder", ("elder",), 0.30, 2), ("lynx", ("lynx",), 0.28, 2), ("lamb", ("lamb",), 0.0))
+    SOFT = dict(far=3.0)
     TAIL, EAR = 30, 100
     LENSMOVE = [(0, (900, 566, 1.07)), (52, (900, 566, 1.07)), (92, (1016, 566, 1.07)), (155, (1016, 566, 1.07))]
 
@@ -120,16 +122,17 @@ class C904(Beside, Morning):
         low = path([(0, [0.8]), (t0, [1]), (t0 + 24, [1]), (t0 + 32, [0]), (e0 - 14, [0]), (e0 - 4, [0.75]), (e0 + 16, [0.75]), (e0 + 26, [0]), (156, [0])], f)[0]
         n = max(path([(0, [0]), (k - 5, [0]), (k + 6, [1]), (k + 12, [0]), (156, [0])], f)[0] for k in (t0, t0 + 14, e0 + 2))
         l = add(l, neck=(40 * low, 0, 0), head=(-34 * low + 14 * n, 0, 0), graze=0.55 * low, at=((-0.09 if f < t0 + 28 else 0.09) * n, 0, 0))
-        return dict(elder=e, lynx=x, lamb=dict(l, eyes=blink(f, 20, 74, 130)))
+        return dict(elder=e, lynx=x, lamb=dict(l, eyes=blink(f, 20, 74, 130)), big=stay("sleep", 0.28, 1.95, -84))  # the large one has been seen to already
 
 
 @cut("c905", 96)
 class C905(Morning):
     """every morning. It was never luck. .. And now it is coming this way"""
 
-    AT, M, DOWN = (760, 1010), 1800, 4
+    AT, M, DOWN = (840, 1010), 1760, 4
     LOOK, BLUR = (900, 720, 2.2), 6.0
-    WHO, ROWS = (kid,), (("kid", ("kid",), -0.07),)
+    WHO, ROWS = (kid, big), (("far", ("big",), 2.2, 60), ("kid", ("kid",), -0.07))
+    SOFT = dict(far=7.0)
     SHUT = 74
 
     def play(s, f):
@@ -139,7 +142,7 @@ class C905(Morning):
         look = snap([(0, 0.7), (44, -0.9), (60, 0.8)], f)
         p = dict(asleep(stay("sleep", 0.0, 0, 70), f), neck=(0, 0, -14), head=(-3 * shock, 0, -26))
         tight = ease((f - s.SHUT) / 4)
-        return dict(kid=worn(p, eyes=float(o), wide=0.8 * float(shock), look=(look, 0.0), brow=-0.8 * float(max(shock, tight)), flop=0.6 * float(shock)))
+        return dict(kid=worn(p, **{**Tail.LYING, "out": 1.35}, eyes=float(o), wide=0.8 * float(shock), look=(look, 0.0), brow=-0.8 * float(max(shock, tight)), flop=0.6 * float(shock)), big=stay("sleep", 1.34, 2.2, -96))
 
 
 @cut("c906", 216)
@@ -202,7 +205,7 @@ class C907(Morning):
     def play(s, f):
         k = dict(asleep(stay("sleep", -0.02, 0.04, 82), f), neck=(0, 0, -16), head=(0, 0, -30))
         smile = ease((f - 84) / 14)
-        a = gait(f / 24, "walk", 0.31, heading=74, speed=0.20, stop=(s.LIE - 6) / 24, to=(-0.40, -0.24, 0))  # it stands by its tail and has only a step or two to go
+        a = change(stay("stand", -0.47, -0.20, 80), dict(STAND), (f - 12) / 22, 0.05, 0.31)  # it stands where it has patted it, and steps from one foot to the other
         b = stay("sleep", -0.36, -0.24, 74, neck=(-14, 10, 4), head=(6, 14, 4))
         u = ease((f - s.LIE) / 20)
         l = change(a, b, u)

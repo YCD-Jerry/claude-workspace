@@ -15,6 +15,32 @@ def row(n, x0, x1, y=0.0, dy=0.05):
     return [(x0 + (x1 - x0) * i / (n - 1), y + dy * (1 if i % 2 else -1)) for i in range(n)]
 
 
+def dug(a, x, y, g, f, z=1.0):
+    """bare ground with yellow grass in the snow. g: how much of it is free, 0..1; z: how large"""
+    if g <= 0:
+        return a
+    u = (X_ - x) / (150 * g + 20) / z
+    v = (Y_ - y + 2) / (34 * g + 6) / z
+    q = u * u + v * v + 0.22 * np.sin(np.arctan2(v, u) * 7 + 1) + 0.10 * np.sin(np.arctan2(v, u) * 17)
+    m = sm(1.05, 0.90, q).astype(np.float32)
+    rim = (sm(1.5, 1.05, q) * (1 - m)).astype(np.float32)
+    a = a * (1 + 0.05 * rim[..., None])
+    a = over(a, np.float32([0.46, 0.38, 0.30]) * (0.85 + 0.3 * field(30, 14, 5)[..., None]), m)
+    P = []
+    r = np.random.default_rng(4)
+    for i in range(70):
+        k = r.uniform(-1, 1)
+        if abs(k) > g:
+            continue
+        bx, by = x + k * 128 * z, y + r.uniform(-16, 20) * (1 - k * k * 0.6) * z
+        h = r.uniform(26, 58) * min(1.0, g * 1.4) * z
+        l = (r.normal() * 14 + 5 * math.sin(f / 9 + i)) * z
+        P.append((np.array([[bx, by], [bx + l * 0.3, by - h * 0.55], [bx + l, by - h]]), 6.0 * z, 1.0, i % 3))
+    for c, tone in enumerate(((0.80, 0.66, 0.36), (0.70, 0.55, 0.28), (0.90, 0.78, 0.48))):
+        a = over(a, np.float32(tone), fx.strokes([(p, w, o) for p, w, o, k in P if k == c]))
+    return a
+
+
 @cut("c401", 120)
 class C401(Snowed):
     """wherever the fox goes, somebody steps in its footprints"""
@@ -105,7 +131,8 @@ class C404(Snowed):
             p["paws"] = ((0, -l[0], l[1], l[2]), (0, -r[0], r[1], r[2]), (0, 0.04, 0, 0), (0, -0.04, 0, 0))
         # looks round, steps back, "there"
         step = ease((f - s.DONE) / 14)
-        p = add(p, at=(-0.24 * step, 0, 0), neck=(-6 * step, 0, 0), head=(6 * step, 0, -20 * step))
+        p = change(p, dict(STAND), (f - s.DONE) / 18, -0.24, 0.42) if f > s.DONE else p
+        p = add(p, neck=(-6 * step, 0, 0), head=(6 * step, 0, -20 * step))
         nod = path([(0, [0]), (s.DONE + 12, [0]), (s.DONE + 17, [1]), (s.DONE + 24, [0]), (156, [0])], f)[0]
         p = add(p, neck=(16 * nod, 0, 0), head=(8 * nod, 0, 0))
         go = gait((f - s.DONE - 10) / 24, "walk", 0.31, heading=-90, stop=24 / 24, to=(0.36, 0.1, 0))
@@ -118,32 +145,7 @@ class C404(Snowed):
 
     def under(s, a, f):
         """bare ground and yellow grass come out where it has dug"""
-        a0, b0 = s.DIG
-        g = sm(a0 + 4, b0, f)
-        if g <= 0:
-            return a
-        x, y = s.hole()
-        u = (X_ - x) / (150 * g + 20)
-        v = (Y_ - y + 2) / (34 * g + 6)
-        q = u * u + v * v + 0.22 * np.sin(np.arctan2(v, u) * 7 + 1) + 0.10 * np.sin(np.arctan2(v, u) * 17)
-        m = sm(1.05, 0.90, q).astype(np.float32)
-        rim = (sm(1.5, 1.05, q) * (1 - m)).astype(np.float32)
-        a = a * (1 + 0.05 * rim[..., None])
-        a = over(a, np.float32([0.46, 0.38, 0.30]) * (0.85 + 0.3 * field(30, 14, 5)[..., None]), m)
-        P = []
-        r = np.random.default_rng(4)
-        for i in range(70):
-            k = r.uniform(-1, 1)
-            if abs(k) > g:
-                continue
-            bx, by = x + k * 128, y + r.uniform(-16, 20) * (1 - k * k * 0.6)
-            h = r.uniform(26, 58) * min(1.0, g * 1.4)
-            l = r.normal() * 14 + 5 * math.sin(f / 9 + i)
-            P.append((np.array([[bx, by], [bx + l * 0.3, by - h * 0.55], [bx + l, by - h]]), 6.0, 1.0, i % 3))
-        for c, tone in enumerate(((0.80, 0.66, 0.36), (0.70, 0.55, 0.28), (0.90, 0.78, 0.48))):
-            A = fx.strokes([(p, w, o) for p, w, o, k in P if k == c])
-            a = over(a, np.float32(tone), A)
-        return a
+        return dug(a, *s.hole(), float(sm(s.DIG[0] + 4, s.DIG[1], f)), f)
 
     def over(s, a, f):
         x, y = s.hole()
@@ -163,6 +165,9 @@ class C405(Snowed):
     WHO = (kid, lamb, straw)
     ROWS = (("lamb", ("lamb",), 0.03), ("kid", ("kid", "straw"), 0.0))
     GIVE, TAKE, CHEW = 26, 48, 62
+
+    def under(s, a, f):
+        return dug(a, *s.xy(0.02, -0.06), 1.0, f, 1.3)
 
     def play(s, f):
         reach = ease((f - s.GIVE + 14) / 14) * (1 - ease((f - s.TAKE - 2) / 12))
@@ -250,7 +255,7 @@ class C407(Snowed):
         p = stay("sit", 0.14, -0.16, 70, neck=(6 + 30 * nod, 0, 0), head=(26 * nod - 4, 4 * nod, -24 + 34 * look))
         # its own tail, brought round over the lamb. Nobody is looking, it thinks
         p.update(tail=(-10, 0, 0), wrap=0.0, up=24, flat=0.5)
-        l = asleep(stay("sleep", -0.34, 0.12, 80), f, 1)
+        l = asleep(stay("sleep", -0.42, 0.10, -84), f, 1)
         return dict(kid=worn(p, out=1.35, eyes=float(eyes), wide=0.7 * float(jolt), brow=-0.3 - 0.7 * float(jolt), flop=0.5 * float(jolt)), lamb=l)
 
     def over(s, a, f):

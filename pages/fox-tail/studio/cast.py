@@ -342,8 +342,8 @@ def elder():
 
 
 LYNX = dict(CAT, size=0.60, long=0.80, chest=0.205, belly=0.170, rump=0.205, neck=(0.26, 52), skull=0.205, snout=(0.075, 0.080), cheeks=0.75, bib=1, ears=("point", 0.095, 0.21, 20),
-            eye=(0.030, 0.036), iris=(222, 196, 96), sock=0.0, socks=None, tail=("stub", 0.24, 0.070), nose=((196, 118, 110), 0.026), coat=(212, 170, 124), under=(250, 240, 222),
-            white=0.6, spots=(124, 84, 62), ink=(92, 58, 44), slim=1.15)  # fmt: skip
+            eye=(0.030, 0.036), iris=(222, 196, 96), sock=0.0, socks=None, tail=("stub", 0.24, 0.070), nose=((196, 118, 110), 0.026), coat=(186, 174, 160), under=(244, 240, 232),
+            white=0.6, spots=(98, 84, 80), ink=(80, 66, 64), slim=1.15)  # fmt: skip
 
 
 def lynx():
@@ -351,7 +351,7 @@ def lynx():
     for s in "LR":  # black brushes on the tips of its ears
         a = np.array([(0, 0.10 * 0.21, 0.19), (0, 0.03, 0.26), (0, 0.045, 0.335)])
         p.parts.append(("brush" + s, "ear" + s, tube(a, (0.020, 0.013, 0.001), TUFT, 0, 8)))
-    p = act(p, brow=(110, 66, 48))
+    p = act(p, brow=(92, 74, 70))
     p.poses = [dict(POSES["sleep"]), dict(POSES["sleep"], coat=1, hood=0, slip=(0.2, 0.0)), dict(POSES["snarl"], brow=1), dict(POSES["sit"]), dict(POSES["lie"]), dict(wide=1, brow=-1), dict(POSES["curl"]), dict(POSES["cower"])]
     return p
 

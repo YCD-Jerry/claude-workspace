@@ -304,11 +304,13 @@ class Two(Dark):
         return stay("stand", s.X, -0.05, 84, z=-0.12 - 0.06 * bend, neck=(6 + 20 * bend, 0, 0), head=(16 + 8 * bend, 0, -6), paws=((0, -0.05, 0, 0), (0, 0.05, 0, 0), (0.02, -0.10, 0, 0), (-0.02, 0.0, 0, 0)), **k)
 
     def lean(s, u, f):
-        """u: 0 asleep by itself .. 1 its head against the fox"""
-        a = stay("sleep", 0.26, 0.05, -80)
+        """u: 0 asleep by itself .. 1 its head against the fox. It wriggles nearer in two pushes"""
+        a = stay("sleep", 0.20, 0.05, -80)
         b = stay("lie", 0.12, 0.06, -84, neck=(4, 16, 0), head=(16, 24, 8), eyes=0.0, ears=0.45)
         p = {k: lerp(a[k], b[k], u) for k in b if k in a}
-        return asleep(dict(p, eyes=0.0), f, 1)
+        p["at"] = tuple(lerp(np.array(a["at"]), np.array(b["at"]), 0.5 * float(sm(0.05, 0.42, u) + sm(0.55, 0.95, u))))
+        push = max(0.0, math.sin(math.pi * (u - 0.05) / 0.37)) * (0.05 < u < 0.42) + max(0.0, math.sin(math.pi * (u - 0.55) / 0.40)) * (0.55 < u < 0.95)
+        return asleep(add(dict(p, eyes=0.0), z=0.05 * push, mid=(-5 * push, 0, 0)), f, 1)
 
 
 @cut("c303", 204)

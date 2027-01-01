@@ -41,6 +41,17 @@ class Wall(Scene):
     M, DOWN, SKYLINE = 640, 4, 880
     AIR = (0, 0, 0)
 
+    def hung(s, x):
+        """the fleece on its peg, this far to the right of the middle of the fox"""
+        return dict(at=(x, 0.42, s.HIGH - 0.02), hang=1, size=0.52)
+
+    def plant(s, a, C, A, y, f, name=""):
+        if name != "hide":
+            return super().plant(a, C, A, y, f, name)
+        k = s.M / 640  # its shadow is on the wall
+        q = cv2.GaussianBlur(cv2.warpAffine(A, np.float32([[1, 0, 16 * k], [0, 1, 14 * k]]), (W, H)), (0, 0), 5 * k)
+        return over(a * (1 - 0.40 * q[..., None]), C, A)
+
 
 @cut("c102", 144)
 class C102(Wall):
@@ -109,7 +120,8 @@ class C103(Wall):
 
     PIC, LOOK, BLUR = "wall", (1500, 600, 1.5), 3.0
     AT, M, DOWN, SKYLINE = (760, 1330), 1500, 3, 1070
-    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+    WHO, ROWS = (kid, hide), (("hide", ("hide",), 0.42, 60), ("kid", ("kid",), 0.0))
+    SOFT = dict(hide=2.2)
 
     def play(s, f):
         # it looks at its belly, which speaks; then the ears are up before the head is
@@ -117,7 +129,7 @@ class C103(Wall):
         out = ease((f - 50) / 9)
         p = stay("stand", 0.0, 0.0, 62, neck=(8 + 20 * down - 14 * out, 0, -26 * down), head=(6 + 14 * down - 10 * out, 6 * down, -44 * down + 8 * out))
         p = add(p, z=0.005 * math.sin(f * 1.9) * (24 < f < 40))
-        return dict(kid=dict(p, ribs=1.0, up=-30, ears=float(path([(0, [0.75]), (42, [0.75]), (47, [-0.05]), (84, [0])], f)[0]), eyes=blink(f, 12, 66), brow=-0.8 * (1 - out)))
+        return dict(hide=s.hung(0.62), kid=dict(p, ribs=1.0, up=-30, ears=float(path([(0, [0.75]), (42, [0.75]), (47, [-0.05]), (84, [0])], f)[0]), eyes=blink(f, 12, 66), brow=-0.8 * (1 - out)))
 
 
 @cut("c104", 108)
@@ -162,19 +174,20 @@ class C104(Scene):
 
 @cut("c105", 96)
 class C105(Wall):
-    """it looks at the lamb, it looks at the fleece. Oh"""
+    """it looks at the lamb, it looks at the fleece over its head. Oh"""
 
     PIC, LOOK, BLUR = "wall", (1500, 600, 1.7), 4.0
-    AT, M, DOWN, SKYLINE = (900, 1560), 1900, 2, 1075
-    WHO, ROWS = (kid,), (("kid", ("kid",), 0.0),)
+    AT, M, DOWN, SKYLINE = (600, 1560), 1900, 2, 1075
+    WHO, ROWS = (kid, hide), (("hide", ("hide",), 0.42, 60), ("kid", ("kid",), 0.0))
+    SOFT = dict(hide=3.0)
 
     def play(s, f):
-        turn = ease((f - 44) / 12)  # from the door (right) over its shoulder to the wall (left, up)
+        up = ease((f - 44) / 12)  # from the door to what hangs on the wall
         lick = path([(0, [0]), (14, [0]), (19, [0.42]), (26, [0.30]), (32, [0]), (96, [0])], f)[0]
         gulp = path([(0, [0]), (30, [0]), (35, [1]), (41, [0]), (96, [0])], f)[0]
         idea = path([(0, [0]), (58, [0]), (63, [1]), (96, [0.8])], f)[0]
-        p = stay("stand", 0.0, 0.0, 40, neck=(2 + 6 * gulp - 4 * idea, 0, -40 * turn), head=(-2 + 5 * gulp - 5 * turn, -4 * turn, 14 - 50 * turn), jaw=lick)
-        return dict(kid=dict(p, ears=0.15 - 0.2 * idea, eyes=blink(f, 46) * (1 + 0.12 * idea), brow=-0.5 * idea, wide=0.30 * idea, look=(0, 0.3)))
+        p = stay("stand", 0.0, 0.0, 40, neck=(2 + 6 * gulp - 8 * up, 0, 6 * up), head=(-2 + 5 * gulp - 24 * up, 0, 14 + 10 * up), jaw=lick)
+        return dict(hide=s.hung(0.60), kid=dict(p, ears=0.15 - 0.2 * idea, eyes=blink(f, 46) * (1 + 0.12 * idea), brow=-0.5 * idea, wide=0.30 * idea, look=(0.1 * up, 0.3 + 0.4 * up)))
 
 
 @cut("c106", 84)
@@ -224,10 +237,7 @@ class C106(Wall):
         return dict(kid=p, hide=held)
 
     def plant(s, a, C, A, y, f, name=""):
-        if name == "hide":
-            q = cv2.GaussianBlur(np.roll(np.roll(A, 16, 1), 14, 0), (0, 0), 5)
-            return over(a * (1 - 0.40 * q[..., None]), C, A)
-        return floor(a, C, A, s.foot(y))
+        return super().plant(a, C, A, y, f, name) if name == "hide" else floor(a, C, A, s.foot(y))
 
     def under(s, a, f):
         C, A = cel("c102", "pegs", 0, s.WIDE, H)

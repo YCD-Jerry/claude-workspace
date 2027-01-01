@@ -56,6 +56,11 @@ class Rain(Scene):
 
     def under(s, a, f):
         y0, y1 = s.FLOOR
+        age, R_ = f % 15, []
+        for x, y in (s.noted("step", f - age) or []) if age < 12 and y0 < 1 else []:  # a ring goes out from every step
+            u, z, a_ = (age // 2 + 1) / 7, 0.075 * s.M * s.nearness()[2], np.linspace(0, 2 * np.pi, 25)
+            R_.append((np.stack([x + z * (1 + 2.4 * u) * np.cos(a_), y + 0.26 * z * (1 + 2.4 * u) * np.sin(a_)], 1), 3.0, 0.75 * (1 - u)))
+        a = over(a, np.float32((0.93, 0.97, 1.0)), strokes(R_)) if R_ else a
         return over(a, *rain(f / 24, n=s.FAR, wind=-0.10, op=0.46, floor=(y0 * H, y1 * H) if y0 < 1 else None))
 
     def over(s, a, f):
@@ -82,6 +87,12 @@ class Rain(Scene):
                     L.append(dash(x, y - n, x, y + 0.01 * k, max(2.0, 0.0065 * k), 0.85))
         a = over(a, C, A)
         L += s.hits(f, k)
+        age = f % 15
+        for x, y in (s.noted("step", f - age) or []) if age < 9 and s.FLOOR[0] < 1 else []:  # the puddle jumps aside
+            u, z = (age // 2 + 1) / 5, 0.075 * k
+            for v, w in ((-1.5, 0.35), (-1.0, 0.8), (1.0, 0.8), (1.5, 0.35)):
+                r = 0.5 + 0.8 * u
+                L.append(dash(x + z * v * r, y - z * w * 4 * r * (1.25 - r) - 0.1 * z, x + z * v * (r + 0.28), y - z * w * 4 * (r + 0.28) * max(0.97 - r, 0), max(1.8, 0.008 * k), 0.9 * (1 - u) + 0.1))
         return over(a, np.float32((0.93, 0.97, 1.0)), strokes(L)) if L else a
 
     def hits(s, f, k):
@@ -226,6 +237,9 @@ class Pair(Rain):
         st.pose("granny", reach(st.cast["granny"], p, "L", M_[:3, 3], grip=0.9))
         if hand > 0:
             st.pose("boy", reach(st.cast["boy"], q, "R", (M_ @ np.array([0, -0.01, -0.085, 1]))[:3], hand, grip=0.85))
+        if f % 15 == 0:  # a foot of each comes down, on the beat
+            x = 0.085 if f % 30 == 0 else -0.085
+            s.notes.setdefault("step", {})[f] = st.px(np.array([(way @ np.array([a[0] + u, a[1] - 0.27, 0, 1]))[:3] for a, u in ((s.G, x), (s.B, -0.8 * x))]))[:, :2].round(1).tolist()
         s.notes.setdefault("shoulder", {})[f] = st.px(st.at("uaR", (-0.012, 0, 0.030), "granny"))[0].round(1).tolist()
 
 

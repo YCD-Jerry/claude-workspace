@@ -2,7 +2,7 @@
 Box, bicycle, ferry, train, van; he comes home from work, the ribbon falls out of the envelope, and he knows at once. 24 frames a second, music at 120: a beat is 12 frames.
 This file: the village."""
 
-from cast import OLD, SLOT, bike, book, cap, girl, letter, mark, paper, post, postbox, postman, ribbon, stool, table
+from cast import OLD, SLOT, bike, book, cap, girl, letter, mark, paper, pencil, post, postbox, postman, ribbon, stool, table
 from people import on
 from places import *
 
@@ -39,36 +39,33 @@ class A1(Village):
 @cut("a2", 132)
 class A2(Home):
     """back to the post, a book flat on her head, a line. She has grown. She looks up to where his face would be: nobody"""
-    CAST, LAYERS = (girl, post, mark, book, ribbon), ("ribbon", "post mark girl book")
-    FLY = ("ribbon",)
+    CAST, LAYERS = (girl, post, mark, book, ribbon, pencil), ("post mark girl book ribbon pencil",)
     LOOK = (1040, 600, 1.22)
-    MOVE = [(0, (985, 500, 1.28)), (54, (985, 500, 1.28)), (92, (955, 490, 1.20)), (132, (955, 480, 1.24))]
+    MOVE = [(0, (985, 500, 1.28)), (54, (985, 500, 1.28)), (80, (925, 548, 1.14)), (132, (915, 545, 1.16))]
 
     def play(s, st, f):
-        x, y, _ = s.on(566, 818)  # the ribbon waits over the window sill
-        st.pose("ribbon", dict(line=[(x, y - 0.02, 0.72), (x, y - 0.07, 0.70)] + [(x + 0.01 * math.sin(f / 24 * 1.7 + 5 * v), y - 0.08, 0.68 - 0.44 * v) for v in np.linspace(0, 1, 8)], wide=0.05))
         st.pose("post", dict(at=(-0.225, 0.02, 0)))
         st.pose("mark", dict(at=(-0.225, 0.02, 0)) if f >= 38 else GONE)
         g = st.cast["girl"]
         p = dict(STAND, turn=(0, 0, 90), at=(0, 0, 0), head=(0, 0, -16), look=(-0.3, 0.9 * up(f, 0, 6) * (1 - up(f, 44, 50))), eyes=blink(f, 20, 66, 108), smile=0.5, mouth=0.0)
-        away = dict(STAND, at=(0.38, -0.04, 0), turn=(0, 0, -62), head=(-3, 0, 0), look=(0.1, 0.35), smile=0.9)
+        away = dict(STAND, at=(0.235, -0.02, 0), turn=(0, 0, -58), head=(-3, 0, 0), look=(0.1, 0.35), smile=0.9)
         if f > 50:
             p = change(p, add(away, eyes=p["eyes"]), (f - 50) / 24, TALL)
         j = up(f, 74, 82)
-        p = add(p, mouth=0.5 * j * (1 - up(f, 104, 110)), wide=0.4 * j * (1 - up(f, 98, 106)), hips=(0, 0, 0.022 * abs(math.sin((f - 80) * 0.45)) * (80 < f < 101)), blush=0.3 * j)
-        p = add(p, head=(-17 * up(f, 108, 118), 0, 0), smile=-0.75 * up(f, 112, 122), brow=-0.5 * up(f, 112, 122))
+        p = add(p, mouth=0.5 * j * (1 - up(f, 104, 110)), wide=0.4 * j * (1 - up(f, 98, 106)), blush=0.3 * j)
+        p = add(p, head=(10 * up(f, 84, 92) * (1 - up(f, 104, 112)) - 15 * up(f, 106, 116), 0, 0), smile=-0.45 * up(f, 112, 122), brow=-0.5 * up(f, 112, 122))
         st.pose("girl", p)
         lay_ = up(f, 2, 12, "in")  # the book comes down on her head
         tap = 0.014 * abs(math.sin((f - 14) * 0.55)) * (14 < f < 26)
         z = lerp(TALL + 0.09, TALL + 0.004, lay_) + tap
-        push = 0.03 * math.sin((f - 28) * 1.0) * (28 <= f < 40)
+        push = 0.0
         off = up(f, 42, 56)
         if f < 60:
             B = lerp((-0.02 + push, -0.03, z), (0.16, -0.20, 0.52), off)
             B = (B[0] + 0.30 * math.sin(math.pi * off), B[1] - 0.10 * math.sin(math.pi * off), B[2])  # round her face, not across it
             p = reach(g, p, "R", (B[0] + 0.10 - 0.04 * off, B[1] - 0.10, B[2] + 0.03), 1, grip=0.6, elbow=(-1.0, -0.25, -0.1))
             if off < 0.6:
-                p = reach(g, p, "L", (B[0] + 0.10, B[1] + 0.10, B[2] + 0.03), 1 - up(f, 40, 48), grip=0.6, elbow=(1.0, -0.25, -0.1))
+                p = reach(g, p, "L", lerp((B[0] + 0.10, -0.03 + 0.10, B[2] + 0.03), (-0.095 + 0.02 * math.sin(f * 1.5) * (28 <= f < 40), -0.13, TALL + 0.005), up(f, 16, 25)), 1 - up(f, 41, 50), grip=0.6, elbow=(1.0, -0.25, -0.1))
             st.pose("girl", p)
             st.pose("book", dict(at=B, turn=(0, 60 * off, 0)))
         else:
@@ -77,17 +74,27 @@ class A2(Home):
             st.pose("girl", p)
             q = np.array(st.at(*g.palm["R"], "girl"))
             st.pose("book", dict(at=tuple(q + np.array(lerp((-0.06, 0.06, -0.03), (0.0, -0.03, -0.10), ease(k)))), turn=(0, lerp(60, 78, k), -20 * k)))
-        if f > 76:  # so high! a flat hand goes from her own head across to the line
-            a = up(f, 76, 84) * (1 - up(f, 104, 114))
-            x = lerp(0.36, 0.06, up(f, 86, 96))
-            p = reach(g, p, "L", (x, -0.16 + 0.06 * up(f, 86, 96), TALL + 0.02), a, palm=(0, 0, -1), grip=-0.3, elbow=(0.9, -0.2, -0.5))
+        # the ribbon lies round her neck; then it hangs from the red line to the floor: exactly so long
+        D_ = [st.at("neck", q, "girl") for q in ((0.060, -0.085, -0.26), (0.062, -0.095, -0.18), (0.060, -0.085, -0.09), (0.056, -0.040, 0.0), (0.030, 0.035, 0.03), (-0.030, 0.035, 0.03), (-0.056, -0.040, 0.0), (-0.060, -0.085, -0.10), (-0.060, -0.095, -0.22), (-0.056, -0.085, -0.34))]
+        D_ = np.stack([np.interp(np.linspace(0, 9, 28), np.arange(10), [q[i] for q in D_]) for i in range(3)], 1)
+        k, hang = up(f, 70, 84), up(f, 80, 88)
+        v = np.linspace(0, 1, 28)
+        L_ = np.stack([-0.195 + 0.03 * np.sin(9 * v + f * 0.3) * v * (1 - hang) + 0.018 * math.sin((f - 86) * 0.8) * math.exp(-max(f - 86, 0) / 7) * v, -0.125 + 0 * v, TALL - (TALL - 0.096) * v], 1)
+        line = D_ + (L_ - D_) * (k * np.ones(28) if k in (0, 1) else np.clip(k * 1.6 - 0.6 * v, 0, 1))[:, None]
+        if f > 62:
+            p = reach(g, p, "L", tuple(line[0] + [0.015, -0.02, 0.0]), up(f, 62, 70) * (1 - up(f, 92, 106)), grip=0.5, elbow=(0.9, -0.2, -0.7))
             st.pose("girl", p)
+            if k == 1:
+                h = np.array(st.at(*g.palm["L"], "girl"))
+        st.pose("ribbon", dict(line=[tuple(q) for q in line], wide=0.040, side=(0, 1, 0), shell=(0, 0, 0)))
+        pl = np.array(st.at(*g.palm["L"], "girl")) + [-0.03, -0.01, 0.01]
+        st.pose("pencil", dict(at=tuple(pl), turn=(0, lerp(-90, -20, up(f, 42, 52)), 0), size=1.3) if f < 62 else GONE)
 
 
 @cut("a3", 96)
 class A3(Home):
     """at the table: the ribbon with its shell goes into the envelope"""
-    CAST, LAYERS = (girl, table, paper, letter, ribbon, stool), ("stool girl table ribbon paper letter",)
+    CAST, LAYERS = (girl, table, paper, letter, ribbon, stool), ("stool girl table ribbon paper", "letter")
     LOOK = (575, 512, 2.15)
     BLUR = 2.0
     X = -1.08
@@ -123,6 +130,8 @@ class A3(Home):
         y = E[1] + lerp(-0.07, 0.035, up(f, 19, 25))
         line = [(h[0] + sway * v**1.5, lerp(h[1], y, v), lerp(h[2], ends, v)) for v in np.linspace(0, 1, 10)]
         loop = [(h[0] - 0.055 * math.sin(v * math.pi) - 0.02 * v, h[1] + 0.03, h[2] + 0.02 - 0.15 * v * (1 - 0.45 * down)) for v in np.linspace(1, 0, 7)]  # what is still to come hangs over her hand
+        stay = up(f, 38, 47)  # and its end stays outside, standing in the corner, as the closed letter has it
+        loop = [lerp(q, (E[0] + k * (-0.06 + 0.05 * v), E[1] + 0.012, E[2] + k * (LH / 2 - 0.012 + 0.23 * v)), stay) for q, v in zip(loop, np.linspace(1, 0, 7))]
         st.pose("ribbon", dict(line=loop[:-1] + line, side=(0, 1, 0), wide=0.030, shell=(0, 14 * math.sin(t * 5.2 - 0.8) * (1 - up(f, 24, 36)), 0)))
 
 
@@ -158,8 +167,8 @@ class A4(Lane):
             p = change(p, dict(STAND, at=to, turn=(0, 0, 96)), (f - 22) / 12, TALL)
             hop_ = 0.012 * math.sin(f * 0.9) * (44 < f < 66)
             p = dict(p, feet=tuple((a, b, c + 0.0, d + 34 * toe) for a, b, c, d in p["feet"]))
-            p = add(p, hips=(0, -0.02 * toe, 0.046 * toe + hop_ * 0.3), torso=(4 * toe, 0, 0), head=(-20 * toe, 0, -10 - 8 * up(f, 78, 86)))
-        p = add(p, smile=0.5 + 0.5 * up(f, 74, 80), eyes=blink(f, 30, 76), look=(-0.2, 0.6 * toe))
+            p = add(p, hips=(0, -0.02 * toe, 0.046 * toe + hop_ * 0.3), torso=(4 * toe, 0, 0), head=(-20 * toe, 0, -10 + 46 * up(f, 80, 87)))
+        p = add(p, smile=0.5 + 0.5 * up(f, 74, 80), wide=0.5 * up(f, 82, 88), eyes=blink(f, 30, 80), look=(-0.2, 0.6 * toe))
         g = st.cast["girl"]
         st.pose("girl", p)
         carry = st.at("chest", (-0.10, -0.20, -0.02), "girl")
@@ -172,7 +181,7 @@ class A4(Lane):
         into = np.array(s.slot(0.09 - 0.36 * drop, 0.0, 0.0))
         c_ = lerp(tuple(np.array(palm) + [0.06, -0.02, 0.03]), tuple(into), up(f, 40, 48))
         if drop < 1:
-            A, B = T(*c_, rz=40), T(*c_, rz=s.FACING) @ rot(-62, 0, 0)
+            A, B = T(*c_, rz=-18), T(*c_, rz=s.FACING) @ rot(-62, 0, 0)
             M_ = between(A, B, put)
             M_[:3, 3] = c_
             st.pose("letter", dict(M=M_))
@@ -191,7 +200,7 @@ class A5(Lane):
         t = f / 24
         st.pose("postbox", dict(at=s.BOX, turn=(0, 0, -6), door=1 - up(f, 30, 40)))
         st.pose("bike", dict(at=s.BIKE, turn=(0, 0, 90), crank=20))
-        g = dict(STAND, at=(-0.45, -0.15, 0), turn=(0, 0, 80), smile=0.8, head=(-10, 0, -14), look=(-0.2, 0.3), eyes=blink(f, 14, 58))
+        g = dict(STAND, at=(-0.20, -0.15, 0), turn=(0, 0, 80), smile=0.8, head=(-10, 0, -14), look=(-0.2, 0.3), eyes=blink(f, 14, 58))
         wave = up(f, 50, 58)
         g = add(g, hand_R=(-0.08 * wave, (-0.19 + 0.06 * math.sin(f * 0.8)) * wave, 0.58 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
         st.pose("girl", g)

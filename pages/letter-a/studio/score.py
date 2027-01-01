@@ -1,4 +1,4 @@
-"""The music of the letter, 69.5 s in D, four beats to two seconds.  python score.py, then python sound.py
+"""The music of the letter, 72 s in D, four beats to two seconds.  python score.py, then python sound.py
 
 Everything grows out of four notes, D E F# and then A: the three blue marks on the post and the red one above them. She draws it (a2), he measures it (c3), and it ends the film (d2).
 On the way each carrier has its own player: accordion for the bicycle, horn for the ferry, bassoon for the gull, marimba for the train, vibraphone for the town at dusk."""
@@ -114,8 +114,8 @@ def gull():
         bsn.n(at("b3", f), 0.16, ("E3", "F3", "F#3")[i], 96 + 5 * i, 0.002)
         piz.n(at("b3", f), 0.2, ("G3 C#4", "G#3 D4", "A#3 E4")[i], 82 + 8 * i, 0.002)
     for i, n in enumerate("B5 A5 F#5 E5 D5 B4 A4 F#4".split()):  # off it goes, the letter falls back
-        piz.n(at("b3", 82) + i * 0.060, 0.15, n, 74 - 3 * i, 0.003)
-    bsn.n(at("b3", 92), 0.2, "A2", 88, 0.002)
+        piz.n(at("b3", 76) + i * 0.060, 0.15, n, 74 - 3 * i, 0.003)
+    bsn.n(at("b3", 85), 0.2, "A2", 88, 0.002)
     bounce(at("b3", 96), 1, "A2", "E4 G4", 70)
 
 
@@ -182,9 +182,9 @@ def there():
     """she stands before him: the whole tune at last, in the strings"""
     t = at("c3", 108)
     v1.line(t, B, "D5:1 E5:1 F#5:1 A5:1 B5:1.5 A5:.5 F#5:2", 104)
-    v1.ex((t, 0.55), (t + 1.5, 0.80), (t + 2.5, 0.92), (t + 3.9, 0.70), (at("c4", 24), 0.9), (at("c4", 70), 1.0), (at("d1", 58), 1.0))
+    v1.ex((t, 0.55), (t + 1.5, 0.80), (t + 2.5, 0.92), (t + 3.9, 0.70), (at("c4", 24), 0.9), (at("c4", 70), 1.0), (at("d1b", 58), 1.0))
     for p in (v2, va, vc):
-        p.ex((t, 0.40), (t + 2.5, 0.80), (t + 3.9, 0.66), (at("c4", 70), 0.95), (at("d1", 58), 0.9))
+        p.ex((t, 0.40), (t + 2.5, 0.80), (t + 3.9, 0.66), (at("c4", 70), 0.95), (at("d1b", 58), 0.9))
     pad(t, 4, "F#4 A4", "D4", "D2 A2", 90)
     pad(t + 4 * B, 4, "G4 B4", "D4", "G2 D3", 92)
     broken(t, 4, "D3 A3 D4 F#4 A4 D5 A4 F#4", 54)
@@ -206,6 +206,18 @@ def there():
     bounce(t, 3, "D2", "F#3 A3 D4", 70)
     bounce(t + 3 * B, 2, "G2", "G3 B3 D4", 68)
     glk.n(t, 1.6, "F#6", 54)
+
+
+def lane():
+    """the same lane: the three notes run up to the fourth, and wait for it"""
+    t = at("d1b")
+    bounce(t, 3, "E2", "G3 B3 E4", 66)
+    bounce(t + 3 * B, 2, "A2", "G3 C#4 E4", 72)
+    flu.line(t, B, "G5:1 B5:1 D6:.5 E6:.5 F#6:.5 G6:.5 E6:.9", 78)
+    v1.line(t, B, "G5:1 B5:1 D6:1 E6:1.9", 82)
+    pad(t, 3, "G4 B4", "E4", "E2 B2", 74)
+    pad(t + 3 * B, 2, "G4 C#5", "E4", "A2 E3", 82)
+    glk.n(at("d1b", 22), 1.2, "B6", 56)  # she has seen him
 
 
 def measured():
@@ -233,7 +245,7 @@ def measured():
     box.n(at("d2", 152), 1.2, "D6", 62, 0.002)
 
 
-for part in (sea_side, letter, road, gull, rails, dusk, home, there, measured):
+for part in (sea_side, letter, road, gull, rails, dusk, home, there, lane, measured):
     part()
 if __name__ == "__main__":
     play()

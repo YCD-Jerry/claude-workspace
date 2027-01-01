@@ -259,12 +259,15 @@ class B5(Scene):
             v = view(bg("city", 2592, H), 1000 + 150 * (t - 2), 400, 1.25, w=W)
         L = []
         for i in range(12):  # what stands close by the line
-            x = 2300 + i * 1150 - 2300 * t
+            x = 2300 + i * 1150 + 260 * (i % 3) - 2300 * t
             if -60 < x < W + 60 and not s.IN < f < s.OUT:
                 v = flat(v, (0.30, 0.36, 0.40) if f < 50 else (0.28, 0.20, 0.36), (x - 13, 0), (x + 13, 0), (x + 13, H), (x - 13, H), soft=6)
-        d = s.dark(f)
-        if d > 0:
-            v = v * (1 - d) + np.float32((0.07, 0.09, 0.14)) * d
+        X = np.arange(W, dtype=np.float32)
+        k = X > W - (f - s.IN) * 420 if f < (s.IN + s.OUT) / 2 else X < W - (f - s.OUT) * 420  # the mouth of the tunnel runs over the window, and the daylight after it
+        if k.any():
+            v = np.where(k[None, :, None], np.float32((0.07, 0.09, 0.14)), v).astype(np.float32)
+        if s.IN + 4 < f < s.OUT:
+            d = 1.0
             for i in range(8):  # lamps in the tunnel
                 x = (i * 760 - 3800 * t) % 6080 - 700
                 v = flat(v, (1.0, 0.82, 0.42), (x, 330), (x + 210, 330), (x + 210, 346), (x, 346), soft=5, op=d)

@@ -84,8 +84,8 @@ def village():
         room.add(at("a2", f), grains(0.14, 420, 2200, 7000, (0.001, 0.003), None, f), -25, -0.1)
     room.add(at("a2", 50), step(1), -28, 0.0)
     room.add(at("a2", 58), step(2), -27, 0.1)
-    for f in (84, 91, 98):
-        room.add(at("a2", f), step(f), -30, 0.1)
+    room.add(at("a2", 70), cloth(0.6, 9, 21, 0.7), -25, 0.0)  # the ribbon comes off her neck
+    room.add(at("a2", 87), knock(1250, 0.10, 5), -20, 0)  # its shell on the boards
     air.add(at("a2", 112), mew(5, 2), -33, -0.7)
     room.add(at("a3", 16), cloth(0.5, 9, 4, 0.5), -28, -0.1)
     room.add(at("a3", 30), paper(0.9, 3), -23, -0.1)
@@ -99,7 +99,8 @@ def village():
     near.add(at("a4", 62), clank(0.9, 0.5, 2, 0.5), -21, 0.1)
     near.add(at("a4", 68), boom(0.22, 210, 110, 0.6), -19, 0.1)  # it lies on the others
     near.add(at("a4", 76), step(3), -29, 0)
-    air.add(at("a4", 80), mew(8, 2), -30, 0.6)
+    air.add(at("a4", 76), bell(2350, 0.9), -25, -0.8)  # somebody is coming
+    air.add(at("a4", 83), bell(2350, 1.1), -22, -0.7)
     near.add(at("a5", 3), paper(0.35, 9), -24, 0)
     near.add(at("a5", 31), creak(0.3, 12, 26, 2.0, 3, 0.03), -27, 0)
     near.add(at("a5", 40), clank(0.7, 0.6, 5, 0.7), -21, 0)
@@ -126,8 +127,8 @@ def road():
         near.add(at("b3", f), pop(260, 420, 0.07), v, 0.2)
     air.add(at("b3", 73), horn(1.15, 92), -15, -0.4)
     near.add(at("b3", 76), cloth(0.9, 11, 8, 0.8), -22, 0.3, 0.8)
-    near.add(at("b3", 80), mew(21, 2), -21, 0.5, 0.9)
-    near.add(at("b3", 84), paper(0.3, 5), -23, 0.1)
+    near.add(at("b3", 77), mew(21, 2), -21, 0.5, 0.9)
+    near.add(at("b3", 79), paper(0.3, 5), -23, 0.1)
     near.add(at("b4"), shape(rumble(3.0, 40, 180, 3), (0, 0.5), (1.4, 1), (3, 0.7)), -26, -0.3, 0.3)
     for k in range(6):
         near.add(at("b4", 2 + 12 * k), joint(k), -25 + 0.4 * k, -0.4 + 0.15 * k)
@@ -170,15 +171,23 @@ def home():
     air.add(at("c3", 112), surf(4.0, 1, 4.4), -30, 0)  # the sea comes into the room
     for f in (140, 156):
         near.add(at("c3", f), cloth(0.14, 9, f, 0.4), -27, -0.1)
-    near.add(at("c3", 176), shape(noise(0.9, 500, 3200, -0.3), (0, 0), (0.35, 1), (0.45, 0.1), (0.6, 0.6), (0.9, 0)), -32, 0.1)  # a breath
+    near.add(at("c3", 176), shape(noise(0.9, 500, 3200, -0.3), (0, 0), (0.35, 1), (0.45, 0.1), (0.6, 0.6), (0.9, 0)), -24, 0.1)  # a breath
     air.add(at("c4", 18), surf(3.0, 2, 3.0), -31, -0.6)
 
 
 def back():
-    near.bed(at("d1"), at("d2"), lambda s: surf(4, s, 3.0) + 0.5 * wind(4, 420, s), -27, 0.2)
+    near.bed(at("d1"), at("d1b"), lambda s: surf(4, s, 3.0) + 0.5 * wind(4, 420, s), -27, 0.2)
     air.add(at("d1", 2), horn(1.3, 92), -17, 0.5)
     near.add(at("d1"), cloth(2.4, 12, 14, 0.8), -25, 0.3)
     air.add(at("d1", 34), mew(31, 3), -23, -0.5)
+    near.bed(at("d1b"), at("d2"), lambda s: surf(4, s), -28, 0.3)
+    for k in range(4):
+        near.add(at("d1b", 2 + 12 * k), step(k, 1.5), -25, 0.5)
+    for k in range(8):
+        near.add(at("d1b", 16 + 5 * k), step(k + 3), -28 + 0.6 * k, -0.8 + 0.08 * k)
+    near.add(at("d1b", 43), boom(0.18, 200, 110, 0.5), -21, 0.3)  # down with the suitcase
+    near.add(at("d1b"), cloth(2.3, 10, 15, 0.6), -28, 0.4)
+    air.add(at("d1b", 30), mew(33, 2), -27, 0.1)
     room.bed(at("d2"), at("d2", 168), lambda s: surf(5, s), -34, 0.4)
     near.add(at("d2", 24), creak(0.35, 14, 30, 1.8, 11, 0.03), -24, -0.1)
     near.add(at("d2", 60), step(4), -23, -0.1)

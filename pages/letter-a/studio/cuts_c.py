@@ -1,6 +1,6 @@
 """In town, and the way back."""
 
-from cast import OLD, boxes, dad, ghost, girl, letter, mark, paper, post, rail, ribbon, suitcase
+from cast import OLD, boxes, dad, ghost, girl, letter, mark, paper, post, rail, ribbon, stub, suitcase
 from cuts_b import Deck
 from places import *
 
@@ -33,12 +33,14 @@ class C1(Hall):
         man = st.cast["dad"]
         take = up(f, 66, 78)
         hold = lerp(tuple(slot + [0.03, -0.16, 0.05]), (0.56, -0.36, 1.26), up(f, 84, 100))
+        m_ = math.sin(math.pi * up(f, 82, 100))
+        hold = (hold[0] + 0.16 * m_, hold[1], hold[2] - 0.10 * m_)  # round his face
         p = reach(man, p, "R", hold, take, grip=0.6 * take)
         if f > 94:
             p = reach(man, p, "L", (0.72, -0.28, 1.24), up(f, 94, 104), grip=0.5)
         st.pose("dad", p)
         palm = np.array(st.at(*man.palm["R"], "dad"))
-        A = T(*(slot + [0, -0.085, 0.072])) @ rot(-16, 0, 0) @ rot(0, -7, 0)  # it stands in the slot, its red end up
+        A = T(*(slot + [0, -0.060, 0.062])) @ rot(-16, 0, 0) @ rot(0, -7, 0)  # it stands in the slot, its red end up
         out = T(*(palm + [0.06, -0.03, 0.06]), rx=-60)
         B = T(*(palm + [0.10, -0.03, 0.04]), rx=-20, rz=14)
         M_ = A if f < 78 else between(A, out, up(f, 78, 86)) if f < 86 else between(out, B, up(f, 86, 100))
@@ -68,7 +70,7 @@ SH = 0.096  # from the end of the ribbon to the lip of the shell
 @cut("c2", 84)
 class C2(Flat):
     """he opens it, tips it over: a shell drops out and draws a long red ribbon after it"""
-    CAST, LAYERS = (dad, ribbon, paper, letter), ("ribbon letter paper dad",)
+    CAST, LAYERS = (dad, ribbon, stub, paper, letter), ("ribbon stub letter paper dad",)
     LOOK = (1060, 595, 1.12)
     DROP = 42
 
@@ -76,9 +78,10 @@ class C2(Flat):
         tip = up(f, 30, 42)
         look = up(f, 42, 50)
         p = dict(STAND, at=(0.62, 0, 0), turn=(0, 0, -66), torso=(6 + 4 * tip, 0, 0), head=(14 + 16 * look, 0, 12), look=(0.1, -0.5), eyes=blink(f, 12, 66), smile=0.4, mouth=0.25 * up(f, 46, 52), wide=0.5 * up(f, 46, 52))
+        low_ = up(f, 66, 88)  # he is already on his way down
+        p = add(p, hips=(0, 0.03 * low_, -0.13 * low_), torso=(12 * low_, 0, 0))
         man = st.cast["dad"]
-        E = np.array([0.06, -0.22, 1.30])
-        R = lerp((0.06 + 0.08, -0.12, 1.28), (0.20, -0.12, 1.37), tip)
+        R = lerp((0.06 + 0.08, -0.12, 1.28), (0.20, -0.12, 1.37 - 0.22 * low_), tip)
         tear = up(f, 8, 14) * (1 - up(f, 24, 30))
         st.pose("dad", p)
         p = reach(man, p, "R", tuple(np.array(R)), 1, grip=0.6)
@@ -90,9 +93,10 @@ class C2(Flat):
         st.pose("letter", GONE if opened else dict(M=M_))
         st.pose("paper", dict(M=M_) if opened else GONE)
         mouth = (M_ @ np.array([0, 0.002, LH / 2 - 0.02, 1]))[:3]
-        if f < s.DROP:  # its red end looks out all the while
-            e = [(M_ @ np.array([-0.05 + 0.02 * v, 0.012, LH / 2 - 0.05 + 0.31 * v, 1]))[:3] - [0, 0, 0.05 * v * v] for v in np.linspace(0, 1, 6)]
-            st.pose("ribbon", dict(line=[tuple(q) for q in e], knot=False) if opened else NONE)
+        e = [(M_ @ np.array([-0.065 + 0.02 * v, 0.014, LH / 2 - 0.05 + 0.26 * v * (1 - 0.45 * tip), 1]))[:3] - [0, 0, (0.03 + 0.10 * tip) * v * v] for v in np.linspace(0, 1, 8)]
+        st.pose("stub", dict(line=[tuple(q) for q in e], knot=False, wide=0.038) if opened else NONE)  # its red end looks out all the while
+        if f < s.DROP:
+            st.pose("ribbon", NONE)
             return
         z = fall_(f, mouth[2] - 0.02, SH, s.DROP)
         L = TALL - SH
@@ -132,7 +136,7 @@ class C3(Flat):
         lookup = up(f, 62, 76)
         p = dict(STAND, at=(0.555, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 4, rise) + 4 * soft_, 0, 0),
                  head=(lerp(24, -2, rise) + 3 * pat + 4 * soft_, 0, 12), look=(0.0, lerp(-0.7, 0.1, rise)), eyes=blink(f, 30, 84, 126) * lerp(1, 0.0, up(f, 178, 186)), glad=True,
-                 smile=lerp(0.1, 0.9, up(f, 96, 118)), brow=-0.55 * up(f, 84, 104), wide=0.5 * up(f, 66, 74) * (1 - up(f, 88, 100)), mouth=0.25 * up(f, 66, 74) * (1 - up(f, 90, 102)), tear=0.7 * up(f, 120, 150), blush=0.3 * up(f, 100, 130))
+                 smile=lerp(0.1, 0.9, up(f, 96, 118)), brow=-0.55 * up(f, 84, 104), wide=0.5 * up(f, 66, 74) * (1 - up(f, 88, 100)), mouth=0.25 * up(f, 66, 74) * (1 - up(f, 90, 102)), blush=0.3 * up(f, 100, 130))
         p = reach(man, p, "R", (RX + 0.01, 0.03, top - 0.01), 1, grip=0.8)
         p = reach(man, p, "L", (-0.03, -0.05, palmz), up(f, 34, 52), palm=(0, 0, -1), grip=-0.2, elbow=(0.3, 0.1, -1.0))
         st.pose("dad", p)
@@ -151,7 +155,7 @@ class C3(Flat):
     def layer(s, name, f):
         """she is there, half air: the wall shines through"""
         C, A = super().layer(name, f)
-        return (C, A * 0.86 * up(f, s.SEE, s.SEE + 16) * (1 - up(f, 182, 202))) if name == "ghost" else (C, A)
+        return (C, A * 0.72 * up(f, s.SEE, s.SEE + 16) * (1 - up(f, 182, 202))) if name == "ghost" else (C, A)
 
 
 @cut("c4", 72)
@@ -179,7 +183,13 @@ class C4(Flat):
 
 @cut("d1", 60)
 class D1(Deck):
-    """morning again, the ferry, the other way"""
+    """early morning, the ferry, the other way"""
+    DAWN = (1.06, 0.93, 0.80)
+    SUN = property(lambda s: poster("village", tint=s.DAWN))
+
+    def back(s, f):
+        return np.clip(super().back(f) * np.float32(s.DAWN), 0, 1)
+
     CAST, LAYERS = (rail, dad, suitcase, ribbon), ("rail dad case ribbon",)
     FLY = ("rail+dad+case+ribbon",)
     WAY = 1
@@ -204,6 +214,51 @@ class D1(Deck):
         return gulls(a, f, (620 - 20 * t, 250, 74, -1, 0), (420 - 30 * t, 360, 46, -1, 27))
 
 
+@cut("d1b", 60)
+class D1b(Village):
+    """the same lane as on the first morning. Somebody comes up it with a suitcase, and out of the blue door she runs"""
+    CAST, LAYERS = (girl, dad, suitcase, ribbon), ("girl", "dad case ribbon")
+    AT, M = (290, 872), 92
+    MOVE = [(0, (1000, 690, 1.40)), (20, (980, 695, 1.42)), (72, (925, 765, 1.74))]
+
+    def play(s, st, f):
+        t = f / 24
+        x0, y0, _ = s.on(1700, 985)
+        x1, y1, _ = s.on(1075, 965)
+        deg = lambda a, b: math.degrees(math.atan2(b[0] - a[0], -(b[1] - a[1])))
+        far = math.hypot(x1 - x0, y1 - y0)
+        p = gait(t, "walk", 1.74, speed=1.75, heading=deg((x0, y0), (x1, y1)), stop=1.5, to=(x1, y1, 0), swing=0.5)
+        see, open_ = up(f, 22, 30), up(f, 40, 52)
+        p = add(p, head=(-4 * see, 0, 0), smile=0.5 + 0.5 * see, mouth=0.4 * see, wide=0.4 * see, glad=True)
+        if f > 46:
+            p = change(p, dict(STAND, at=(x1, y1, 0), turn=(0, 0, -84), hips=(0, 0.02, -0.16), torso=(18, 0, 0), head=(-10, 0, 10), smile=1.0, mouth=0.5, glad=True, feet=((0.0, 0.14, 0.01, 50), (0, -0.16, 0, 0))), (f - 46) / 12, 1.74)
+        man = st.cast["dad"]
+        st.pose("dad", p)
+        here = np.array(p["at"][:2])
+        p = reach(man, p, "L", (here[0] - 0.42, here[1] - 0.34, 1.02), open_, grip=-0.3)
+        p = reach(man, p, "R", (here[0] - 0.42, here[1] + 0.34, 1.02), open_, grip=-0.3)
+        st.pose("dad", p)
+        drop = up(f, 38, 44, "in")
+        hand_ = np.array(st.at(*man.palm["L"], "dad"))
+        if f <= 38:
+            s.case = hand_ + [0.02, -0.03, -0.47]
+        q = getattr(s, "case", np.array([x1 + 0.3, y1 - 0.2, 0.3]))
+        st.pose("case", dict(at=(q[0], q[1], max(q[2], 0.02) * (1 - drop)), turn=(0, 0, -6)))
+        h = st.at(*man.palm["R"], "dad")
+        st.pose("ribbon", dict(line=flag(h, (1, 0.1, 0.10), t, L=1.05, n=16, amp=0.10), wide=0.065))
+        a, b = s.on(262, 862), s.on(905, 968)
+        r = math.hypot(b[0] - a[0], b[1] - a[1])
+        g = gait(t - 0.55, "run", TALL, speed=r / 2.1, heading=deg(a, b), stop=3.0, to=None, at=(a[0], a[1], 0)) if f > 13 else dict(STAND, at=(a[0], a[1], 0), turn=(0, 0, 60))
+        up_ = up(f, 36, 50)
+        g = add(g, smile=1.0, mouth=0.5, glad=True, hand_L=(0.10 * up_, -0.16 * up_, 0.40 * up_), hand_R=(-0.10 * up_, -0.16 * up_, 0.40 * up_))
+        st.pose("girl", g)
+
+    def under(s, a, f):
+        t = f / 24
+        a = glints(a, t, 542, 745, n=70, seed=5)
+        return gulls(a, f, (1060 - 34 * t, 330, 40, -1, 0), (930 - 30 * t, 400, 30, -1, 21))
+
+
 @cut("d2", 168)
 class D2(Home):
     """the post. This time it is his hand. She cheats a little, he presses her down; then the line may wait"""
@@ -218,7 +273,7 @@ class D2(Home):
         st.pose("mark", dict(at=(-0.225, 0.02, 0)))
         st.pose("case", dict(at=(1.32, 0.10, 0), turn=(0, 0, 12)))
         # the ribbon hangs at the post, its top at the red line
-        b = [(-0.225 - 0.012 + 0.02 * v * math.sin(t * 2.2 - 2 * v), -0.085 - 0.01 * v, TALL - (TALL - SH) * v) for v in np.linspace(0, 1, 14)]
+        b = [(-0.225 - 0.012 + 0.02 * v * math.sin(t * 2.2 - 2 * v), -0.125, TALL - (TALL - SH) * v) for v in np.linspace(0, 1, 14)]
         st.pose("ribbon", dict(line=b, wide=0.032))
         toe = up(f, 22, 32) * (1 - up(f, 50, 62))
         run = up(f, s.HUG, s.HUG + 14)
@@ -226,22 +281,29 @@ class D2(Home):
                  mouth=0.45 * up(f, 58, 64) * (1 - up(f, 84, 92)), feet=((0, 0, 0, 30 * toe),) * 2, hips=(0, 0, 0.042 * toe - 0.008 * up(f, 60, 64) * (1 - up(f, 66, 74))))
         D = np.array([0.545, 0.02, 0]) - np.array([0.045, 0, 0]) * up(f, s.HUG, s.HUG + 12)
         if f > s.HUG:
-            g = change(g, dict(g, at=(0.20, -0.11, 0), feet=((0, 0, 0, 14),) * 2, torso=(8, 0, 0), head=(2, -10, -8), hips=(0, 0, 0.015)), (f - s.HUG) / 14, TALL)
+            g = change(g, dict(g, at=(0.27, -0.25, 0), feet=((0, 0, 0, 14),) * 2, torso=(8, 0, 0), head=(6, 8, -6), hips=(0, 0, 0.015)), (f - s.HUG) / 14, TALL)
         hug = up(f, s.HUG + 4, s.HUG + 20)
-        p = dict(STAND, at=tuple(D), turn=(0, 0, -84), **KNEEL, torso=(4 + 7 * hug, 0, 0), head=(-2 + 9 * hug, -12 * hug, 14 + 10 * hug), smile=0.9, glad=True, look=(0, 0.1), eyes=blink(f, 44) * (1 - up(f, s.HUG + 12, s.HUG + 18)), mouth=0.35 * up(f, 62, 68) * (1 - up(f, 84, 92)), blush=0.3)
+        p = dict(STAND, at=tuple(D), turn=(0, 0, -84), **KNEEL, torso=(4 + 7 * hug, 0, 0), head=(-2 + 8 * hug, 8 * hug, 14), smile=0.9, glad=True, look=(0, 0.1), eyes=blink(f, 44) * (1 - up(f, s.HUG + 12, s.HUG + 18)), mouth=0.35 * up(f, 62, 68) * (1 - up(f, 84, 92)), blush=0.3)
         man, kid = st.cast["dad"], st.cast["girl"]
         palm_ = TALL + 0.03 + 0.05 * toe
         swayx = 0.012 * math.sin(t * 1.9) * hug
         g, p = add(g, torso=(0, 1.5 * math.sin(t * 1.9) * hug, 0)), add(p, torso=(0, -1.5 * math.sin(t * 1.9) * hug, 0))
         st.pose("girl", g)
-        on_head = lerp((0.03, -0.05, palm_), (0.20, -0.14, 0.90), hug)
-        p = reach(man, p, "L", on_head, 1, palm=(0, 0, -1) if hug < 0.3 else (-1 * 0 + 0.8, 0.3, 0), grip=0.0, elbow=(0.3, 0.1, -1.0))
-        p = reach(man, p, "R", lerp((0.36, 0.20, 0.62), (0.20, 0.14, 0.74), hug), 1, grip=0.1)
+        gone = 0.27 * ease(min(1, max(0, (f - s.HUG) / 14)))
+        on_head = lerp((0.03 + gone, -0.05, palm_), (0.17, -0.28, 0.86), hug)
+        p = reach(man, p, "L", on_head, 1, palm=(0, 0, -1) if hug < 0.3 else (0.8, 0.3, 0), grip=0.55 * hug, elbow=(0.3, 0.1, -1.0))
+        p = reach(man, p, "R", lerp((0.36, 0.20, 0.62), (0.27, 0.13, 0.74), hug), 1, grip=0.1 + 0.5 * hug)
         st.pose("dad", p)
         if f > s.HUG:
-            g = reach(kid, g, "R", (0.68, -0.13, 1.28), hug, grip=0.0)
-            g = reach(kid, g, "L", (0.66, 0.18, 1.24), hug, grip=0.0)
+            g = reach(kid, g, "R", (0.50, -0.20, 0.90), hug, grip=0.55, elbow=(0.2, -1.0, -0.4))
+            g = reach(kid, g, "L", (0.48, 0.15, 0.92), hug, grip=0.55, elbow=(0.2, 1.0, -0.4))
         st.pose("girl", g)
 
     def after(s, a, f):
-        return a + (np.float32((1.0, 0.95, 0.85)) - a) * up(f, 152, 166)
+        # the room fades, the ribbon on its post is the last to be seen
+        red = np.clip((a[..., 0] - np.maximum(a[..., 1], a[..., 2]) - 0.30) * 8, 0, 1)
+        red[:, :690] = red[:, 810:] = 0
+        box = (slice(896, 956), slice(700, 795))
+        red[box] = np.maximum(red[box], np.clip((a[box][..., 0] - 0.74) * 12, 0, 1))  # and its shell
+        red[:, :640] = red[:, 800:] = 0
+        return a + (np.float32((1.0, 0.95, 0.85)) - a) * (up(f, 144, 158) * (1 - cv2.GaussianBlur(red, (0, 0), 1.0)))[..., None]

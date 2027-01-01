@@ -21,8 +21,8 @@ def girl(name="girl"):
 
 
 def ghost():
-    """she as he sees her: one pale colour"""
-    return person("ghost", **dict(GIRL, size=TALL, heads=4.8, top=("dress", (255, 222, 130)), hair=("braids", (232, 190, 140)), shoes=(250, 196, 150), socks=(255, 244, 214), skin=(255, 240, 208), ink=(214, 170, 130), iris=(190, 140, 100), blush=0.5))
+    """she as he sees her: her own colours, a little lighter"""
+    return person("ghost", **dict(GIRL, size=TALL, heads=4.8, top=("dress", (255, 204, 74)), hair=("braids", (126, 84, 72)), shoes=(240, 124, 98), ink=(150, 100, 84), blush=0.7))
 
 
 def dad():
@@ -113,7 +113,12 @@ def shell_(pid=7):
     return m
 
 
-def ribbon():
+def stub():
+    """the red end that stays in the envelope while the rest falls out"""
+    return ribbon("stub")
+
+
+def ribbon(name="ribbon"):
     """as long as she is tall, a shell on its lower end. pose: line = its points in the world from the upper end down, shell = degrees it has swung, wide"""
 
     def body(W, q):
@@ -124,7 +129,7 @@ def ribbon():
             m.join(shell_(), T(*P[-1]) @ rot(*q.get("shell", (0, math.degrees(math.atan2(-d[0], -d[2] if d[2] < 0 else 1.0)), 0))))
         return m
 
-    p = prop("ribbon", live={"band": body})
+    p = prop(name, live={"band": body})
     p.noshade = ("band",)
     return p
 
@@ -400,6 +405,7 @@ def boxes():
         for i in range(4):
             x, z = -0.615 + 0.41 * i, 0.95 + 0.33 * j
             m.join(rbox(0.37, 0.10, 0.29, 0.02, B if (i + j) % 2 else B2, 1 + i + 4 * j, wob=0), T(x, -0.09, z)).join(rbox(0.25, 0.02, 0.035, 0.005, DIM, 14, wob=0), T(x, -0.14, z + 0.075)).join(sphere(0.014, GOLD, 15), T(x + 0.13, -0.145, z - 0.06))
+    m.join(rbox(0.31, 0.03, 0.07, 0.01, B2, 30, wob=0), T(0.205, -0.245, 0.95 + 0.33 + 0.040))  # the lip under his slot
     return prop("boxes", m)
 
 

@@ -68,6 +68,30 @@ def gulls(a, f, *birds, col=(1.0, 0.99, 0.95), tip=(0.30, 0.34, 0.44)):
     return a
 
 
+def photo(a, x, y, k=1.0):
+    """he and she in a frame on the wall: black hair and glasses, two braids and a yellow dress"""
+    q = lambda col, *P, **o: flat(a, col, *[(x + k * u, y + k * v) for u, v in P], **o)
+    disc = lambda u, v, r, r2=None, a0=0, a1=360: [(u + r * math.cos(w), v + (r2 or r) * math.sin(w)) for w in np.radians(np.linspace(a0, a1, 24))]
+    box_ = lambda l, t, r, b: [(l, t), (r, t), (r, b), (l, b)]
+    a = q((0.86, 0.80, 0.69), *box_(-62, -74, 72, 88))
+    a = q((0.60, 0.36, 0.23), *box_(-68, -82, 64, 80))
+    a = q((0.99, 0.97, 0.91), *box_(-58, -72, 54, 70))
+    a = q((0.55, 0.80, 0.84), *box_(-48, -62, 44, 60))
+    a = q((0.18, 0.58, 0.62), *box_(-48, 8, 44, 60))
+    a = q((0.97, 0.94, 0.87), (-44, 60), (-40, 22), (-26, 12), (0, 12), (12, 24), (16, 60))
+    a = q((0.96, 0.76, 0.63), *disc(-14, -12, 20, 23))
+    a = q((0.20, 0.16, 0.20), *disc(-14, -18, 22, 20, 180, 360))
+    for u in (-22, -6):
+        a = q((0.27, 0.24, 0.28), *disc(u, -8, 6.5))
+        a = q((0.97, 0.82, 0.70), *disc(u, -8, 4.5))
+    a = q((1.0, 0.75, 0.14), (4, 60), (12, 36), (28, 36), (38, 60))
+    a = q((0.36, 0.21, 0.18), *box_(3, 20, 9, 46))
+    a = q((0.36, 0.21, 0.18), *box_(31, 20, 37, 46))
+    a = q((0.96, 0.78, 0.65), *disc(20, 20, 14, 15))
+    a = q((0.36, 0.21, 0.18), *disc(20, 15, 16, 14, 180, 360))
+    return a
+
+
 class Village(Scene):
     PIC, HORIZON = "village", 540
     AT, M = (1120, 1036), 275
@@ -81,6 +105,10 @@ class Home(Scene):
     AT, M = (1060, 930), 430
     SUN = property(lambda s: poster("room", INDOORS))
     DARK, EDGE = 0.26, ((0, 818), (W, 818))
+
+    def under(s, a, f):
+        x, y, z = s.LOOK
+        return photo(a, (760 - x) * z + W / 2, (430 - y) * z + H / 2, z) if s.PIC == "room" else a  # always on the same spot of the wall
 
 
 class Flat(Home):

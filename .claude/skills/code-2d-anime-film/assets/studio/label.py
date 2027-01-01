@@ -1,4 +1,4 @@
-"""Words and pictures on the skin of things: a sign, a book cover, the name on a tin, the print on a shirt, a phone that shows something. At the end, dye(): patterns on clothes and coats.
+"""Words and pictures on the skin of things: a sign, a book cover, the name on a tin, the print on a shirt, a phone that shows something. At the end, dye() and wet(): patterns on clothes and coats, and what rain does to them.
 They take the light of what they are on, and may be seen from as near as you like. Call it after the last join().
 
   label(board, "小卖部", at=(0, -.03, 0), wide=.8, col=(70, 48, 44))       words on a flat board that faces -Y. at: the middle, on its surface
@@ -7,7 +7,7 @@ They take the light of what they are on, and may be seen from as near as you lik
 
 import functools, os
 import numpy as np, cv2
-from geo import KIND, NAMES, NORIM, SHADE, SMOOTH, mat
+from geo import KIND, NAMES, NORIM, RGB, SHADE, SMOOTH, fbm, mat
 from rig import rot
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -146,7 +146,7 @@ def dye(pup, what, where, *colours):
       dye(girl, "top", lambda q, pose: np.hypot(q[:, 3] * 22 % 1 - .5, q[:, 2] * 22 % 1 - .5) < .26, (250, 246, 236))   dots
       dye(cat, "coat", lambda q, pose: (fbm(q[:, :3], 4.5, 2, 5) > .55) * 1 + (fbm(q[:, :3], 4.5, 2, 9) > .58) * 2, (236, 150, 74), (70, 58, 62), (70, 58, 62))   patches in two colours
       dye(cat, "coat", lambda q, pose: np.sin(np.where(q[:, 2] > .46, q[:, 1], q[:, 2] * 1.15) * 52 + 1.2 * np.sin(q[:, 3] * 14)) > .55, (112, 74, 52))   tabby: round the body, lower down round the legs
-      dye(nana, "top", lambda q, pose: np.linalg.norm(q[:, :3] - (-.11, 0, .74), axis=1) + .01 * np.sin(q[:, 2] * 90) < .2 * pose.get("wet", 0), (104, 84, 130))   and wet=0..1 in her pose"""
+      dye(boy, "legs", lambda q, pose: q[:, 2] < .09 * pose.get("mud", 0) + .016 * np.sin(q[:, 3] * 70), (134, 112, 86))   mud, and mud=0..1 in his pose. For water there is wet()"""
     from scipy.spatial import cKDTree
 
     own = f"{pup.name} {what}" if f"{pup.name} {what}" in NAMES else what
@@ -200,3 +200,34 @@ def dye(pup, what, where, *colours):
 
         h["skin"] = cloth
     return pup
+
+
+def wet(pup, what, dist, far=0.2, key="wet", drop=0.006, seed=0):
+    """Cloth, hair or fur that gets wet while we watch: darker and deeper in its own colour, and round it single drops, the nearer the more of them. Without these one takes it for a shadow or for another
+    cloth. dist(q): how far a point, as in dye(), lies from where the water comes from, in heights. far: how far it has come when the pose says wet=1. key: that word, for a second place. drop: the size of the drops, on a cat .014. Returns the puppet
+
+      wet(nana, "top", lambda q: np.linalg.norm((q[:, :3] - (-.11, 0, .77)) * (1, .7, .6), axis=1))     rain on her right shoulder; it runs down more than aside
+      wet(boy, "legs", lambda q: q[:, 2], far=.3)                                                       he stands in a brook"""
+
+    own = f"{pup.name} {what}" if f"{pup.name} {what}" in NAMES else what
+    c = np.asarray(RGB[mat(own)], float) / 255
+
+    def where(q, pose):
+        w = min(max(float(pose.get(key, 0)), 0), 1)
+        if w == 0:
+            return np.zeros(len(q), int)
+        ragged = 0.42 * (fbm(q[:, :3], 2.2 / far, 2, 5 + seed) - 0.5) + 0.16 * (fbm(q[:, :3], 7 / far, 2, 8 + seed) - 0.5)
+        e, edge = far * (w**0.7 - 0.05 + ragged) - dist(q), 0.5 * far * min(1, 3 * w)
+        out = (e > 0) * 1 + (e > 0.008) * 1
+        i = np.flatnonzero((e <= 0) & (e > -edge))
+        near = 1 + e[i] / edge
+        for a in range(4) if len(i) else ():  # balls in four turned grids, one to a cube and never beyond it: the skin cuts them, so the drops are round on a flank and on a sleeve
+            t = q[i, :3] @ rot(31 * a, 47 * a, 13 * a)[:3, :3] / (3.2 * drop)
+            n = np.floor(t)
+            luck = lambda k: np.sin(n @ (127.1, 311.7, 74.7) + 53.1 * k + 19.3 * a + seed) * 43758.5453 % 1
+            r = (0.16 + 0.26 * luck(3)) * np.sqrt(np.clip(4 * (0.9 * near**1.6 - luck(4)), 0, 1))
+            mid = r + (1 - 2 * r) * np.stack([luck(0), luck(1), luck(2)])
+            out[i] = np.maximum(out[i], 2 * (np.linalg.norm(t - n - mid.T, axis=1) < r))
+        return out
+
+    return dye(pup, what, where, tuple(255 * 0.93 * c**1.25), tuple(255 * 0.85 * c**1.6))

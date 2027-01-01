@@ -1,25 +1,11 @@
 """Granny, her grandson, the umbrella, the country bus and the stop. People come out of the kit; the rest is built here."""
 
 from geo import *
-from label import dye, label
+from label import label, wet
 from people import *
 from rig import Puppet, prop
 
 c = lambda n, rgb, **k: mat(n, rgb, ink=tuple(0.42 * v for v in rgb), smooth=True, **k)
-
-
-def soak(p, side, top):
-    """pose["wet"] 0..1: rain eats into the sweater from this shoulder down the arm and the flank. A hard ragged edge, like a second colour painted on"""
-    x = 1 if side == "L" else -1
-
-    def where(q, pose):
-        w = float(pose.get("wet", 0.0))
-        d = np.minimum(np.linalg.norm((q[:, :3] - (x * 0.115, 0, 0.80)) * (1, 1, 0.55), axis=1), 0.03 + np.linalg.norm((q[:, :3] - (x * 0.15, 0, 0.66)) * (1, 1, 0.5), axis=1))
-        e = 0.155 * w - d + (0.009 * np.sin(q[:, 2] * 62 + 1.6 * np.sin(q[:, 3] * 40)) + 0.003 * np.sin(q[:, 2] * 150 + 1)) * min(1, 3 * w)
-        e[x * q[:, 0] < 0.014 + 0.010 * np.sin(q[:, 2] * 55)] = -1  # the other half stays dry
-        return (e > 0) * 1 + (e > 0.014) * 1
-
-    return dye(p, "top", where, tuple(np.multiply(top, (0.83, 0.77, 0.87))), tuple(np.multiply(top, (0.65, 0.56, 0.70))))  # wet cloth is not grey, its own colour grows deeper
 
 
 LILAC = (198, 174, 204)
@@ -27,7 +13,7 @@ LILAC = (198, 174, 204)
 
 def granny():
     p = person("granny", **dict(GRANNY, size=1.50, top=("sweater", LILAC), legs=("trousers", (78, 84, 108)), shoes=(70, 62, 66), hair=("bun", (206, 206, 212))))
-    return soak(p, "R", LILAC)
+    return wet(p, "top", lambda q: np.linalg.norm((q[:, :3] - (-0.110, 0, 0.785)) * (1, 0.6, 0.55), axis=1), far=0.15)  # the rain finds her right shoulder and runs down the arm
 
 
 def boy():
@@ -69,6 +55,7 @@ def umbrella():
         m.join(tube(rib, 0.0035, STEEL, 23, 5)).join(tube([(0, 0, SHAFT - 0.30), rib[3]], 0.003, STEEL, 24, 5))
         m.join(sphere(0.009, STEEL, 25, 6, 8), T(SPAN * math.cos(t), SPAN * math.sin(t), SHAFT - 0.275))
     p = prop("umbrella", ("canopy", top), ("shaft", m))
+    p.noshade = ("shaft",)
     p.tips = [np.array([SPAN * math.cos(t), SPAN * math.sin(t), SHAFT - 0.285]) for t in 2 * np.pi * np.arange(n) / n]  # where the rain runs off
     p.poses = [dict(turn=(0, 24, 0)), dict(turn=(-30, 0, 0)), dict(turn=(50, 0, 0))]
     return p
@@ -86,6 +73,7 @@ def post():
 
 DOOR = (-2.38, -1.56)  # of the bus, from its middle, front edge and back edge
 SILL = 0.40  # how high its floor is at the door
+RAIL_ = (-0.69, DOOR[1] - 0.24)  # where its rail stands, out of the way of the leaves
 
 
 def bus():
@@ -104,7 +92,7 @@ def bus():
     m = M().join(prism(low, SILL - 0.08, 2.16, 0)).join(prism(full, 2.16, 2.50, 0)).join(rbox(2 * B - 0.06, 2 * L - 0.10, 0.26, 0.12, CREAM, 1, wob=0), T(0, 0, 2.52))
     m.join(rbox(0.76, DOOR[1] - DOOR[0], 0.05, 0.01, RUB, 9, wob=0), T(-B + 0.39, sum(DOOR) / 2, SILL - 0.03)).join(rbox(0.26, 0.70, 0.05, 0.02, RUB, 8, wob=0), T(-B - 0.05, sum(DOOR) / 2, 0.22))  # the floor, and a step that hangs under it
     [m.join(rbox(0.10, 0.05, 0.16, 0.01, RUB, 8, wob=0), T(-B + 0.02, sum(DOOR) / 2 + y, 0.29)) for y in (-0.26, 0.26)]
-    m.join(tube([(-B + 0.16, DOOR[1] - 0.10, SILL), (-B + 0.16, DOOR[1] - 0.10, 2.10)], 0.018, RAIL, 7, 10))
+    m.join(tube([(RAIL_[0], RAIL_[1], SILL), (RAIL_[0], RAIL_[1], 2.14)], 0.018, RAIL, 7, 10))
     wins = [(-1.42, -0.46), (-0.34, 0.62), (0.74, 1.66), (1.78, 2.56)]
 
     def paint(P, cls, pid):
@@ -118,7 +106,8 @@ def bus():
             e, tall = y - (a + b) / 2 - 0.12 * (-1) ** i, 1.56 + 0.05 * (i % 2)  # somebody sits at every window
             who = (np.hypot(e, (z - tall) * 0.85) < 0.105) | (np.hypot(e / 0.23, (z - 1.26) / 0.24) < 1)
             col, q = np.where(f, np.where((slant < 0.16) | (slant > 0.80), SHINE, np.where(who & (i != 2), SOMEBODY, GLASS)), col), np.where(f, 30 + i, q)
-        for f, k, i in ((front & (z > 1.16) & (z < 2.10), GLASS, 40), *((side & (np.hypot(y - w, z - 0.42) < 0.54), DIM, 41) for w in WHEELS), (hole, DIM, 42)):
+        driver = (np.hypot(x - 0.30, (z - 1.62) * 0.85) < 0.12) | (np.hypot((x - 0.30) / 0.26, (z - 1.16) / 0.32) < 1)
+        for f, k, i in ((front & (z > 1.16) & (z < 2.10), np.where(driver, SOMEBODY, GLASS), 40), *((side & (np.hypot(y - w, z - 0.42) < 0.54), DIM, 41) for w in WHEELS), (hole, DIM, 42)):
             col, q = np.where(f, k, col), np.where(f, i, q)
         back = hole & (x > -B + 0.70)  # through the open door: the wall on the other side, its window, a seat
         pane, seat = (z > 1.22) & (z < 1.98) & (abs(y - sum(DOOR) / 2) < 0.34), (z < 1.10) & (y > sum(DOOR) / 2 - 0.02) & (y < DOOR[1] - 0.06)
@@ -134,13 +123,14 @@ def bus():
 
     def leaf(x):
         """half of the door, from its hinge along x"""
-        d = M().join(plate([(min(0, x * half), SILL - 0.06), (max(0, x * half), SILL - 0.06), (max(0, x * half), 2.18), (min(0, x * half), 2.18)], 0.04, CREAM, 50), T(rz=90))
+        d, lo, hi = M(), 1.14, 2.04
+        part = lambda a, b, z0, z1, col, pid, th=0.04, lean=0.0: d.join(plate([(x * y + lean * (z > z0), z) for y, z in ((a, z0), (b, z0), (b, z1), (a, z1))][::x], th, col, pid, bev=0.0), T(rz=90))
+        [part(*q, CREAM, 50) for q in ((0, half, SILL - 0.06, lo), (0, half, hi, 2.18), (0, 0.06, lo, hi), (half - 0.03, half, lo, hi))]
+        part(0.11, 0.16, 1.66, hi - 0.04, SHINE, 51, 0.006, 0.05)  # no glass, only the light on it: one sees who stands behind
 
         def skin(P, cls, pid):
-            y, z = P[:, 1] * x, P[:, 2]
-            f = (y > 0.07) & (y < half - 0.07) & (z > 1.14) & (z < 2.04)
-            col = np.where(z < 0.98, TEAL, np.where(z < 1.06, BAND, CREAM))
-            return np.where(f, np.where((P[:, 1] * 0.8 + z) % 0.9 < 0.16, SHINE, GLASS), col), np.where(f, 51, pid)
+            z = P[:, 2]
+            return np.where(cls == SHINE, cls, np.where(z < 0.98, TEAL, np.where(z < 1.06, BAND, CREAM))), pid
 
         d.skin = skin
         return d

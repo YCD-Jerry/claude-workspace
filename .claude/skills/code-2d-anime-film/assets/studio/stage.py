@@ -199,6 +199,7 @@ class Stage:
         pup.W = None
         for n, j, m in pup.parts:
             s.rigid.append((s.add(f"{pup.name}.{n}", m), pup, j, n, m.arr()[0].mean(0)))
+            s.rigid[-1][0].casts = n not in getattr(pup, "noshade", ())
         for n, f in pup.live.items():
             s.live.append([s.add(f"{pup.name}.{n}", M().add(np.eye(3), np.array([[0, 1, 2]]), DARK)), pup, f])
         for q in getattr(pup, "hangs", ()):
@@ -405,17 +406,17 @@ class Stage:
         crop = s.crop or (s._tight() if tight else None)
         passes.camera(*s.cam, crop)
         passes.sun(scene["sun"])
-        clear = [o for o in passes.objects() if not o.hidden and len(o.fa) and (KIND[o.fa[:, 0]] == 8).any()]
-        for o in clear:
+        clear = [(o, o.casts) for o in passes.objects() if not o.hidden and len(o.fa) and (KIND[o.fa[:, 0]] == 8).any()]
+        for o, _ in clear:
             o.casts = False
         d = passes.render()
         C, A, x = cel.cel(d, scene, s.pct / 100, boil)
         if clear:  # glass: what is in it and behind it is drawn first, and seen through it
-            for o in clear:
+            for o, _ in clear:
                 o.hidden = True
             _, B, b, y = None, *cel.cel(passes.render(), scene, s.pct / 100, boil)
-            for o in clear:
-                o.hidden, o.casts = False, True
+            for o, casts in clear:
+                o.hidden, o.casts = False, casts
             a, x["glow"] = A + b * (1 - A), np.maximum(x["glow"], y["glow"] * (1 - A))
             C, A = (C * A[..., None] + B * (b * (1 - A))[..., None]) / np.maximum(a, 1e-4)[..., None], a
         out = (crop[2], crop[3]) if crop else s.res

@@ -96,7 +96,7 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         fol=(0.92, 0.98, 0.98),
         leafrnd=0.45,
         leafrim=False,
-        term={"": -0.12, "skin": -0.5, "hair": -0.5, "shine": -0.5, "knot": -0.5},
+        term={"": -0.4, "skin": -0.5, "hair": -0.5, "shine": -0.5, "knot": -0.5},
     ),
     dusk=dict(
         sun=(0.86, 0.30, -0.22),

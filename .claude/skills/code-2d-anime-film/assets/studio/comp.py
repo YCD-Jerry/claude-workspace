@@ -153,6 +153,35 @@ def title(txt, size=96, font=None, x=0.5, y=0.5, gap=0.06, seed=2, w=W, h=H):
     return sm(0.30, 0.74, cv2.GaussianBlur(a, (0, 0), 0.8) + 0.30 * (_fld(h, w, 7.0, 7.0, 0.0, 0.0, 0.0, 3, seed, 1)[:h, :w] - 0.5)) * 0.97
 
 
+@functools.lru_cache(8)
+def _lines(txt, size, y, font, w, h):
+    F = typeface(txt, font, size)
+    wide = lambda q: F.getlength(q) * 1.06
+    L = []
+    for q in txt.split("\n"):
+        n = math.ceil(wide(q) / (0.88 * w))  # too long for the picture: so many lines, broken near equal parts, rather behind a comma or a space than inside a word
+        while n > 1:
+            want = len(q) / n
+            i = min(range(1, len(q)), key=lambda i: abs(i - want) - (want / 2 if q[i - 1] in " ,.;:!?，。；：！？、…—" else 0) + (len(q) if q[i - 1].isascii() and q[i - 1].isalnum() and q[i].isascii() and q[i].isalnum() else 0))
+            L.append(q[:i].strip())
+            q, n = q[i:].strip(), n - 1
+        L.append(q)
+    m = sum(title(q, size, font, y=y - 1.3 * size / h * (len(L) - 1 - i), w=w, h=h) for i, q in enumerate(L) if q)
+    r = max(3, size // 9)
+    dark = cv2.GaussianBlur(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1,) * 2)), (0, 0), r / 1.6)
+    return m.clip(0, 1), dark.clip(0, 1)
+
+
+def caption(a, txt, op=1.0, size=None, y=None, col=(1.0, 0.985, 0.94), ink=(0.10, 0.10, 0.15), font=None):
+    """a line of a song or of a voice, in after(): legible on snow and at night. op: 0..1 to let it come and go. Too long a line is broken; "\\n" breaks it where you want.
+    Upright it stands higher: the apps lay their own words over the lowest fifth"""
+    if op <= 0 or not txt:
+        return a
+    h, w = a.shape[:2]
+    m, dark = _lines(txt, int(size or 0.05 * min(h, w)), y or (0.925 if w > h else 0.78), font, w, h)
+    return over(over(a, np.float32(ink), dark * 0.72 * op), np.float32(col), m * op)
+
+
 def sm(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0 + 1e-9), 0, 1)
     return t * t * (3 - 2 * t)

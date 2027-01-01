@@ -72,7 +72,7 @@ class A2(A1):
 | `MOVE = [(0, (960, 540, 1)), (60, (1000, 520, 1.1))]` | 推拉摇。要摇得远，画宽一点，写 `WIDE = 2592` |
 | `ON = 1` | 一拍一，给特别快的 |
 | `def seen(s, name, f)` | 某一层什么时候在场 |
-| `def under / between / over(s, a, f)`，`after` | 在所有人后面、某一层后面、最前面加烟、雨、灯；`after` 不跟着推拉摇动，片名和字幕写在这里：`over(a, 颜色, title("慢慢走"))` |
+| `def under / between / over(s, a, f)`，`after` | 在所有人后面、某一层后面、最前面加烟、雨、灯；`after` 不跟着推拉摇动，片名、字幕写在这里：`over(a, 颜色, title("慢慢走"))`；歌词、旁白用 `caption(a, "一句话", 淡入淡出)`，雪地夜里都看得清，太长自己折行 |
 | `s.px(x, y, z)`，`s.on(像素)` | 世界里的一点在画面哪里；画里地面上的像素在世界哪里：`at=s.on(1320, 760)` |
 | `play` 里 `s.note("lamp", st.at("hand", 点, "girl"))`，`over` 里 `s.noted("lamp", f)` | 跟着手走的灯、跟着嘴走的白气 |
 | `def set(s): st = super().set(); st.add("cart", cart()); return st` | 不会演戏的道具 |

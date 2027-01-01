@@ -43,6 +43,8 @@ BRIEFS = {
     "city": brief(
         "Side view of a wide street in a big modern city at dusk. A flat straight road of blue-violet asphalt, open and empty, runs level from the left edge to the right edge and fills the bottom quarter of the picture, one plain colour without any lane markings. Behind it a pale pavement with four small round street trees. Right behind the pavement about twenty tall narrow apartment towers and office blocks stand shoulder to shoulder in an unbroken wall from edge to edge, all of different heights, the tallest almost touching the top of the picture, in coral, ochre, teal and plum, with hundreds of small square windows glowing warm yellow. Above their roofs a second, farther row of skyscrapers in flat paler violet. Between the roofs a clear peach and pink sky, evening light from the upper left. No shop signs.",
         13,
+        init="city_layout.png",  # the first try, which had the road level, with more towers set into its gaps
+        noise=[0.6, 0.42, 0.22],
         w=1536,
     ),
     "entrance": brief(

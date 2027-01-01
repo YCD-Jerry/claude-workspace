@@ -33,7 +33,7 @@ BRIEFS = {
         "View over the open sea at noon on a bright summer day. The sea horizon is one level line exactly halfway up the picture, as much picture below it as above it. The lower half is calm flat water, completely open and empty. The sea is three flat level bands: deep teal blue at the horizon, then teal, then bright turquoise nearest and widest. On the horizon several small rounded green islands in two or three flat greens, paler with distance, one with tiny white houses with coral roofs. The upper half is a light blue sky with big simple cream cumulus clouds floating high, clear blue sky between them and the islands, sunlight from the upper left.",
         9,
         init="sea_layout.png",
-        noise=[0.7, 0.55, 0.3],
+        noise=[0.87, 0.76, 0.62, 0.43, 0.22],
     ),
     "rail": brief(
         "Side view of wide countryside on a sunny summer afternoon. A long low railway viaduct of pale stone with many round arches crosses the whole picture from the left edge to the right edge, perfectly level and straight, its flat empty top exactly across the middle of the picture. Below and in front of it patchwork fields: yellow rapeseed, fresh green rice, a small blue river, a few round trees. Behind it rounded green hills and far blue mountains, paler with distance. Light yellow-blue sky with big simple cream clouds, sunlight from the upper left. No train, no wires, no poles.",

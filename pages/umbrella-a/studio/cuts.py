@@ -214,7 +214,6 @@ class C02(Stop):
         q = change(q, to, (f - 60) / 15) if f > 60 else q
         reachout = up(f, 58, 76)
         q["torso"] = tuple(np.add(q["torso"], (4 * math.sin(math.pi * up(f, 46, 76)), 0, 0)))
-        q = add(q, hand_R=(0.02, -0.10 * up(f, 84, 96), 0.05 * up(f, 84, 96)))
         st.pose("post", dict(at=s.POST))
         st.pose("granny", s.alone(st, f, q, tilt=(-11 + 25 * reachout, -3 * reachout, 0), grip=(0.16 - 0.12 * reachout, -0.25 - 0.12 * reachout, 1.0 + 0.02 * reachout)))
 
@@ -265,7 +264,7 @@ class C03(Pair):
         return f > 56
 
     def play(s, st, f):
-        tilt = 11 + 5 * up(f, 20, 32) + 10 * up(f, 50, 62)
+        tilt = 5 + 4 * up(f, 20, 32) + 17 * up(f, 50, 62)
         way = T(0, 2.35 - 0.71 * f / 24, 0)
         s.both(st, f, tilt, way, wet=WET[1] * up(f, 52, 90),
                g=dict(head=(7 * up(f, 8, 18), 3, 20 * up(f, 8, 18) - 6 * up(f, 66, 76)), look=(0.4, -0.2), smile=0.6, torso=(0, 2 * up(f, 20, 60), 0)),

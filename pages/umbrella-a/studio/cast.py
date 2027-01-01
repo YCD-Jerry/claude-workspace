@@ -40,13 +40,38 @@ def soak(p, side, top):
     return p
 
 
+HAIR_ = (206, 206, 212)
 SKIN_ = (1.20, 1.06, 0.96)  # the kit warms the shade of skin for sunny days; in grey light it came out brighter than the lit side, like dirt on the face
+def knot(p, hair):
+    """the bun gets a colour and an outline of its own, or it melts into the head from behind"""
+    HAIR, BUN, mop = mat(p.name + " hair"), c(p.name + " bun", tuple(0.90 * v for v in hair)), p.live["hair"]
+    hz = dict(zip(mop.__code__.co_freevars, mop.__closure__))["hz"].cell_contents
+    mid, r = hz(0, 0.90, 0.98), hz(1, 0, 0)[0] - hz(0, 0, 0)[0]
+
+    def tied(W, pose):
+        g = mop(W, pose)
+        near, I = g.skin, np.linalg.inv(W["head"])
+
+        def skin(P, cls, pid):
+            cls, pid = near(P, cls, pid)
+            on = np.linalg.norm(P @ I[:3, :3].T + I[:3, 3] - mid, axis=1) < 0.50 * r
+            return np.where(on & (cls != BUN), BUN, cls), np.where(on, pid + 7, pid)
+
+        g.skin = skin
+        return g
+
+    p.live["hair"] = tied
+    return p
+
+
 LILAC = (198, 174, 204)
 
 
 def granny():
-    p = person("granny", **dict(GRANNY, size=1.50, top=("sweater", LILAC), legs=("trousers", (78, 84, 108)), shoes=(70, 62, 66), hair=("bun", (206, 206, 212))))
+    p = person("granny", **dict(GRANNY, size=1.50, top=("sweater", LILAC), legs=("trousers", (78, 84, 108)), shoes=(70, 62, 66), hair=("bun", HAIR_)))
     SHADE[mat("granny skin")] = SKIN_
+    RGB[mat("granny shine")] = np.float32(HAIR_) * 1.06  # a faint band of light: a white one looked like snow
+    knot(p, HAIR_)
     return soak(p, "R", LILAC)
 
 

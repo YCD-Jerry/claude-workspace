@@ -156,7 +156,9 @@ class Watch(film.Hand):
             if who not in there or who in me.FLY or (i and not hasattr(p, "feet")):  # a hat, a lamp: whoever carries it stands
                 continue
             for q in [q for q, d in p.feet(p.W, p.now) if d] if hasattr(p, "feet") else [next(iter(p.W.values()))[:3, 3]]:
-                (_, y0), (_, y1) = st.px(np.array([q, [q[0], q[1], me.floor(q[0], q[1])]]))[:, :2]
+                (x0, y0), (_, y1) = st.px(np.array([q, [q[0], q[1], me.floor(q[0], q[1])]]))[:, :2]
+                if not (-20 < x0 < W + 20 and y0 < H + 20):
+                    continue
                 s.gap.setdefault(who, {})[f] = max(float(y1 - y0), s.gap.get(who, {}).get(f, -9e9), key=abs) if f in s.gap.get(who, {}) else float(y1 - y0)
         s.alive = getattr(s, "alive", set()) | ({layer} if any(hasattr(st.cast[n], "crown") or hasattr(st.cast[n], "feet") for n in there) else set())
         for n, box in there.items():
@@ -174,13 +176,14 @@ def watch(c):
     h, n = Watch(c), film.CUTS[c].n
     film.CUTS[c]().cels(h)
     seen, out, ends, way = getattr(h, "seen", {}), [], ({}, {}), ([], [])
+    shown = lambda p: -20 < p[0] < W + 20 and -20 < p[1] < H + 20  # what feet do below the edge of a close-up is nobody's business
     for who, q in seen.items():
         F = sorted(q)
         D = [(a, b, np.linalg.norm(q[b][0] - q[a][0], axis=1).max()) for a, b in zip(F, F[1:]) if b - a <= 8]
         for j, (a, b, d) in enumerate(D):
             near = max([x for *_, x in D[max(0, j - 3) : j] + D[j + 1 : j + 4]], default=0)
             d > 1.9 * near + 0.024 * max(W, H) and out.append(f"{who} jumps {d:.0f} px from frame {a} to {b}, around it {near:.0f}")
-        slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
+        slip = [(a, b, max([np.linalg.norm(y - x) for x, y, u, v in zip(q[a][3], q[b][3], q[a][4], q[b][4]) if u and v and shown(y)], default=0)) for a, b, _ in D if q[a][3] is not None and q[b][3] is not None and len(q[a][3]) == len(q[b][3])]
         slip = [t for t in slip if t[2] > 5]
         len(slip) > 2 and out.append(f"{who}: a foot on the ground slides up to {max(t[2] for t in slip):.0f} px a drawing, frames {slip[0][0]} to {slip[-1][1]} (right only if the ground runs along)")
         out_of = [f for f in F if (q[f][5].max(0) < 0).any() or (q[f][5].min(0) > [W, H]).any()]

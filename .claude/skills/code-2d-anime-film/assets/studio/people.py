@@ -682,15 +682,18 @@ def mirror(pose):
     return q
 
 
-def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=0.0, swing=1.0):
+def gait(t, kind="walk", size=1.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=0.0, swing=1.0, beat=None):
     """the pose at second t of somebody who goes along -Y, turned by heading degrees (90: to the right). speed in units a second; left out, the one that suits the size.
     stop: from this second on they slow down, and the last step closes beside the other foot; to: the place where they then stand, instead of at, where they are at second 0.
-    slope: degrees uphill. swing: of the arms, 0 for hands that are busy"""
+    slope: degrees uphill. swing: of the arms, 0 for hands that are busy. beat: seconds from one step to the next, to walk with music: a foot comes down at second 0 and on every beat
+    after it, and stop moves by up to half a step for that"""
     far, duty, T_, lift, bounce, lean = GAITS[kind]
     own = far * size / (T_ * math.sqrt(size / 1.6))
-    v = own if speed is None else speed
-    far = far * (v / own) ** 0.6 * size if v > 0 else far * size  # faster: longer steps and more of them
+    v = (far * size / (2 * beat) if beat else own) if speed is None else speed
+    far = 2 * beat * v if beat and v > 0 else far * (v / own) ** 0.6 * size if v > 0 else far * size  # faster: longer steps and more of them
     end, q = 0.55 if kind != "run" else 0.75, 0.0
+    if beat and stop is not None:
+        stop = max(round((stop + end / 2) / beat - duty) + duty, duty) * beat - end / 2
     d = v * t
     if stop is not None:
         q = min(max((t - stop) / end, 0), 1)

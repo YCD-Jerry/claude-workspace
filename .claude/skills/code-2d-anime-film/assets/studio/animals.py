@@ -568,15 +568,16 @@ def mirror(pose):
     return q
 
 
-def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=None, leap=None):
+def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=0.0, stop=None, to=None, phase=None, leap=None, beat=None):
     """the pose at second t of an animal that goes along -Y, turned by heading degrees (90: to the right). speed in units a second; left out, the one that
     suits the size: small ones patter, large ones swing. slope: degrees uphill. at: where it is at second 0. stop: from this second on it brakes and comes to
     a stand, every foot in a last step of its own; to: the place where it then stands, instead of at. phase: rounds of the legs already done at second 0; left out,
     they are counted back from the stop, so that it brakes on planted forefeet and never hangs with a paw in the air.
-    leap: (second, height) a run clears a brook, a log: it takes off at this second, or as near to it as the stop allows, and runs on"""
+    leap: (second, height) a run clears a brook, a log: it takes off at this second, or as near to it as the stop allows, and runs on.
+    beat: seconds from one step to the next, to go with music: this sets the speed, feet come down at second 0 and on every beat after it, and stop moves by up to half a step for that"""
     C, D, off, T0, lift, bob = GAITS[kind]
     k = math.sqrt(size / 0.42)
-    v = speed or size * C / (T0 * k)
+    v = size * C / (2 * beat) if beat else speed or size * C / (T0 * k)
     turn = (-slope, 0, heading)
     ahead, r = rot(*turn)[:3, :3] @ [0, -1, 0], v / size / C
     slow = 1.0 if kind == "walk" else min(1.0, 0.7 * size / k / v)
@@ -589,6 +590,10 @@ def gait(t, kind="walk", size=0.5, speed=None, at=(0, 0, 0), heading=0.0, slope=
         wait = r * air - 0.13  # the legs hardly go round while it flies: from the push of the hind feet to the forefeet reaching out
     if stop is not None:
         end = stop + brake * (1 + slow) / 2
+        if beat and not leap:
+            first = dict(walk=0.22, trot=0.44, run=0.68, hop=0.66)[kind]
+            d = (round((end * r - first) * 2) / 2 + first) / r - end
+            stop, end = stop + d, end + d
         if to is not None:
             at = np.subtract(to, (v * end + slow * v * last / 2) * ahead)
         if phase is None:

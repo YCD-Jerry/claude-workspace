@@ -7,6 +7,10 @@
 视角 + 地面和主体 + 由近到远的每一层 + 光从哪来 + 颜色 + 情绪，再接固定的 `STYLE`。照样片的两份改。
 
 - `STYLE` 全片同一句，整部片子才像一个人画的。"no outlines" 不能删：没有它会变成描线的绘本，角色就跳不出来了。
+- 换画风就换这一句，角色那边同时写 `SUN = hand(.., lit("画名"))`，浅色的画再写 `DARK = .25`，影子才不脏。三种都试过，样子见 [`styles.jpg`](styles.jpg)：
+  - 水彩绘本，`hand("water", ..)`：`Children's picture-book illustration in transparent watercolour on rough white cotton paper, painted to all four edges, soft wet edges, blooms and granulating pigment, pale airy colours, much white paper left open, no outlines.`
+  - 水墨，`hand("wash", ..)`：`Traditional East Asian ink wash painting on pale warm rice paper, a few wet brush strokes, black ink thinned to many greys, large areas of bare paper as mist and sky, only a little muted green and ochre, no outlines, no seals, no calligraphy.`
+  - 平涂海报，`hand("flat", ..)`：`Mid-century travel poster in flat matte gouache, large simple shapes with clean edges, few colours, no gradients, no outlines, slight dry-brush texture at the edges.`
 - 角色要站的地方写 **"open and empty"**，否则模型会往那儿放树、石头或人。室内和桌面照这两句写，一次就成：
   `Interior of .., seen from standing height. A wide wooden floor, open and empty, fills the bottom third of the picture.`
   `A broad wooden windowsill, seen slightly from above, fills the bottom quarter of the picture, completely open and empty, nothing stands on it.`

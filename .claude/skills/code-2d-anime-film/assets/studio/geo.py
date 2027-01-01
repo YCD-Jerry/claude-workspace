@@ -272,7 +272,7 @@ def grid_faces(r, c, wrap=True):
 
 
 def spline(prof, per=5):
-    """Catmull-Rom through profile points, keeps repeated points as corners."""
+    """a smooth line through points, flat or in space; repeated points stay corners. per: how many pieces between two"""
     P = np.asarray(prof, float)
     out = []
     n = len(P)
@@ -288,7 +288,8 @@ def spline(prof, per=5):
             out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t**3))
     out.append(P[-1])
     out = np.array(out)
-    out[:, 0] = np.maximum(out[:, 0], 0)
+    if P.shape[1] == 2 and P[:, 0].min() >= 0:  # the outline of something turned: never past its axis
+        out[:, 0] = np.maximum(out[:, 0], 0)
     return out
 
 

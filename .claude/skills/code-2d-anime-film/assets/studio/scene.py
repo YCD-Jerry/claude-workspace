@@ -15,14 +15,15 @@ the light, the grass round their feet, wind, a slow move of the lens, bloom.
           st.pose("fox", gait(f / 24, "trot", .42, heading=90, stop=1, to=(0, 0, 0)))
           st.pose("robin", dict(at=tuple(st.at(*st.cast["fox"].crown, "fox")), turn=(0, 0, -82), **perk(f)))
 
-Everything else has a value below; a cut names only what is different in it. SUN = lit("hill", (.62, .25, -.5)) takes the colours of the light from the painting, so that nobody looks pasted in.
+Everything else has a value below; a cut names only what is different in it. SUN = lit("hill", (.62, .25, -.5)) takes the colours of the light from the painting, so that nobody looks pasted in;
+hand("water", lit(..)) draws them in watercolour, "wash" with brush and ink, "flat" like a poster, to go with paintings of that kind.
 class Night(Hill): SUN, TINT = LIGHT["night"], (.28, .36, .6) is the same hill by moonlight; THEN = dict(SUN=.., TINT=..) in a cut: the light changes before our eyes.
 under() between() over() after() lay smoke, rain, a lamp behind everybody, behind one layer, in front of all; lettering where the lens does not move it.
 A cut that fits into none of this is written out with cels() and shoot(), like cuts.py of the sample."""
 
 import functools, math, os
 import cv2, numpy as np
-from cel import LIGHT
+from cel import LIGHT, hand
 from comp import *
 from comp import H, W
 from film import PAINT, bg, cel, cut, glow, kept
@@ -51,6 +52,8 @@ def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
     b, d = (a[int(u * len(a)) : int(v * len(a))].mean(0) for u, v in ((0.80, 0.98), (0.05, 0.35)))
     Lb, Ld = b @ G, d @ G
     hue = np.clip(b / Lb, 0.68, 1.34)
+    hue[1] = min(hue[1], max(hue[0], hue[2]), (hue[0] + hue[2]) / 2 + 0.12)  # a meadow is green, the light on it is not
+    hue /= hue @ G
     key = hue**0.9 * np.interp(Lb, (0.15, 0.35, 0.55, 0.75, 0.95), (0.45, 0.62, 0.84, 1.0, 1.04))
     amb = np.clip(d / Ld, 0.4, 2.2) ** 0.2 * [0.935, 0.976, 1.195] * (key @ G) * (0.42 + 0.35 * Ld / Lb)
     u = float(np.clip((key @ G - 0.55) / 0.40, 0, 1))  # 0 at night, 1 by day

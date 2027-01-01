@@ -102,8 +102,19 @@ def main(path=None, start=None):
     F = [int(round(b * 12)) * 2 for b in B]
     name = os.path.relpath(path if os.path.isfile(path) else os.path.join(HERE, path), HERE)
     json.dump({"file": name, "from": start, "beats": F}, open(f"{HERE}/song.json", "w"))
+    if len(B) > 2:
+        beat = float(np.polyfit(np.arange(len(B)), B, 1)[0])
+        print(f"{name}: {len(load(path, start, sr=2400)) / 2400:.1f} s from second {start:g}, about {60 / beat:.1f} beats a minute, a beat is {24 * beat:.1f} frames long: gait(.., beat={beat:.3f}) steps on it")
+    else:
+        print(f"{name}: no beat found, cut by ear of the loudness below")
+    print("beats fall on the frames", *F)
+    print(f"bars of {bar}, probably, begin on", *F[first::bar])
     import soundfile as sf
-    import foley as Y
+
+    try:
+        import foley as Y
+    except (Exception, SystemExit) as e:  # the song comes first, the cuts are made for it
+        return print(f"the film cannot be read yet ({type(e).__name__}: {e}). Cut it to these frames, then run this again and the song lies under it")
 
     y = load(path, start, Y.DUR + 1, Y.SR, 2)
     n = int(Y.DUR * Y.SR)
@@ -116,14 +127,9 @@ def main(path=None, start=None):
         if os.path.basename(p)[:-4] not in ("film", "fx", "music", "song"):
             os.remove(p)  # an instrument of score.py: it would play on under the song. score.py writes it again
     sf.write(f"{Y.R}/snd/song.wav", y, Y.SR, subtype="FLOAT")
-    print(f"{name}: {len(load(path, start, sr=2400)) / 2400:.1f} s from second {start:g}, about {60 / np.median(np.diff(B)):.0f} beats a minute" if len(B) > 2 else f"{name}: no beat found, cut by ear of the loudness below")
     print(f"the film is {Y.DUR:.1f} s" + (", longer than the song: silence follows" if len(y) < n - Y.SR // 4 else ""))
-    print("beats fall on the frames", *F)
-    print(f"bars of {bar}, probably, begin on", *F[first::bar])
     s = y.mean(1)
     print("loudness every 2 s:", *(f"{i * 2}s {Y.loud(s[i * 2 * Y.SR : (i * 2 + 2) * Y.SR]):.0f}" for i in range(int(len(s) / Y.SR / 2))))
-    if any(c % 2 for c in F):
-        raise AssertionError
     off = [c for c, f in Y.S0.items() if f and min((abs(f - b) for b in F), default=0) > 2]
     print("cuts that miss the beat:", *off or ["none"])
 

@@ -7,6 +7,7 @@ A scene is a dict; LIGHT holds tested ones, change a copy: dict(LIGHT["gold"], w
  shapes   term where the shade starts (-1..1), deep where the darkest tone starts, soft how rounded its border, wander how uneven
  lines    weight, ink / inklit / inkgreen colours in shade, in light, on plants, wob, zthr depth jump that draws a line, crease, leafink
  wear     wear, old, wk pattern size, moss: only on enamel and iron
+ hand     wet, pale, sat: not a cel but watercolour or brush and ink, see hand()
  leaves   fol tint, leafrnd how mixed, leafrim
 """
 
@@ -823,6 +824,56 @@ def _rim(z, cls, fol, dx, dy, wpx, zt, seed, op):
     return R
 
 
+HANDS = dict(
+    water=dict(wet=1.0, pale=0.07, mild=0.45, sat=1.1, weight=0.62, wob=1.1, soft=5.0),
+    wash=dict(wet=1.1, pale=0.20, mild=0.30, sat=0.55, weight=1.5, wob=1.7, soft=6.0, line=(30, 28, 32)),
+    flat=dict(weight=0.42, soft=6.0, isle=12.0),
+)
+
+
+def hand(kind, light, **more):
+    """the light for figures that are not anime cels, to go with paintings of the same kind: water, a picture book in watercolour; wash, brush and ink, little colour; flat, a poster without lines.
+    SUN = hand("water", lit("hill", (.55, .45, -.62))). Single things can be changed: hand("wash", LIGHT["noon"], sat=.6)
+     wet   0..1 the pigment runs to the borders and dries unevenly    pale  how much paper shines through    sat  how much colour is left
+     mild  how much the shade comes near the light    line  one colour for all the lines"""
+    H = {**HANDS[kind], **more}
+    m, k = H.pop("mild", 0.0), np.float32(light["key"])
+    q = {n: tuple(map(float, np.float32(light[n]) * (1 - m) + k * m)) for n in ("amb", "dark", "sky") if n in light}
+    line = lambda n, c: tuple(float(v) for v in np.float32(light.get(n, c)) * 0.45 + np.float32(c) * 0.55)
+    if kind == "water":
+        q.update(ink=line("ink", (120, 92, 82)), inklit=line("inklit", (160, 122, 100)))
+    return {**light, **q, "rim": None, **H}
+
+
+def _wash(C, A, d, zone, scale, k, paper=(250, 245, 234)):
+    """watercolour instead of cel paint: in every patch the pigment has run to the border and lies there darker, a wet spot dried with a thin rim, here and there the paper comes through.
+    The spots are as large on the picture whatever is drawn, and go along with the part of the figure they are on; where a face is drawn they are faint, or it looks dirty"""
+    h, w = A.shape
+    b = np.zeros((h, w), np.uint8)
+    b[:, 1:] |= zone[:, 1:] != zone[:, :-1]
+    b[1:] |= zone[1:] != zone[:-1]
+    ii = np.flatnonzero((d["cls"] > 0).ravel())
+    far = cv2.distanceTransform(1 - b, cv2.DIST_L2, 3).ravel()[ii] / scale
+    o = d["oid"].ravel()[ii].astype(np.int64)
+    n = np.maximum(np.bincount(o), 1)
+    P = d["op"].reshape(-1, 3)[ii].astype(np.float64)
+    pix = np.bincount(o, d["z"].ravel()[ii]) / n * d["px"] * scale  # how large one pixel of the picture is there
+    mid = np.stack([np.bincount(o, P[:, i]) / n for i in range(3)], 1)
+    P = (P - mid[o]) / (110 * pix[o])[:, None] + ((zone.ravel()[ii] % 97) * 0.37 + o * 1.7)[:, None]
+    u, v, g = fbm(P, 0.9, 2, 91), fbm(P, 1.5, 3, 92), fbm(P, 34.0, 2, 93)
+    C = C.copy()
+    c = C.reshape(-1, 3)
+    lum = c[ii] @ np.float32([0.3, 0.59, 0.11]) / 255
+    k = np.where(np.isin(o, list(d.get("brush", {}))), 0.3 * k, k).astype(np.float32)
+    pool = np.exp(-far / 2.6)
+    wet = np.clip((v - 0.55) / 0.035, 0, 1)
+    rim = np.exp(-(((v - 0.55) / 0.010) ** 2))
+    f = 1 - k * (0.26 * pool + 0.45 * (u - 0.5) + 0.06 * rim + 0.16 * (g - 0.5))
+    thin = k * (0.22 * wet + 0.5 * np.clip(0.5 - u, 0, 0.3)) * (1 - pool) * (0.30 + 0.70 * lum)
+    c[ii] = (c[ii] * f[:, None]) * (1 - thin[:, None]) + np.float32(paper) * thin[:, None]
+    return C
+
+
 def cel(d, scene, scale, boil=0):
     """the finished drawing: RGB 0..255, alpha, extras, all at pass resolution. scale: pass pixels per picture pixel"""
     for i, f in d.get("skin", {}).items():
@@ -854,13 +905,23 @@ def cel(d, scene, scale, boil=0):
         x["rim"] = R
         if x["clear"] is not None:
             x["clear"] = np.where(R, np.maximum(x["clear"], 0.62), x["clear"])
+    if scene.get("sat", 1) != 1:
+        C = (C * scene["sat"] + (C @ np.float32([0.3, 0.59, 0.11]))[..., None] * (1 - scene["sat"])).clip(0)
+        C = C / np.maximum(C.max(-1, keepdims=True) / 252, 1)  # cut off at the top, a peach skin would turn yellow
+    if scene.get("pale", 0) > 0:
+        C = C + (np.float32([250, 245, 234]) * np.float32(scene["key"]).clip(0, 1) - C) * scene["pale"]
+    if scene.get("wet", 0) > 0:
+        C = _wash(C, A, d, x["cc"] * 4 + x["key"] * 2 + x["deep"] + 4000 * d["pid"].astype(np.int64), scale, scene["wet"])
     sh = cv2.GaussianBlur(1 - x["key"].astype(np.float32), (0, 0), 3 * scale)
-    I, G = ink(E, d, scale, scene.get("weight", 1.0), boil, wob=scene.get("wob", 0.45), shade=sh)
+    w = scene.get("weight", 1.0)
+    I, G = ink(E, d, scale, w, boil, wob=scene.get("wob", 0.45), shade=sh) if w > 0 else (np.zeros(cls.shape, np.float32),) * 2
     ic, il, gc = (np.float32(scene.get(k, q)) for k, q in (("ink", (44, 32, 32)), ("inklit", (92, 58, 44)), ("inkgreen", (40, 58, 36))))
     line = ic * sh[..., None] + il * (1 - sh[..., None])
     own = INKS[cls]
     m = own[..., 0] >= 0
-    if m.any():  # skin and pale cloth are outlined in their own darker colour
+    if "line" in scene:
+        line = np.broadcast_to(np.float32(scene["line"]), C.shape)
+    elif m.any():  # skin and pale cloth are outlined in their own darker colour
         a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.6 * scale)
         b = cv2.GaussianBlur(np.where(m[..., None], own, 0), (0, 0), 1.6 * scale) / np.maximum(a, 1e-3)[..., None]
         k = np.clip(a / np.maximum(cv2.GaussianBlur((cls > 0).astype(np.float32), (0, 0), 1.6 * scale), 1e-3) * 2 - 0.6, 0, 1)[..., None]

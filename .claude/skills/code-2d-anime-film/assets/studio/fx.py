@@ -615,6 +615,8 @@ def strokes(paths, w=W, h=H):
     S, D, O = [], [], []
     for P, wd, op in paths:
         P = np.asarray(P, float)
+        if len(P) == 2:  # its two ends have no width, so there has to be something between them
+            P = P[0] + (P[1] - P[0]) * np.linspace(0, 1, 9)[:, None]
         n = len(P)
         u = np.linspace(0, 1, n)
         q = wd * np.sin(np.pi * u) ** 0.7

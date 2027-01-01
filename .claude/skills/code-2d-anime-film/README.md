@@ -2,7 +2,10 @@
 
 ![样片静帧](https://raw.githubusercontent.com/YCD-Jerry/claude-workspace/main/pages/snail-washing/stills.jpg)
 
-一个给 Claude 用的 skill：说出你想要的故事，得到一部水粉背景、描线平涂、有配乐音效的动画短片，一个 mp4，加一个能离线播放的网页。横屏竖屏都行，也能用你自己的歌和旁白。
+一个给 Claude 用的 skill：说出你想要的故事，得到一部水粉背景、描线平涂、有配乐音效的动画短片，一个 mp4，加一个能离线播放的网页。横屏竖屏都行，也能用你自己的歌和旁白。默认是日系赛璐璐，换成水彩绘本、水墨、平涂海报也只改两处，同一段戏四种画风：
+
+![赛璐璐、水彩绘本、水墨、平涂海报](references/styles.jpg)
+
 4 核 16 GB 的云端机器就够，不用显卡，不用付费接口。
 
 **安装**：把这个文件夹放进 `~/.claude/skills/`，或项目的 `.claude/skills/`。

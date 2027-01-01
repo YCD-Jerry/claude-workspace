@@ -252,7 +252,9 @@ class B5(Scene):
     def back(s, f):
         t = f / 24
         if f < (s.IN + s.OUT) / 2:
-            v = view(bg("rail", 2592, H), 900 + 330 * t, 400, 1.45, w=W)
+            p = bg("rail", 2592, H)
+            p = np.vstack([p[60:636], p[806:]])  # the same land without the viaduct: the train stands on that
+            v = cv2.warpAffine(p, np.float32([[1.2, 0, -1.2 * (60 + 300 * t)], [0, 1.2, 110 - 1.2 * 262]]), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
         else:
             v = view(bg("city", 2592, H), 1000 + 150 * (t - 2), 400, 1.25, w=W)
         L = []
@@ -297,10 +299,15 @@ class B5(Scene):
 class B6(Ride):
     """dusk. the post van in the big town, the lamps come on"""
     PIC = "city"
-    SUN = property(lambda s: poster("city"))
+    SUN = property(lambda s: poster("city", tint=s.DUSK))
     CAST, LAYERS = (van, ribbon), ("van ribbon",)
     PACE, DRIFT, M, AT, X0 = 8.0, 190, 190, (900, 950), 970
     KERB = 812
+    DUSK = (0.90, 0.78, 0.88)
+
+    def back(s, f):
+        return super().back(f) * np.float32(s.DUSK)
+
     WIND = (-7, 0, 0.5)
 
     def way(s, f):

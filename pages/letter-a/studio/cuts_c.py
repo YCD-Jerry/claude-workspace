@@ -130,7 +130,7 @@ class C3(Flat):
         palmz = path([(40, 0.55), (58, OLD[2] + 0.02), (76, OLD[2] + 0.02), (92, TALL + 0.03), (204, TALL + 0.03)], f) - 0.030 * pat
         soft_ = up(f, 168, 186)
         lookup = up(f, 62, 76)
-        p = dict(STAND, at=(0.59, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 4, rise) + 4 * soft_, 0, 0),
+        p = dict(STAND, at=(0.555, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 4, rise) + 4 * soft_, 0, 0),
                  head=(lerp(24, -2, rise) + 3 * pat + 4 * soft_, 0, 12), look=(0.0, lerp(-0.7, 0.1, rise)), eyes=blink(f, 30, 84, 126) * lerp(1, 0.0, up(f, 178, 186)), glad=True,
                  smile=lerp(0.1, 0.9, up(f, 96, 118)), brow=-0.55 * up(f, 84, 104), wide=0.5 * up(f, 66, 74) * (1 - up(f, 88, 100)), mouth=0.25 * up(f, 66, 74) * (1 - up(f, 90, 102)), tear=0.7 * up(f, 120, 150), blush=0.3 * up(f, 100, 130))
         p = reach(man, p, "R", (RX + 0.01, 0.03, top - 0.01), 1, grip=0.8)
@@ -144,7 +144,7 @@ class C3(Flat):
         z0 = lerp(h[2] + 0.02, max(TALL, h[2] + 0.02), up(f, 50, 62))
         P = np.stack([h[0] + (RX - h[0]) * u + k * np.sin(u * 15) * u * (1.15 - u), h[1] * (1 - u) + 0.02 * u + 0.25 * k * np.cos(u * 11) * u * (1 - u), z0 - (z0 - zlow) * u ** (1 + 0.5 * k)], 1)
         st.pose("ribbon", dict(line=[tuple(q) for q in P], shell=(0, 76 * (1 - up(f, 40, 58)) + 9 * math.sin((f - 62) * 0.7) * math.exp(-max(f - 62, 0) / 9) * (f > 58), 0)))
-        g = dict(STAND, at=(-0.04, 0.05, 0), turn=(0, 0, 84), smile=0.9, head=(-12 * up(f, 120, 132) + 4 * pat, 0, -6), look=(0, 0.6), eyes=blink(f, 130) * (1 - 0.0 * soft_), glad=True, hips=(0, 0, -0.006 * pat))
+        g = dict(STAND, at=(-0.025, 0.05, 0), turn=(0, 0, 84), smile=0.9, head=(-12 * up(f, 120, 132) + 4 * pat, 0, -6), look=(0, 0.6), eyes=blink(f, 130) * (1 - 0.0 * soft_), glad=True, hips=(0, 0, -0.006 * pat))
         st.pose("ghost", g)
         st.pose("paper", dict(at=(0.98, -0.34, 0.012), turn=(-84, 0, 24)))  # he has let the envelope fall
 
@@ -224,7 +224,7 @@ class D2(Home):
         run = up(f, s.HUG, s.HUG + 14)
         g = dict(STAND, at=(0, 0, 0), turn=(0, 0, 90), smile=0.95, blush=0.7, head=(-7, 0, -10), look=(-0.2, 0.8 - 0.8 * up(f, 30, 36) + 0.5 * up(f, 62, 68)), glad=True, eyes=blink(f, 12) * (1 - up(f, s.HUG + 6, s.HUG + 12)),
                  mouth=0.45 * up(f, 58, 64) * (1 - up(f, 84, 92)), feet=((0, 0, 0, 30 * toe),) * 2, hips=(0, 0, 0.042 * toe - 0.008 * up(f, 60, 64) * (1 - up(f, 66, 74))))
-        D = np.array([0.58, 0.02, 0]) - np.array([0.08, 0, 0]) * up(f, s.HUG, s.HUG + 12)
+        D = np.array([0.545, 0.02, 0]) - np.array([0.045, 0, 0]) * up(f, s.HUG, s.HUG + 12)
         if f > s.HUG:
             g = change(g, dict(g, at=(0.20, -0.11, 0), feet=((0, 0, 0, 14),) * 2, torso=(8, 0, 0), head=(2, -10, -8), hips=(0, 0, 0.015)), (f - s.HUG) / 14, TALL)
         hug = up(f, s.HUG + 4, s.HUG + 20)

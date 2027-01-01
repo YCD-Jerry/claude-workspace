@@ -82,13 +82,13 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         leafrnd=0.5,
         leafrim=False,
     ),
-    cloudy=dict(  # no sun, so nothing throws a shadow: dark is only what looks down, and the ground close to the feet
-        sun=(0.16, 0.30, -0.94),
+    cloudy=dict(  # no sun, so nothing throws a shadow. Clothes still have a side away from the light, or the figures would look pasted in; faces are left clean, where it would look like dirt
+        sun=(0.42, 0.28, -0.86),
         cast=0.0,
         key=(0.94, 0.95, 0.94),
         amb=(0.76, 0.78, 0.82),  # little contrast: an arm in the shade is still the arm of that sweater
         dark=(0.64, 0.67, 0.73),
-        deep=-0.90,
+        deep=-0.75,
         rim=None,
         ink=(44, 42, 50),
         inklit=(70, 60, 60),
@@ -96,7 +96,7 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         fol=(0.92, 0.98, 0.98),
         leafrnd=0.45,
         leafrim=False,
-        term=-0.50,  # the light comes from straight above, along arms and legs: at -.3 a patch of shade came and went on them with every step
+        term={"": -0.12, "skin": -0.5, "hair": -0.5, "shine": -0.5, "knot": -0.5},
     ),
     dusk=dict(
         sun=(0.86, 0.30, -0.22),
@@ -697,7 +697,10 @@ def paint(d, scene, scale, boil=0):
     wv[ii] = fbm(P[ii] / scene.get("unit", 1.0), 1.7, 2, 5) - 0.5
     wv = wv.reshape(h, w)
     s = scene.get("soft", 3.2) * scale
-    key = ((ndl + wv * scene.get("wander", 0.22)) > scene.get("term", 0.12)) & ((d["lit"] > 1e-4) | (scene.get("cast", 1.0) < 0.5))
+    term = scene.get("term", 0.12)  # one number, or by what it is, the last word of the material's name: {"skin": -.5, "": -.1}
+    if isinstance(term, dict):
+        term = np.float32([term.get(NAMES.get(i, "").split(" ")[-1], term.get("", 0.12)) for i in range(geo.MATS)])[cls]
+    key = ((ndl + wv * scene.get("wander", 0.22)) > term) & ((d["lit"] > 1e-4) | (scene.get("cast", 1.0) < 0.5))
     B, isle = A & ~fol, min((scene.get("isle", 8.0) * s) ** 2, 0.01 * v.sum())
     key = np.where(fol, key, calm(nblur(key.astype(np.float32), v, s) > 0.5, B, isle))
     deep = calm(nblur(((ndl + wv * 0.25) < scene.get("deep", -0.62)).astype(np.float32), v, s) > 0.5, B, isle)

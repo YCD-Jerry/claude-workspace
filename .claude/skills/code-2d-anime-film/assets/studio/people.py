@@ -22,8 +22,8 @@ GIRL = dict(size=1.28, heads=5.0, build=0.92, hair=("bob", (92, 62, 54)), eye=(0
 BOY = dict(size=1.25, heads=4.9, build=0.98, hair=("short", (64, 50, 52)), eye=(0.19, 0.22), iris=(78, 62, 60), top=("shirt", (246, 240, 226)), legs=("shorts", (84, 104, 132)), shoes=(206, 92, 70), socks=(250, 246, 238), blush=0.4)
 WOMAN = dict(size=1.62, heads=6.3, build=0.95, hair=("pony", (74, 52, 54)), eye=(0.19, 0.19), iris=(98, 74, 66), top=("sweater", (236, 196, 120)), legs=("skirt", (86, 104, 126)), shoes=(92, 60, 54))
 MAN = dict(size=1.74, heads=6.7, build=1.1, hair=("short", (58, 46, 48)), eye=(0.165, 0.14), iris=(70, 56, 54), top=("sweater", (110, 132, 128)), legs=("trousers", (88, 78, 84)), shoes=(74, 52, 50), male=1.0)
-GRANNY = dict(size=1.50, heads=5.6, build=1.12, hair=("bun", (226, 222, 220)), eye=(0.15, 0.11), iris=(84, 66, 62), top=("sweater", (150, 118, 142)), legs=("skirt", (104, 92, 104)), shoes=(86, 62, 60), age=1.0, stoop=10)
-GRANDPA = dict(size=1.60, heads=6.0, build=1.12, hair=("crown", (232, 230, 228)), eye=(0.15, 0.10), iris=(78, 64, 62), top=("sweater", (104, 122, 104)), legs=("trousers", (112, 96, 84)), shoes=(82, 60, 52), age=1.0, stoop=8, beard=1, male=0.6)
+GRANNY = dict(size=1.50, heads=5.2, build=1.22, hair=("bun", (226, 222, 220)), eye=(0.14, 0.095), iris=(84, 66, 62), top=("sweater", (150, 118, 142)), legs=("skirt", (104, 92, 104)), shoes=(86, 62, 60), age=1.0, stoop=15)
+GRANDPA = dict(size=1.60, heads=5.7, build=1.18, hair=("crown", (232, 230, 228)), eye=(0.14, 0.09), iris=(78, 64, 62), top=("sweater", (104, 122, 104)), legs=("trousers", (112, 96, 84)), shoes=(82, 60, 52), age=1.0, stoop=12, beard=1, male=0.6)
 # fmt: on
 
 
@@ -48,7 +48,7 @@ def trim(m, c, d, cap=None, pid=91, only=None, near=1e9, wide=1e9, deep=1e9):
 def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, socks=None, skin=(250, 218, 192), ink=(146, 84, 72), blush=0.0, age=0.0, stoop=0.0, male=0.0, beard=0,
            glasses=None, scarf=None, lips=None, brows=None):
     """size: how tall. heads: how many heads that is, 5 a child, 6.5 a grown-up. build: 1.2 is stout. hair: kind (short bob long pony braids bun crown none), colour. eye: half width and
-    height, in radii of the head; iris: its colour. top: kind (shirt sweater dress coat), colour. legs: kind (trousers shorts skirt), colour. age: lines in the face. stoop: degrees.
+    height, in radii of the head; iris: its colour. top: kind (shirt sweater dress coat), colour. legs: kind (trousers shorts skirt), colour. age: 1 is old: a short neck, the head carried forward, full jaws, tired lids, lines. stoop: degrees.
     male: a wider back, a stronger jaw. beard: 1 full, 2 only over the lip. glasses, scarf: their colours"""
     m = lambda n, c, i=None, **k: mat(f"{name} {n}", c, ink=i or tuple(0.42 * v for v in c), smooth=True, **k)
     SKIN = m("skin", skin, ink, shade=(1.50, 1.34, 1.14))
@@ -62,7 +62,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     TIN, LIN = (m(n + " inside", tuple(0.72 * v for v in c[1]), kind="inside") for n, c in (("top", top), ("legs", legs or top)))
     SCARF, FRAME = m("scarf", scarf or top[1]), m("glasses", glasses or (70, 60, 60))
     r = 0.43 / heads  # of the skull
-    leg, nk = 0.395 + 0.016 * heads, 0.022 + 0.004 * heads
+    leg, nk = 0.395 + 0.016 * heads, (0.022 + 0.004 * heads) * (1 - 0.30 * age)
     chin = 1 - 1.0 / heads
     N = chin - nk + 0.012  # the neck begins
     S = N - 0.052  # height of the shoulders
@@ -77,7 +77,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         "waist": ("pelvis", (0, 0, 0.05)),
         "chest": ("waist", (0, 0, (S - leg) * 0.42)),
         "neck": ("chest", (0, 0.004, N - leg - 0.05 - (S - leg) * 0.42)),
-        "head": ("neck", (0, -0.004, chin + 0.62 * r - N)),
+        "head": ("neck", (0, -0.004 - 0.016 * age, chin + 0.62 * r - N)),
         **{k + s: v for s, x in (("L", 1), ("R", -1)) for k, v in {
             "ua": ("chest", (x * sw, 0.004, S - leg - 0.05 - (S - leg) * 0.42)), "fa": ("ua" + s, (0, 0, -up)), "ha": ("fa" + s, (0, 0, -fore)),
             "th": ("pelvis", (x * hw, 0, -0.005)), "sn": ("th" + s, (0, 0, -th)), "ft": ("sn" + s, (0, 0, -th))}.items()},
@@ -156,7 +156,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
 
     # the head ----------------------------------------------------------------------------------------
     C = np.array([0, 0.10 * r, 0.52 * r])  # middle of the skull, from the joint
-    kid = np.clip((6.2 - heads) / 1.2, 0, 1)
+    kid = np.clip((6.2 - heads) / 1.2, 0, 1) * (1 - min(age, 1.0))  # the old have big heads too, but not the face and the clothes of a child
 
     def face(A, s=1.0, jaw=0.0):
         p = lambda *q: (A @ np.append(C + np.array(q) * r, 1))[:3]
@@ -169,6 +169,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         ]
         for x in (1, -1):
             L.append(ball(p(x * 0.44, -0.52, -0.48), (0.30 + 0.06 * kid) * r * s, SKIN, k=0.22 * r * s))
+            if age:
+                L.append(ball(p(x * 0.34, -0.50, -0.80), 0.25 * age * r * s, SKIN, k=0.26 * r * s))
             if hair[0] not in ("bob", "long"):
                 L.append(ball(p(x * 0.97, 0.10, -0.20), np.array([0.08, 0.17, 0.25]) * r * s, SKIN, Y, k=0.05 * r * s))
         return L
@@ -188,7 +190,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     EYES = [on_face(x * (0.40 + 0.02 * kid), ez) for x in (1, -1)]
     LIPS, CHEEK = on_face(0, -0.74), [on_face(x * 0.56, -0.50) for x in (1, -1)]
     ASIDE = {x: (on_face(x * 0.62, ez), on_face(x * 0.15, -0.74)) for x in (1, -1)}
-    NOSE = on_face(0, -0.43)
+    NOSE, BROW = on_face(0, -0.43), on_face(0, 0.27)
     line = tuple(0.62 * v for v in ink)
     lash, browc = (52, 36, 40), brows or tuple(0.72 * v for v in hair[1])
     lipc = lips or tuple(0.78 * v for v in ink)
@@ -241,9 +243,12 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                     u, v = frame(q, e, n)
                     d = (np.hypot(u / 0.19, v / 0.10) / r - 1) * 0.10 * r
                     k = dab(k, d, np.maximum(px, 0.06 * r), np.array(skin) * [1.0, 0.80, 0.76], lum, min(0.55 * blush + 0.6 * pose.get("blush", 0.0), 0.9))
-                if age:  # a fold from the nose towards the corner of the mouth
+                if age:  # the forehead, and a fold from the nose towards the corner of the mouth
+                    u, v = frame(q, *BROW)
+                    for y, w in ((0.0, 0.30), (0.13, 0.24)):
+                        k = dab(k, pen(u * x, v, [(i * w * r, (y - 0.16 * i * i * w) * r) for i in (0.0, 0.35, 0.7, 1.0)], np.array((1, 1, 0.8, 0.1)) * 0.012 * r), px, line, lum, 0.45 * age)
                     u, v = frame(q, *lips)
-                    k = dab(k, pen(u * x, v, [(0.19 * r, 0.25 * r), (0.28 * r, 0.14 * r), (0.315 * r, 0.02 * r)], np.array((0.2, 1, 0.2)) * 0.017 * r), px, line, lum, 0.5 * age)
+                    k = dab(k, pen(u * x, v, [(0.17 * r, 0.27 * r), (0.28 * r, 0.14 * r), (0.325 * r, -0.03 * r)], np.array((0.2, 1, 0.2)) * 0.020 * r), px, line, lum, 0.7 * age)
             for (e, n), x in zip(eyes, (1, -1)):
                 u, v = frame(q, e, n)
                 u = u * x  # away from the nose
@@ -255,7 +260,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                     k = dab(k, pen(u, v, [(i * w * 1.06, glad * (1 - i * i) * 0.42 * hh - (0.25 if glad < 0 else 0.30) * hh) for i in g], np.interp(g, (-1, 0, 1), (0.016, 0.062, 0.034)) * r), px, lash)
                 else:
                     sink = (1 - min(op, 1.0)) * hh  # its corners come down with it, the outer one further: a straight lid would sneer
-                    upper = lambda i: (lid + 0.42 * sink) * np.sqrt(np.clip(1 - i * i, 0, 1)) ** 0.85 - (0.42 + 0.20 * i) * sink + 0.05 * hh * i * min(op, 1.0)
+                    upper = lambda i: (lid + 0.42 * sink) * np.sqrt(np.clip(1 - i * i, 0, 1)) ** 0.85 - (0.42 + 0.20 * i) * sink + (0.05 * i - age * (0.10 + 0.22 * i)) * hh * min(op, 1.0)  # with the years the outer corner sinks
                     top_, low = upper(u / w), -0.86 * hh * arc(u)
                     white = np.maximum(np.maximum(v - top_, low - v), np.abs(u) - w)
                     k = dab(k, white, px, (255, 252, 246), 0.35 + 0.65 * lum if np.ndim(lum) else lum)
@@ -274,8 +279,10 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                     k = dab(k, pen(u, v, [*T_, (1.22 * w, T_[-1][1] - 0.01 * hh)], np.interp(np.r_[t_, 1.2], (-0.93, -0.3, 0.5, 0.97, 1.2), (0.006, 0.044, 0.068, 0.052, 0.004)) * r * (1 - 0.35 * male)), px, lash)
                     k = dab(k, pen(u, v, [(i * w, -0.88 * hh * math.sqrt(max(1 - i * i, 0))) for i in np.linspace(-0.25, 0.92, 7)], np.array((0, 1, 1, 1, 1, 1, 0)) * 0.012 * r), px, lash, 1.0, 0.75)
                 if age:  # and the lines that laughing leaves beside the eyes
-                    for c_, e_ in ((0.10, 0.34), (-0.12, -0.16)):
-                        k = dab(k, pen(u, v, [(1.18 * w, c_ * hh), (1.52 * w, e_ * hh)], np.array((0.014, 0.003)) * r), px, line, lum, 0.55 * age)
+                    for c_, e_ in ((-0.10, 0.20), (-0.42, -0.52), (-0.74, -1.20)):
+                        k = dab(k, pen(u, v, [(1.20 * w, c_ * hh), (1.62 * w, e_ * hh)], np.array((0.016, 0.003)) * r), px, line, lum, 0.6 * age)
+                    bag = [(i * 0.86 * w, -(1.62 - 0.30 * i * i) * hh) for i in np.linspace(-0.9, 0.7, 7)]
+                    k = dab(k, pen(u, v, bag, np.array((0, 0.6, 1, 1, 1, 0.6, 0)) * 0.014 * r), px, line, lum, 0.5 * age)
                 k = brow_(k, u, v, px, lum, pose, op=1 - max(-aside * x, 0))  # the far one is only crumbs on the edge of the hair
                 if tear > 0.02:
                     y = -(0.95 * eye[1] + 0.42 * tear) * r
@@ -326,17 +333,17 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         if style == "bun":
             L.append(ball(p(*BUN), 0.46 * R, HAIR, k=0.02 * R))
         # the face is left free, and the ears when the hair is up
-        L.append(ball(p(0, -1.02, -0.62), np.array([0.80 if style != "short" else 0.90, 0.74, 1.02]) * R, HAIR, Y, k=0.05 * R, cut=True))
+        L.append(ball(p(0, -1.02, -0.62), np.array([0.80 if style != "short" else 0.90, 0.74, 1.02 + 0.11 * age]) * R, HAIR, Y, k=0.05 * R, cut=True))
         if style != "crown":  # the temples too: from the side a face reaches halfway to the ear
             L += [ball(p(x * 0.92, -0.80, -0.44), np.array([0.50, 0.40, 0.62]) * R, HAIR, Y, k=0.05 * R, cut=True) for x in (1, -1)]
         if style in ("short", "bun", "pony", "crown", "braids"):
             L += [ball(p(x * 1.10, 0.02, -0.66), np.array([0.42, 0.50, 0.62]) * R, HAIR, Y, k=0.05 * R, cut=True) for x in (1, -1)]
         if style == "crown":
             L += [ball(p(0, 0.40, -0.10), np.array([1.10, 0.86, 0.62]) * R, HAIR, Y, k=0.05 * R), ball(p(0, -0.42, 0.90), np.array([1.05, 1.28, 0.78]) * R, HAIR, Y, k=0.06 * R, cut=True)]
-        # the fringe: a few pointed locks of different length, never a comb
+        # the fringe: a few pointed locks of different length, never a comb. Old hair is combed back, and the forehead tells the years
         fringe = {"short": ((-0.66, 0.10, 0.30), (-0.34, 0.02, 0.34), (0.0, 0.12, 0.34), (0.32, -0.02, 0.36), (0.64, 0.14, 0.28)), "crown": ()}.get(
             style, ((-0.74, -0.06, 0.28), (-0.44, 0.00, 0.32), (-0.12, -0.02, 0.34), (0.22, 0.06, 0.34), (0.52, -0.04, 0.30), (0.78, -0.08, 0.24)))
-        for x, low, w in fringe:
+        for x, low, w in fringe if not age else ():
             a, mid, b = p(x * 0.50, -0.38, 0.76), p(x * 0.88 + 0.03, -0.78 + 0.34 * x * x, 0.56), p(x * 1.02 + 0.10, -1.08 + 0.46 * x * x, low - 0.06)
             L += [limb(a, mid, 0.26 * R, w * 0.74 * R, HAIR, k=0.12 * R), limb(mid, b, w * 0.72 * R, 0.012 * R, HAIR, k=0.05 * R)]
         for x in (1, -1) if style not in ("crown", "none") else ():  # before the ears
@@ -582,9 +589,9 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     def skirt():
         c, lining = (TOP, m("lining", tuple(0.60 * v for v in top[1]))) if long else (LEGS, m("lining", tuple(0.60 * v for v in legs[1])))
         SHUT = m("shut", tuple(0.42 * v for v in (top if long else legs)[1]), kind="inside")
-        d = (1.25 * th if top[0] == "coat" else (1.02 if heads < 5.5 else 1.26) * th)
+        d = (1.25 * th if top[0] == "coat" else (1.02 if kid > 0.58 else 1.26 + 0.24 * age) * th)
         q, a = np.linspace(0, 1, 9)[:, None], np.linspace(0, 2 * np.pi, 22, endpoint=False)
-        ring, flare = np.stack([-np.sin(a), -np.cos(a), 0 * a], 1), 0.36 if top[0] == "coat" else 0.60 + 0.45 * kid  # to the front at 0
+        ring, flare = np.stack([-np.sin(a), -np.cos(a), 0 * a], 1), 0.36 if top[0] == "coat" else 0.60 + 0.45 * kid - 0.24 * age  # to the front at 0
         bb, top_ = (0.5 + 0.5 * b) * over_, 0.026 + 0.02 * kid
         wide = bb * np.stack([(hw + 0.040) * (1 + flare * q**0.8), 0.056 * (1 + (flare + 0.45) * q**0.8)], -1) * (1 + 0.09 * q * np.cos(7 * a))[..., None]
         r_ = np.hypot(wide[..., 0] * ring[:, 0], wide[..., 1] * ring[:, 1])[..., None]

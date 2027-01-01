@@ -363,6 +363,10 @@ def fall(A, xs, ys, foot, lean=0.6, squash=0.2, cast=1.0):
     r = max(0.16 * (y[-1] - y[0]), 30.0) if len(y) else 30.0  # only round the feet: higher up it would be a grey halo
     near = np.clip(1 - (np.interp(np.arange(w), xs, foot)[None] - np.arange(h)[:, None]) / r, 0, 1).astype(np.float32)
     r = cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7) * near * land
+    if cast < 0.5 and len(y):  # without a sun a flat pool lies under them, as wide as their feet stand apart. Or they would hang before the painting
+        tall = max(y[-1] - y[0], 60)
+        u = (np.arange(h)[:, None] - np.interp(np.arange(w), xs, foot)[None]) / (0.032 * tall)
+        r = np.maximum(r, 0.8 * cv2.GaussianBlur(A[max(y[-1] - int(0.13 * tall), 0) : y[-1] + 1].max(0)[None], (0, 0), 0.045 * tall) * np.exp(-u * u).astype(np.float32) * land)
     return np.maximum(r, cast * shadow(A, foot, lean, squash, xs=xs) * land) if cast else r
 
 

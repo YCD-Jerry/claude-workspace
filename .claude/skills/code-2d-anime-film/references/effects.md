@@ -45,6 +45,8 @@ a = recipes.pour(a, f, [s.px(*p) for p in P], wide=10, into=there)  # 落到水�
 
 水柱画在杯子前面：落点要在杯沿后面看得见的那半边水面上。
 
+跳进水坑、石头落塘、鱼落回水里：`recipes.splash(a, f, x, y, hit=落水那帧, size=半径)`；有人站在中间，`side="back"` 写在 `under`，`"front"` 写在 `over`，水花就前后包着他。
+
 水龙头、屋檐一滴一滴：`recipes.drops`。杯里的水面用 `geo.fill`，声音用 `foley.pour`、`plop`、`drip`。
 
 ## 光

@@ -176,6 +176,68 @@ def drops(a, f, x=960, top=420, low=800, hits=(-9, 4, 17, 29, 44), fall=8, size=
     return a
 
 
+def splash(a, f, x=960, y=820, hit=0, size=220, tall=1.0, tones=WATER, flat=0.3, side=None, seed=0):
+    """into the water with both feet, a stone into a pond, a fish that comes down: a wall of water with a torn rim stands up in a ring, its points throw off drops, it falls back and rings run out.
+    hit: the frame in which it begins; it is over after 24. size: pixels from the middle to the wall. tall: times as high. side: "back" the half behind whoever jumped, in under(), "front" the half before
+    them, in over(); left out, both"""
+    d = f - f % 2 - hit
+    if not 0 <= d < 24:
+        return a
+    g, (edge, body, light), t, n = np.random.default_rng(97 * seed + 5), np.float32(tones), (d + 1.5) / 24, 11
+    at, high = 2 * math.pi * (np.arange(n) + g.uniform(-0.38, 0.38, n)) / n, np.resize((0.55, 1.0, 0.3, 1.25, 0.45, 0.8), n) * g.uniform(0.8, 1.2, n)
+    bent = g.uniform(-0.16, 0.16, n) + 0.05 * np.cos(at)
+    wide = lambda t: size * (0.55 + 0.75 * (1 - math.exp(-6 * t)))
+    wall, jet, w = tall * size * np.interp(t, (0, 0.10, 0.18, 0.38), (0.10, 0.36, 0.32, 0)), tall * size * np.interp(t, (0, 0.10, 0.20, 0.40), (0.10, 0.75, 0.95, 0)), np.interp(t, (0.05, 0.38), (0.20, 0.07))
+    k = max(round(size / 70), 1)
+    fat = lambda m, q: cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * q + 1,) * 2))
+    thin = lambda m, q: cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * q + 1,) * 2))
+
+    def foam(a, front):
+        """its foot, which runs out over the water"""
+        for lag, op in ((0, 1.0), (6, 0.6)):
+            u = (d - lag + 1) / 24
+            if 0 < u < 1:
+                r, q = wide(t) * (0.96 + 1.2 * max(u - 0.25, 0) ** 0.8), np.zeros((H, W), np.float32)
+                for b in range(0 if front else 180, 180 if front else 360, 45):  # a ring with gaps, as a pen leaves them
+                    cv2.ellipse(q, (int(x * 16), int(y * 16)), (int(r * 16), int(r * flat * 16)), 0, b + 3, b + 44 - 20 * u, 1, 2 * k + 1, cv2.LINE_AA, 4)
+                a = over(a, light, q, op * (1 - u))
+        return a
+
+    for front in (False, True):
+        if side and front != (side == "front"):
+            continue
+        a, m = a if front else foam(a, False), np.zeros((H, W), np.float32)
+        if t < 0.38:  # the wall: between its points it hangs in bows, as a cloth does
+            th = np.linspace(0, math.pi, 361) + math.pi * (not front)
+            far = np.abs((th[:, None] - at + math.pi) % (2 * math.pi) - math.pi)
+            point = high * np.exp(-far / (w * (0.7 + 0.5 * high)))
+            up = wall * (1 + 0.16 * np.sin(5 * th + seed) + 0.10 * np.sin(13 * th)) + jet * point.max(1)
+            r = wide(t) * (1 + 0.34 * up / (tall * size))
+            rim = np.stack([x + r * np.cos(th) + size * bent[point.argmax(1)] * point.max(1) ** 2 * jet / size, y + flat * r * np.sin(th) - up], 1)
+            low = np.stack([x + 0.94 * wide(t) * np.cos(th), y + 0.94 * wide(t) * flat * np.sin(th)], 1)
+            cv2.fillPoly(m, [np.int32(np.vstack([rim, low[::-1]]) * 16)], 1.0, cv2.LINE_AA, 4)
+        for i in range(n):
+            for j in range(3):  # drops off every point, the first ones fly the furthest
+                u = (t - 0.10 - 0.045 * j) / (0.34 + 0.16 * high[i] * tall**0.5 * g.uniform(0.8, 1.1))
+                q, out, thick = at[i] + g.uniform(-0.12, 0.12), g.uniform(0.35, 0.95), size * g.uniform(0.020, 0.046) * (1 - 0.12 * j)
+                if u < 0 or (math.sin(q) > 0) != front:
+                    continue
+                r, rise = wide(0.14) * 1.3 + size * out * u, lambda u: tall * size * high[i] * (0.95 * (1 - u) + 2.0 * u * (1 - u))
+                px, py = x + r * math.cos(q), y + flat * r * math.sin(q)
+                if u < 1:
+                    v = (rise(u - 0.05) - rise(u + 0.05)) / (0.1 * size)  # a drop that flies fast is long
+                    m = np.maximum(m, _oval(px, py - rise(u), thick, thick * (1 + 0.28 * min(abs(v), 2.0))))
+                elif u < 1.4:
+                    ring = np.zeros((H, W), np.float32)
+                    cv2.ellipse(ring, (int(px * 16), int(py * 16)), (int(size * 0.35 * (u - 0.8) * 16), int(size * 0.35 * flat * (u - 0.8) * 16)), 0, 0, 360, 1, k, cv2.LINE_AA, 4)
+                    a = over(a, light, ring, 0.8 * (1.4 - u) / 0.4)
+        a = over(over(a, edge, fat(m, k), 0.7), body * (1 if front else 0.55) + edge * (0 if front else 0.45), m, 0.9)
+        inner = thin(m, k)
+        a = over(a, light, inner * (1 - np.roll(inner, (2 * k, 2 * k), (0, 1))), 1.0 if front else 0.55)
+        a = foam(a, True) if front else a
+    return a
+
+
 def launch(a, f, x=960, y=430, r=62):
     """an engine: the flame begins inside the mouth and is white there, the lip is drawn over it, the smoke is born where the flame ends. r: radius of the mouth"""
     p = fx.Plume(4)
@@ -327,6 +389,7 @@ ALL = dict(
     wisp=("hill", 60),
     pour=("hill", 20),
     drops=("hill", 27),
+    splash=("valley", 5),
     launch=("valley", 40),
     soil=("valley", 40),
     gust=("hill", 30),
@@ -344,7 +407,8 @@ if __name__ == "__main__":
     out = []
     for n in sys.argv[1:] or ALL:
         a_name, f = ALL[n]
-        a = np.clip(globals()[n](bg(a_name).copy(), f), 0, 1)
+        a = lake(bg(a_name), f) if n == "splash" else bg(a_name).copy()
+        a = np.clip(globals()[n](a, f), 0, 1)
         q = np.ascontiguousarray((cv2.resize(a, (960, 540), interpolation=cv2.INTER_AREA)[..., ::-1] * 255 + 0.5).astype(np.uint8))
         print(n, flush=True)
         for c, w in (((0, 0, 0), 5), ((255, 255, 255), 2)):

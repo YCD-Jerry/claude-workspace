@@ -15,7 +15,8 @@ the light, the grass round their feet, wind, a slow move of the lens, bloom.
           st.pose("fox", gait(f / 24, "trot", .42, heading=90, stop=1, to=(0, 0, 0)))
           st.pose("robin", dict(at=tuple(st.at(*st.cast["fox"].crown, "fox")), turn=(0, 0, -82), **perk(f)))
 
-Everything else has a value below; a cut names only what is different in it. SUN = lit("hill", (.62, .25, -.5)) takes the colours of the light from the painting, so that nobody looks pasted in;
+Everything else has a value below; a cut names only what is different in it. SUN = (.62, .25, -.5), the way the light goes, or SUN = None, clouds, rain, fog, deep shade: its colours are taken from the
+painting of the cut, so that nobody looks pasted in. lit("hill", ..) is the same as a dict, to be changed further:
 hand("water", lit(..)) draws them in watercolour, "wash" with brush and ink, "flat" like a poster, to go with paintings of that kind.
 class Night(Hill): SUN, TINT = LIGHT["night"], (.28, .36, .6) is the same hill by moonlight; THEN = dict(SUN=.., TINT=..) in a cut: the light changes before our eyes.
 under() between() over() after() lay smoke, rain, a lamp behind everybody, behind one layer, in front of all; lettering where the lens does not move it.
@@ -60,11 +61,15 @@ def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
     key = hue**0.9 * np.interp(Lb, (0.15, 0.35, 0.55, 0.75, 0.95), (0.45, 0.62, 0.84, 1.0, 1.04))
     amb = np.clip(d / Ld, 0.4, 2.2) ** 0.2 * [0.935, 0.976, 1.195] * (key @ G) * (0.42 + 0.35 * Ld / Lb)
     amb += (key - amb) * dull
+    key, amb = (v * (0.95 if dull else 1) for v in (key, amb))  # under clouds nothing is brighter than the sky, not even a white shirt
     u = float(np.clip((key @ G - 0.55) / 0.40, 0, 1))  # 0 at night, 1 by day
     mix = lambda n, m: tuple(float(x) for x in np.array(n) + (np.array(m) - n) * u)
     t = lambda v: tuple(round(float(x), 3) for x in v)
     return {**dict(sun=sun, key=t(key), sky=t(amb * [1.25, 1.22, 1.13]), skydir=(-0.2, 0.1, -1), amb=t(amb), dark=t(amb * [0.69, 0.73, 0.78]), rim=t(255 * hue / hue.max() * mix((0.84,) * 3, (1,) * 3)),
                    rimdir=(-1.2 * sun[0], -0.6, 2.6), ink=mix((14, 16, 30), (42, 34, 48)), inklit=mix((32, 36, 56), (96, 58, 46)), inkgreen=mix((14, 28, 36), (35, 58, 44)), fol=t(hue**0.4), leafrnd=0.5, leafrim=False), **more}  # fmt: skip
+
+
+_lit = functools.lru_cache(16)(lit)
 
 
 class Scene:
@@ -76,11 +81,12 @@ class Scene:
     SLOPE = 0.0  # degrees the ground climbs to the right. Then at=(x, y, s.floor(x, y)) or at=s.on(pixel), and gait(slope=s.SLOPE)
     MIRROR = 0.0  # how much of those who stand there the ground gives back: .2 a wet road, .12 a polished floor, .6 still water
     WIDE = W  # bg() width of a painting that is wider than the frame, for LOOK and MOVE to travel over
-    TINT, SUN, DARK = None, LIGHT["noon"], 0.42  # TINT: times the painting. DARK: how dark the shadows are
+    TINT, SUN, DARK = None, LIGHT["noon"], 0.42  # TINT: times the painting. SUN: one of LIGHT; (to the right, away from us, down), the way the light goes; None, no sun. DARK: how dark the shadows are
     WIND = (-0.9, 0.3, 0.0)
     # the cut
     LOOK, FACE = None, None  # FACE: ("fox", 40, (960, 430), 4): four times as near, and at frame 40 the head of the fox lies on this pixel of the picture. Or a place of the world, (x, y, z), for "fox"
-    THEN = None  # the other light of a cut in which it changes, a sunrise, a lamp, a cloud: what is different in it, dict(SUN=.., TINT=.., PIC=.., DARK=..). Everybody is drawn twice
+    THEN = None  # the other light of a cut in which it changes, a sunrise, a lamp, a cloud: what is different in it, dict(SUN=.., TINT=.., PIC=.., DARK=..). LAYERS=("granny", ..): it falls on these alone,
+    # as the lamps of a car do that is itself in the picture. Where then() is above 0 they are drawn twice
     BLUR, SOFT = 0.0, {}  # pixels out of focus: the painting, and {layer: pixels}
     CAST = ()
     LAYERS = ()  # far to near. "fox robin" in one string: they touch, and are drawn together. Left out: each by itself, the nearer in front
@@ -96,6 +102,11 @@ class Scene:
     def then(s, f):
         """how much of THEN there is at frame f: 0..1, or for every pixel of the picture: light that comes in from one side has an edge, slant((1, .4), u) makes one"""
         return ease(f / s.n)
+
+    def lighting(s, other=None):
+        """SUN as a dict for cel, whatever way it was written. other: THEN"""
+        pic, sun, tint = ((other or {}).get(k, getattr(s, k)) for k in ("PIC", "SUN", "TINT"))
+        return sun if isinstance(sun, dict) else _lit(pic, sun and tuple(sun), tint and tuple(tint))
 
     def wind(s, t):
         return np.array(s.WIND) * (1 + 0.45 * math.sin(t * 1.9) + 0.25 * math.sin(t * 4.3 + 1))
@@ -175,6 +186,7 @@ class Scene:
     def cels(s, h):
         s.notes, feet = {}, {}
         st = s.set()
+        light = s.lighting(), s.lighting(s.THEN)
         named, here = {n for L in s.layers() for n in L.split()}, {o.name.split(".")[0] for o in passes.objects()}
         if named - here:
             raise ValueError(f"{s.name}: LAYERS names {', '.join(sorted(named - here))}, who is not in this cut. There are: {', '.join(sorted(here))}")
@@ -193,8 +205,8 @@ class Scene:
                     continue
                 for o in passes.objects():
                     o.hidden = own(o) not in who
-                h.draw(st, name, f // s.ON, s.SUN)
-                s.THEN and h.draw(st, name + ".then", f // s.ON, s.THEN.get("SUN", s.SUN))
+                h.draw(st, name, f // s.ON, light[0])
+                s._two(f, name) and h.draw(st, name + ".then", f // s.ON, light[1])
                 W_ = [next(iter(st.cast[n].W.values())) if n in st.cast else st.obj(n).W for i, n in enumerate(who) if not i or hasattr(st.cast.get(n), "feet")]  # a cup, a hat: whoever carries it stands
                 feet.setdefault(name, {})[f] = np.ravel([st.px((*w[:2, 3], s.floor(*w[:2, 3])))[0].round(1) for w in W_]).tolist()  # x, y, distance, one after the other
             st.show()
@@ -240,14 +252,24 @@ class Scene:
         d = np.interp(X, *np.array([(a + (b - a) * u, v) for (a, p), (b, q) in zip(P, P[1:]) for u, v in ((0.35, p), (0.65, q))]).T)
         return (X, Y := np.interp(X, xs, ys), low(d, Y)), [(a, b, q := low(d, ys), foot(x, q)) for a, b, (x, d) in zip(m, m[1:], P)]
 
-    def share(s, f):
-        return np.broadcast_to(np.float32(s.then(f)), (H, s.WIDE)).copy()
+    def share(s, f, name=None):
+        """how much of THEN every pixel has, or a layer there, which may be one it does not fall on"""
+        who = (s.THEN or {}).get("LAYERS", name)
+        on = s.THEN and (name is None or name in [n.replace(" ", "+") for n in ((who,) if isinstance(who, str) else who)])
+        return np.broadcast_to(np.float32(s.then(f) if on else 0), (H, s.WIDE)).copy()
+
+    def _two(s, f, name):
+        """is anything of THEN to be seen while the drawing of frame f stays?"""
+        try:
+            return bool(s.THEN) and any(s.share(i, name).max() > 0 for i in range(f, min(f + s.ON, s.n)))
+        except FileNotFoundError:  # then() goes by s.noted(), and that is only known when all is drawn
+            return True
 
     def layer(s, name, f):
         C, A = cel(s.name, name, f // s.ON, s.WIDE, H)
-        if s.THEN:
+        if (u := s.share(f, name)).max() > 0:
             D, B = cel(s.name, name + ".then", f // s.ON, s.WIDE, H)
-            C, A = over(C, D, s.share(f)), np.maximum(A, B)
+            C, A = over(C, D, u), np.maximum(A, B)
         k = s.SOFT.get(name)
         if k:
             B = cv2.GaussianBlur(np.dstack([C * A[..., None], A]), (0, 0), k)
@@ -275,22 +297,24 @@ class Scene:
         L = [(name, q[str(d)]) for name, q in kept(s.name, "feet").items() if str(d) in q]
         order = [n.replace(" ", "+") for n in s.layers()]
         L = sorted(L, key=(lambda q: order.index(q[0])) if order else lambda q: -q[1][2])
-        u = float(s.share(f).mean()) if s.THEN else 0.0
-        sun = s.THEN.get("SUN", s.SUN) if u > 0.5 else s.SUN
-        x, y, z = sun["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
-        dark = 0.75 if snow else lerp(s.DARK, (s.THEN or {}).get("DARK", s.DARK), u)
-        lean, flat = max(min(-0.85 * x / z, 1.5), -1.5), math.copysign(max(0.12, min(abs(y / z), 2.5) * math.sin(math.radians(s.down() + 6))), y)
+        lights = []
+        for q in (None, s.THEN) if s.THEN else (None,):
+            sun = s.lighting(q)
+            x, y, z = sun["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
+            lean, flat = max(min(-0.85 * x / z, 1.5), -1.5), math.copysign(max(0.12, min(abs(y / z), 2.5) * math.sin(math.radians(s.down() + 6))), y)
+            lights.append((0.75 if snow else (q or {}).get("DARK", s.DARK), lean, flat, sun.get("cast", 1.0)))
         a = g = s.under(s.back(f), f)
         out, gone, glass = [], np.zeros((H, s.WIDE), np.float32), []
         for name, P in L:  # all the shadows first: they fall on the ground, not on those who stand there, and one on another is no darker
-            C, A = s.layer(name, f)
+            (C, A), u = s.layer(name, f), s.share(f, name)
             foot, each = (None, ()) if name in s.FLY else s.soles(P, xs, ys)
             for p, q, line, y in each:
                 B = A if q - p == s.WIDE else np.where((np.arange(s.WIDE) >= p) & (np.arange(s.WIDE) < q), A, 0)
-                gone = np.maximum(gone, fall(B, xs, ys, line, lean, flat, sun.get("cast", 1.0)))
+                for k, (dark, lean, flat, cast) in zip((1 - u, u), lights):  # while the light changes, both shadows are there
+                    gone = np.maximum(gone, dark * k * fall(B, xs, ys, line, lean, flat, cast)) if k.max() > 0 else gone
                 s.MIRROR and 0 < y < H - 4 and glass.append((C, B, y + 4))
             out.append((name, C, A, foot))
-        g = g * (1 - dark * gone[..., None] * (1 - np.float32((0.60, 0.70, 0.92) if snow else (0, 0, 0))))
+        g = g * (1 - gone[..., None] * (1 - np.float32((0.60, 0.70, 0.92) if snow else (0, 0, 0))))
         for q in glass:
             g = over(g, *fx.mirror(*q, f / 24, calm=0.5, op=s.MIRROR, fade=1.1 * s.M * s.nearness()[2]))
         a = g

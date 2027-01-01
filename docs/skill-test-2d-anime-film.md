@@ -1,5 +1,7 @@
 # `code-2d-anime-film` 试用报告
 
+> 2027-01-01 补记：下面列的缺口都已补进 skill。补完后又让没见过它的 agent 做了四部，12 秒和 22 秒各用高、低两档 effort，都独立做完；怎么分工、开多高的 effort，见 [skill 的“分工”一节](../.claude/skills/code-2d-anime-film/SKILL.md)。
+
 2026-12-31 晚到次日凌晨，用它花约 7 个半小时从零做完《[狐狸尾巴](../pages/fox-tail)》：4 分 31 秒、55 镜、10 张背景、11 个角色，4 核云端 CPU。中途没问过作者；引擎只在我自己那份里改了三个文件（`animals.py`、`fingerprint.py`、`painter.py`）。
 
 **结论：够用，画面质量超出预期。短板在长片、对手戏和弱 CPU。**

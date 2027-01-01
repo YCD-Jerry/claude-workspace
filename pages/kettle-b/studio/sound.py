@@ -1,44 +1,47 @@
-"""The sounds of the sample, placed to the picture, and the mix.  python score.py && python sound.py"""
+"""Water, drops, morning: placed to the picture, and the mix.  ./py score.py && ./py sound.py each"""
 
-from foley import Bus, at, boom, chirp, cicadas, cloth, creak, grains, leaves, mix, pop, shape, slide, whoosh, wind
+import numpy as np
+from foley import *
+from foley import T_, hp
+import cuts
 
-near, air = Bus(), Bus("wood", 0.30)
-
-
-def climb():
-    near.bed(0, 4.4, lambda s: wind(4.4, 300, s), -27)
-    air.bed(0, 4.4, lambda s: cicadas(4.4, s), -35, 0.3)
-    air.add(0.2, chirp(1, 2), -26, 0.7)
-    air.add(2.5, chirp(3, 5), -27, -0.8)
-    for k in range(5):
-        near.add(at("c01", 6 + k * 19), slide(0.7, k), -28, -0.2)
-        air.add(at("c01", 12 + k * 19), creak(0.35, 9, 16, 1.9, k, 0.03), -29, -0.1)  # it creeps, the house on its back creaks
-    air.add(at("c01", 4), cloth(3.6, 3.2, 1, 0.8), -24, -0.4)
+near, room_, out = Bus(), Bus("room", 0.5), Bus("valley", 0.30)
+END = at("c04", 96)
 
 
-def gust():
-    near.add(at("c02", 4), whoosh(2.6, 180, 2400, 700, 0.40, 0.9, 3), -15, 0.9, -0.7)
-    near.bed(at("c02", 0), at("c03", 30), lambda s: wind(4, 560, s) + 0.5 * leaves(4, s), -24, 0.4)
-    air.add(at("c02", 12), cloth(3.0, 9, 4, 1.1), -20, -0.5)
-    air.add(at("c02", 14), creak(1.1, 8, 34, 1.4, 9, 0.04), -26, -0.3)
-    near.add(at("c02", 24), pop(820, 300, 0.10), -19, 0.25)
-    near.add(at("c02", 27), pop(900, 340, 0.09), -20, 0.4)  # two eyes go in ..
-    near.add(at("c02", 42), pop(300, 760, 0.11), -25, 0.25)
-    near.add(at("c02", 45), pop(330, 820, 0.10), -23, 0.4)  # .. and look out again
+def pour(d, seed=0):
+    """a thin stream into wet coffee: small bubbles of one size, close together, and a soft hiss"""
+    r = np.random.default_rng(seed)
+    y = 0.10 * bp(noise(d + 0.3, 400, 7000, -0.5), 1500 + 900 * lfo(d + 0.3, 5, seed), 1.1)[: int((d + 0.3) * SR)]
+    for t in np.cumsum(r.exponential(1 / 55, int(55 * d))):
+        if t < d:
+            i, q = int(t * SR), drip(r.uniform(620, 1900))[: int(0.10 * SR)]
+            n = min(len(q), len(y) - i)
+            y[i : i + n] += q[:n] * r.lognormal(-1.7, 0.6)
+    return y[: int(d * SR)]
 
 
-def away():
-    near.add(at("c03", 9), pop(500, 1500, 0.05), -23, 0.3)
-    near.add(at("c03", 9), boom(0.30, 190, 90, 0.6), -19, 0.3)
-    air.add(at("c03", 9), shape(cloth(2.8, 6, 7, 1.6), (0, 1), (3.1, 0.1)), -20, 0.35, -0.5)  # the peg gives, the sheet claps and is gone
-    near.add(at("c03", 6), whoosh(1.8, 200, 1900, 300, 0.35, 0.9, 8), -13, 0.7, -0.8)
-    near.bed(at("c03", 24), at("c03", 95), lambda s: wind(2.9, 360, s), -27)
-    air.add(at("c03", 14), grains(1.4, 60, 2500, 9000, (0.002, 0.014), ((0, 0), (0.4, 1), (1.4, 0)), 3), -23, -0.2, -0.8)
-    air.add(at("c03", 60), chirp(0, 9), -27, -0.6)
+def drop(f=900):
+    """one drop into a glass: the tick, the bubble that closes over it, and the glass that answers"""
+    a, b = drip(f), bell(f * 2.9, 0.7)
+    y = np.zeros(int(0.8 * SR))
+    y[: int(0.004 * SR)] += 0.3 * np.hanning(int(0.004 * SR))
+    y[int(0.018 * SR) : int(0.018 * SR) + len(a)] += a
+    y[: len(b)] += 0.16 * b[: len(y)]
+    return y
 
 
-climb()
-gust()
-away()
+out.bed(0, END, lambda s: wind(END, 260, s), -35, 0.8)
+near.bed(0.0, at("c02", 0), lambda s: hp(noise(2.5, 2500, 9000, -0.6), 2500) * (0.5 + 0.5 * lfo(2.5, 3, s)), -33, 0.5)  # the kettle still sings a little
+out.add(at("c01", 26), chirp(2, 4), -27, 0.5)
+w0, w1 = at("c02", cuts.C02.START + 2), at("c03", 4)
+near.bed(w0, w1, lambda s: pour(w1 - w0, s), -19, 0.16)
+near.add(at("c02", cuts.C02.START - 7), cloth(0.25, 5, 3, 0.8), -32, 0.5)
+for i, h in enumerate(cuts.C02.DROPS[:3]):
+    room_.add(at("c02", min(h + 7, 71)), drop((1080, 1180, 1120)[i]), -23, -0.15)
+for i, h in enumerate(cuts.C03.DROPS):
+    room_.add(at("c03", h + cuts.C03.FALL), drop((640, 1060, 940, 820, 1060)[i]), -15.5, -0.1)
+for t, k, l, p in ((6, 1, -26, 0.6), (30, 3, -25, -0.6), (62, 0, -27, 0.3), (74, 1, -28, 0.7)):
+    out.add(at("c04", t), chirp(k, t), l, p)
 if __name__ == "__main__":
-    mix([near, air], music=dict(pluck=1.25, wind=1.2, strings=1.1), duck=((0, 1), (4, 1), (4.3, 0.85), (6.3, 0.9), (6.6, 1)))
+    mix([near, room_, out], music=dict(keys=1.1, bells=1.1, wind=0.9, strings=0.95), duck=((0, 1), (5.3, 1), (5.6, 0.82), (7.9, 0.82), (8.2, 1)))

@@ -1,17 +1,17 @@
 """Twelve seconds at a window. Four cuts, one sill, painted before and after sunrise; the morning is a mix of the two (Sill.sun)."""
 
 from scene import *
-from cast import kettle, server, brew, dripper, tip, pouring, BEDZ
+from cast import kettle, server, brew, dripper, tip, pouring, BEDZ, JUGTURN
 from comp import _fld
 import fx
 
 TITLE, LANG, POSTER = "慢一点，刚刚好", "zh", ("c04", 80)
 ALT = "清晨的窗台，铜色细长嘴的手冲壶把热水细细浇下，咖啡一滴一滴落进玻璃壶，天亮了。"
 SUNDIR = (0.80, -0.12, -0.52)
-DAY = dict(LIGHT["gold"], sun=SUNDIR, key=(1.13, 1.03, 0.86), sky=(0.78, 0.79, 0.86), amb=(0.62, 0.61, 0.70), dark=(0.44, 0.45, 0.57))
+DAY = dict(LIGHT["gold"], sun=SUNDIR, key=(1.13, 1.03, 0.86), sky=(0.78, 0.79, 0.86), amb=(0.69, 0.66, 0.71), dark=(0.51, 0.49, 0.58))
 DIM = dict(LIGHT["night"], sun=SUNDIR, key=(0.58, 0.67, 0.86), sky=(0.45, 0.54, 0.75), skydir=(-0.2, 0.1, -1), amb=(0.37, 0.45, 0.65), dark=(0.25, 0.32, 0.50), rim=(168, 190, 224), ink=(20, 20, 36), inklit=(40, 40, 60))
 CLEAR = dict(DAY, key=(1, 1, 1), sky=(1, 1, 1), amb=(1, 1, 1), dark=(1, 1, 1), rim=None)  # for glass: one flat tone, lines, highlights
-JUGX, LIFT = -1.35, 1.19
+JUGX, LIFT = -1.33, 1.19
 HOME = dict(at=(0.95, 0, 0), turn=(0, 0, 28))
 CURTAIN = ((20, 300), (262, 300), (250, 1505), (40, 1505))
 
@@ -38,6 +38,14 @@ def drape():
     return patch(*CURTAIN, soft=22) * sm(150, 1400, np.arange(H, dtype=np.float32))[:, None] ** 0.8
 
 
+def waft(a, t, amp=26):
+    """the curtain breathes: one slow swell that runs down it. comp.sway() is for leaves, it makes cloth shiver"""
+    t = math.floor(t * 12 + 1e-6) / 12
+    X, Y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+    dx = amp * drape() * (0.55 * np.sin(t * 1.5 - Y / 420) + 0.45 * np.sin(t * 2.3 - Y / 700 + X / 190))
+    return cv2.remap(a, X - dx.astype(np.float32), Y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).clip(0, 1)
+
+
 def wisp(a, x, y, f, high=420, wide=34, seed=0, op=1.0, tint=(1, 1, 1)):
     """steam from a cup, not from a chimney: one thin ribbon that curls and tears, two flat tones with a clean edge"""
     t = f // 2 / 12
@@ -48,9 +56,9 @@ def wisp(a, x, y, f, high=420, wide=34, seed=0, op=1.0, tint=(1, 1, 1)):
     h = (y - Y) / high
     c = x + wide * (1.5 * np.sin(h * 4.6 - t * 2.1 + seed) * h + 0.5 * np.sin(h * 10 - t * 3.3 + 2 * seed) * h + 0.9 * h)
     n = _fld(y1 - y0, x1 - x0, wide * 1.3, high * 0.24, 700.0 * seed, 5000 + y0 - y + t * high * 0.62, t * 0.5, 3, 11 + seed, 1)[: y1 - y0, : x1 - x0]
-    q = np.abs(X - c) / (wide * (0.20 + 1.25 * np.clip(h, 0, 1)))
+    q = np.abs(X - c) / (wide * (0.30 + 1.35 * np.clip(h, 0, 1)))
     v = 0.92 - q + 1.5 * (n - 0.5) - 0.75 * np.clip(h, 0, 1) ** 1.5
-    m = (0.34 * sm(0.20, 0.27, v) + 0.30 * sm(0.58, 0.65, v)) * sm(0.0, 0.05, h) * sm(1.0, 0.75, h) * op
+    m = (0.42 * sm(0.12, 0.19, v) + 0.34 * sm(0.50, 0.57, v)) * sm(0.0, 0.05, h) * sm(1.0, 0.75, h) * op
     a = a.copy()
     a[y0:y1, x0:x1] = over(a[y0:y1, x0:x1], np.float32(tint), m.astype(np.float32))
     return a
@@ -89,7 +97,7 @@ class Sill(Scene):
         return (b + (1 - b) * sm(-edge, edge, u * (1 + 2 * edge) - edge - q)).astype(np.float32)
 
     def back(s, f):
-        a = [sway(bg(n), f / 24, drape(), 15, 1) for n in ("dawn", "day")]
+        a = [waft(bg(n), f / 24) for n in ("dawn", "day")]
         a = over(*[view(q, *s.nearness()) for q in a], s.sun(f, 0.30))
         return (cv2.GaussianBlur(a, (0, 0), s.BLUR) if s.BLUR else a).astype(np.float32)
 
@@ -114,10 +122,50 @@ class Sill(Scene):
         k = float(s.sun(f, 0.3).mean())
         return tuple(lerp((0.70, 0.78, 0.92), (1.0, 0.97, 0.91), k))
 
-    def ware(s, st, level, **q):
-        st.pose("brew", dict(at=(JUGX, 0, 0), level=level))
-        st.pose("server", dict(at=(JUGX, 0, 0), turn=(0, 0, 200)))
-        st.pose("dripper", dict(at=(JUGX, 0, LIFT), **q))
+    def ware(s, st, level, spread=1.0, **q):
+        st.pose("brew", dict(at=(JUGX, 0, 0), level=level, spread=spread))
+        st.pose("server", dict(at=(JUGX, 0, 0), turn=(0, 0, JUGTURN)))
+        st.pose("dripper", dict(at=(JUGX, 0, LIFT), **{"wet": 1, "foam": 1, **q}))
+
+    def drops(s, a, f, level, hits, fall=7, ring=True):
+        """coffee, drop by drop: it gathers under the cone and hangs, lets go at the frames in hits, falls, and a ring runs out. hits: of this cut, those before and after it too"""
+        k, z = float(s.sun(f, 0.3).mean()), s.nearness()[2] / 3.3
+        top, low = s.px(JUGX, 0, 1.03), s.px(JUGX, 0, level)
+        flat = math.sin(math.radians(s.down()))
+        dark, lit = np.float32(lerp((0.16, 0.10, 0.12), (0.30, 0.13, 0.07), k)), np.float32(lerp((0.50, 0.42, 0.44), (0.96, 0.60, 0.28), k))
+        blob = lambda m, x, y, p, q, t=-1: cv2.ellipse(m, (int(x * 16), int(y * 16)), (max(int(p * z * 16), 1), max(int(q * z * 16), 1)), 0, 0, 360, 1, t, cv2.LINE_AA, 4)
+        for n, hit in enumerate(hits):
+            e, m = f - hit, np.zeros((H, W), np.float32)
+            x = top[0] + (-3, 2, 0, 4, -2, 1)[n % 6] * z
+            if -9 <= e < 0:
+                u = ease((e + 10) / 10)
+                blob(m, x, top[1] + 13 * u * z, 20 * u, 27 * u)
+            elif 0 <= e < fall:
+                y = top[1] + 24 * z + (low[1] - top[1] - 24 * z) * ((e + 0.5) / fall) ** 1.8
+                c, t = 18 * z, (40 + 5 * e) * z
+                q = [(x + c * math.sin(b) * (1 if math.cos(b) < 0.45 else ((1 - math.cos(b)) / 0.55) ** 0.35), y - c * math.cos(b) if math.cos(b) < 0.45 else y - t * (math.cos(b) - 0.45) / 0.55 - 0.45 * c) for b in np.linspace(0, 2 * math.pi, 48)]
+                cv2.fillPoly(m, [np.int32(np.array(q) * 16)], 1.0, cv2.LINE_AA, 4)
+            if m.any():
+                i = np.ones((3, 3) if z < 0.8 else (7, 7))
+                a = over(over(a, dark * 0.55, cv2.dilate(m, i)), dark * 1.25, m)
+                a = over(a, lit, cv2.erode(m, i) * (1 - np.roll(m, round(13 * z), 1)))
+            e -= fall
+            if not ring or not 0 <= e < 26:
+                continue
+            for lag, g in ((0, 1.0), (5, 0.7)):
+                u = (e - lag) / 20
+                if 0 <= u < 1:
+                    m = np.zeros((H, W), np.float32)
+                    R = 20 + 270 * (1 - (1 - u) ** 1.7)
+                    blob(m, x, low[1], R, R * flat, 6 if u < 0.4 else 4)
+                    a = over(a, lit, m * (1 - u) ** 0.8 * g)
+            if e < 7:
+                for dx, hh in ((-34, 46), (30, 62), (5, 88)):
+                    u = (e + 1) / 8
+                    m = np.zeros((H, W), np.float32)
+                    blob(m, x + dx * (0.5 + u) * z, low[1] - 4 * hh * z * u * (1 - u), 10 - 4 * u, 10 - 4 * u)
+                    a = over(a, dark, m)
+        return a
 
 
 @cut("c01", 60)
@@ -133,15 +181,16 @@ class C01(Sill):
 
     def over(s, a, f):
         x, y = s.px(*tip(HOME)[0])
-        return wisp(a, x - 4, y - 2, f + 50, 430, 30, 1, 1.0, s.air(f))
+        return wisp(a, x - 4, y - 2, f + 50, 520, 42, 1, 1.0, s.air(f))
 
 
 @cut("c02", 72)
 class C02(Sill):
     """a thin stream of hot water on the coffee, round and round"""
 
-    HORIZON, DOWN = None, 25
-    LOOK, BLUR = (372, 1180, 2.0), 5
+    HORIZON, DOWN = None, 37
+    LOOK, BLUR = (334, 1215, 1.85), 5
+    DROPS = (38, 50, 62, 74)
     MORNING = (0.28, 0.45)
     FLY = ("kettle",)
     G, V, START = 34.0, 1.5, 9  # the fall is slower than it would be: this film is about that
@@ -152,7 +201,7 @@ class C02(Sill):
     def aimat(s, f):
         """where the water lands: a small circle, once in two seconds"""
         w, r = 2 * math.pi * f / 46, 0.04 + 0.13 * ease(f / 30)
-        return np.array([JUGX + r * math.cos(w), -0.05 - r * math.sin(w), s.drop()])
+        return np.array([JUGX + r * math.cos(w), 0.27 - 0.85 * r * math.sin(w), s.drop()])
 
     def kettle(s, f):
         tilt = 27 - 15 * (1 - ease((f + 3) / 14)) + 2 * ease(f / 72)
@@ -161,6 +210,12 @@ class C02(Sill):
         h = 1.42
         t = (d[2] + math.sqrt(d[2] ** 2 + 2 * s.G * h)) / s.G
         return pouring(s.aimat(f) + [-d[0] * t, -d[1] * t, h + 0.16 * (1 - ease((f + 3) / 14))], tilt, 20)
+
+    def level(s, f):
+        return 0.0 if f < 44 else 0.07 + 0.05 * ease((f - 46) / 30)
+
+    def between(s, a, name, f):
+        return s.drops(a, f, s.level(f) or 0.05, s.DROPS, 7, f > 52) if name == "server" else a
 
     def stream(s, f):
         """the water that has left the spout, newest first: every drop goes on from where the spout was then"""
@@ -179,7 +234,7 @@ class C02(Sill):
     def play(s, st, f):
         g = s.aimat(f)
         u = ease((f - 14) / 52, "out")
-        s.ware(st, 0.04 + 0.16 * ease((f - 30) / 42), wet=u, foam=u, pour=(g[0] - JUGX, g[1]))
+        s.ware(st, s.level(f), spread=ease((f - 43) / 10, "out") * 0.98 + 0.02, wet=u, foam=u, pour=(g[0] - JUGX, g[1]))
         st.pose("kettle", s.kettle(f))
 
     def over(s, a, f):
@@ -203,8 +258,8 @@ class C02(Sill):
                     a = over(a, tone((0.72, 0.70, 0.74), (0.98, 0.90, 0.74)), m * (1 - u) * 0.8)
         x, y = s.px(JUGX, 0, LIFT + 0.75)
         u = ease((f - 20) / 26)
-        a = wisp(a, x - 120, y, f + 30, 620, 46, 2, u, s.air(f))
-        return wisp(a, x + 105, y + 6, f + 90, 480, 38, 5, 0.9 * u, s.air(f))
+        a = wisp(a, x - 120, y, f + 30, 640, 54, 2, u, s.air(f))
+        return wisp(a, x + 105, y + 6, f + 90, 500, 46, 5, 0.9 * u, s.air(f))
 
 
 @cut("c03", 60)
@@ -212,8 +267,8 @@ class C03(Sill):
     """drop by drop into the glass"""
 
     HORIZON, DOWN = None, 13
-    LOOK, BLUR = (292, 1492, 3.1), 7
-    MORNING = (0.52, 0.70)
+    LOOK, BLUR = (286, 1424, 3.3), 7
+    MORNING = (0.62, 0.90)
     DROPS, FALL = (3, 15, 27, 39, 51), 7  # one on every beat
 
     def level(s, f):
@@ -226,58 +281,20 @@ class C03(Sill):
     def seen(s, name, f):
         return name != "kettle"
 
-    def under(s, a, f):
-        return a
-
     def between(s, a, name, f):
-        if name != "server":
-            return a
-        k = float(s.sun(f, 0.3).mean())
-        top, low = s.px(JUGX, 0, 1.03), s.px(JUGX, 0, s.level(f))
-        dark, lit = np.float32(lerp((0.16, 0.10, 0.12), (0.30, 0.13, 0.07), k)), np.float32(lerp((0.50, 0.42, 0.44), (0.90, 0.55, 0.26), k))
-        for n, hit in enumerate((-9, *s.DROPS, 63)):  # hit: the frame in which it lets go
-            e = f - hit
-            m, x = np.zeros((H, W), np.float32), top[0] + (-3, 2, 0, 4, -2, 1, 0)[n]
-            if -8 <= e < 0:  # it gathers, hangs
-                u = ease((e + 9) / 9)
-                cv2.ellipse(m, (int(x * 16), int((top[1] + 9 * u) * 16)), (int(13 * u * 16), int(17 * u * 16)), 0, 0, 360, 1, -1, cv2.LINE_AA, 4)
-            elif 0 <= e < s.FALL:
-                y = top[1] + 14 + (low[1] - top[1] - 14) * ((e + 0.5) / s.FALL) ** 1.8
-                r, t = 11.5, 26 + 4 * e
-                q = [(x + r * math.sin(b), y - r * math.cos(b) if math.cos(b) < 0.45 else y - t * (math.cos(b) - 0.45) / 0.55 - 0.45 * r) for b in np.linspace(0, 2 * math.pi, 40)]
-                cv2.fillPoly(m, [np.int32(np.array(q) * 16)], 1.0, cv2.LINE_AA, 4)
-            if m.any():
-                a = over(over(a, dark * 0.5, cv2.dilate(m, np.ones((5, 5)))), dark, m)
-                a = over(a, lit, cv2.erode(m, np.ones((5, 5))) * (np.roll(m, 7, 1) < 0.5))
-            e -= s.FALL
-            if 0 <= e < 26:  # a ring runs out, and a second one after it
-                for lag, z in ((0, 1.0), (5, 0.7)):
-                    u = (e - lag) / 20
-                    if not 0 <= u < 1:
-                        continue
-                    m = np.zeros((H, W), np.float32)
-                    R = 18 + 300 * (1 - (1 - u) ** 1.7)
-                    cv2.ellipse(m, (int(x * 16), int(low[1] * 16)), (int(R * 16), int(R * 0.225 * 16)), 0, 0, 360, 1, 5 if u < 0.4 else 3, cv2.LINE_AA, 4)
-                    a = over(a, lit, m * (1 - u) ** 0.8 * z)
-                if e < 6:  # the crown it throws up
-                    for dx, hh in ((-26, 30), (24, 38), (4, 52)):
-                        u = (e + 1) / 7
-                        y = low[1] - 4 * hh * u * (1 - u)
-                        m = np.zeros((H, W), np.float32)
-                        cv2.circle(m, (int((x + dx * (0.5 + u)) * 16), int(y * 16)), int((6.5 - 3 * u) * 16), 1, -1, cv2.LINE_AA, 4)
-                        a = over(a, dark, m)
-        return a
+        return s.drops(a, f, s.level(f), (-9, *s.DROPS, 63), s.FALL) if name == "server" else a
 
     def over(s, a, f):
-        x, y = s.px(JUGX - 0.52, 0, 1.2)
-        return a
+        x, y = s.px(JUGX, 0, LIFT + 0.90)
+        a = wisp(a, x - 90, y, f + 60, 420, 62, 4, 0.9, s.air(f))
+        return wisp(a, x + 120, y, f + 20, 380, 52, 7, 0.8, s.air(f))
 
 
 @cut("c04", 96)
 class C04(Sill):
     """the sun is up, the coffee is there"""
 
-    MORNING, SWEEP = (0.62, 0.72), (2, 34)
+    MORNING, SWEEP = (0.66, 0.74), (2, 34)
     MOVE = [(0, (540, 985, 1.055)), (96, (540, 960, 1.0))]
 
     def play(s, st, f):
@@ -290,14 +307,14 @@ class C04(Sill):
         a = screen(a, b[..., None] * np.float32([1, 0.86, 0.58]) * 0.42 * u)
         a = screen(a, fx.motes(f / 24, 70)[..., None] * b[..., None] * np.float32([1, 0.92, 0.74]) * 1.4 * u)
         x, y = s.px(JUGX, 0, LIFT + 0.80)
-        a = wisp(a, x - 30, y, f + 40, 470, 32, 3, 1.0, s.air(f))
-        a = wisp(a, x + 48, y + 4, f + 95, 350, 26, 6, 0.9, s.air(f))
+        a = wisp(a, x - 30, y, f + 40, 600, 46, 3, 1.0, s.air(f))
+        a = wisp(a, x + 48, y + 4, f + 95, 440, 36, 6, 0.9, s.air(f))
         x, y = s.px(*tip(HOME)[0])
-        a = wisp(a, x - 4, y - 2, f + 20, 300, 22, 1, 0.7, s.air(f))
+        a = wisp(a, x - 4, y - 2, f + 20, 300, 26, 1, 0.7, s.air(f))
         m = lettering() * sm(0, 0.22, (f - 30) / 26 * 1.3 - np.linspace(0, 1, W, dtype=np.float32))[None]
         return over(a, np.float32([0.24, 0.16, 0.15]), m.astype(np.float32))
 
 
 @functools.lru_cache(1)
 def lettering():
-    return title("慢一点，刚刚好", 80, "LXGW WenKai", 0.56, 0.262, 0.08)
+    return title("慢一点，刚刚好", 86, "LXGW WenKai:style=Regular:weight=80", 0.562, 0.262, 0.06)

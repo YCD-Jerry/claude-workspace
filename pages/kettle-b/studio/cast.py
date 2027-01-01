@@ -18,12 +18,14 @@ MOUTH = mat("spout mouth", (70, 34, 30), "inside", ink=(54, 24, 24))
 WOOD = mat("wood", (158, 98, 58), ink=(72, 38, 28), shade=(1.08, .98, .92), smooth=True)
 GRAIN = mat("wood grain", (126, 72, 44), on=WOOD, ink=(72, 38, 28), shade=(1.08, .98, .92), smooth=True)
 GLASS = mat("glass", (206, 226, 230), "metal", ink=(74, 98, 112), smooth=True)
-CREAM = mat("cream", (244, 234, 214), ink=(128, 100, 86), shade=(1.04, 1, .96), smooth=True)
+GLINT = mat("glint", (255, 244, 214), on=GLASS, ink=(255, 244, 214), smooth=True)
+JUGTURN = 156  # handles point to the back left
+CREAM = mat("cream", (246, 234, 212), ink=(128, 100, 86), shade=(1.12, 1.03, .94), smooth=True)
 PAPER = mat("paper", (252, 246, 232), ink=(150, 124, 104), shade=(1.04, 1, .96), smooth=True)
 PAPER2 = mat("paper inside", (222, 204, 178), on=PAPER, ink=(150, 124, 104), smooth=True)
 COFFEE = mat("coffee", (92, 46, 28), ink=(48, 22, 18), shade=(1.1, .95, .9), smooth=True)
 AMBER = mat("coffee amber", (164, 84, 36), on=COFFEE, ink=(48, 22, 18), shade=(1.1, .95, .9), smooth=True)
-SURF = mat("coffee top", (128, 70, 42), ink=(64, 30, 22), smooth=True)
+SURF = mat("coffee top", (112, 60, 38), ink=(64, 30, 22), smooth=True)
 BED = mat("grounds", (86, 54, 38), ink=(52, 28, 22), smooth=True)
 WET = mat("grounds wet", (62, 34, 26), on=BED, ink=(52, 28, 22), smooth=True)
 FOAM = mat("crema", (206, 154, 100), on=BED, ink=(112, 66, 42), smooth=True)
@@ -88,15 +90,25 @@ def server():
     m = lathe(JUG, 96, GLASS, 1, per=6, wob=0, k=.3)
     m.join(torus(.43, .018, GLASS, 2, 72, 10), T(0, 0, 1.17))
     m.join(tube(spline3([(.44, 1.00), (.66, 1.06), (.90, .98), (.99, .74), (.90, .48), (.66, .36)]), .05, GLASS, 3, 14))
+
+    def skin(P, c, p):  # the window in the glass: a long hard gleam and a short one beside it
+        b = np.arctan2(P[:, 0], -P[:, 1]) + math.radians(JUGTURN)
+        b, z = np.degrees(np.arctan2(np.sin(b), np.cos(b))), P[:, 2]
+        g = (abs(b + 47 - 4 * np.sin(z * 4)) < 6.5) & (z > .17) & (z < .92) | (abs(b + 31) < 2.4) & (z > .20) & (z < .55) | (abs(b - 52) < 3) & (z > .45) & (z < .88)
+        return np.where((p == 1) & g, GLINT, c), p
+
+    m.skin = skin
     return Puppet("server", {"root": (None, (0, 0, 0))}, [("jug", "root", m)], {}, lambda q, pup: {"root": T(*q["at"], *q.get("turn", (0, 0, 0)))})
 
 
 def brew():
     def liquid(W, q):
-        h = max(q["level"], .06)
+        if q["level"] <= 0:  # an empty jug: a speck hidden in the cone
+            return M().join(M().add(np.eye(3) * 1e-4 + [0, 0, 1.15], np.array([[0, 1, 2]]), CREAM), W["root"])
+        h, k = max(q["level"], .06), q.get("spread", 1.0)
         zs = np.linspace(.05, h, 14)
-        m = lathe([(.001, .045)] + [(radius(z) - .035, z) for z in zs], 72, COFFEE, 1, smooth=False, wob=0, k=.3)
-        m.join(disc(radius(h) - .037, SURF, 2, 72, h))
+        m = lathe([(.001, .045)] + [((radius(z) - .035) * k, z) for z in zs], 72, COFFEE, 1, smooth=False, wob=0, k=.3)
+        m.join(disc((radius(h) - .037) * k, SURF, 2, 72, h))
         M_ = M().join(m, W["root"])
         o = W["root"][:3, 3]
 
@@ -112,13 +124,13 @@ def brew():
     return Puppet("brew", {"root": (None, (0, 0, 0))}, [("nozzle", "root", tube([(0, 0, 1.19), (0, 0, 1.09), (0, 0, 1.04)], [.15, .14, .11], CREAM, 5, 24))], {"liquid": liquid}, lambda q, pup: {"root": T(*q["at"])})
 
 
-BEDZ = .50  # the coffee lies this high above the foot of the cone
+BEDZ = .62  # the coffee lies this high above the foot of the cone
 
 
 def dripper():
     c = lathe([(.14, .0), (.52, .0), (.52, .0), (.54, .03), (.52, .06), (.20, .07), (.18, .10), (.30, .30), (.52, .62), (.64, .80), (.67, .82), (.655, .84)], 96, CREAM, lambda r, z, a: np.where(z < .07, 1, 2), per=4, wob=0)
-    ear = tube(spline3([(.50, .62), (.74, .70), (.88, .56), (.80, .36), (.38, .32)]), .042, CREAM, 4, 14)
-    c.join(ear, T(rz=200))
+    ear = tube(spline3([(.50, .62), (.74, .70), (.88, .56), (.78, .36), (.28, .31)]), .042, CREAM, 4, 14)
+    c.join(ear, T(rz=JUGTURN))
     a = np.linspace(0, 2 * np.pi, 96, endpoint=False)
     zs = np.array([.34, .5, .66, .82, .92])
     R = np.interp(zs, (.10, .84, .92), (.16, .615, .665))

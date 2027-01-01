@@ -91,6 +91,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         a = [0, -ball_ + ball_ * c - sole * math.sin(g), ball_ * math.sin(g) + sole * c] if tip > 0 else [0, heel - heel * c - sole * math.sin(g), -heel * math.sin(g) + sole * c]
         return p + R @ a, R @ rot(tip)[:3, :3], p
 
+    FORE = {}
+
     def solve(q, pup):
         v = lambda k: q.get(k, (0, 0, 0))
         o = {"root": T(*v("at"), *v("turn"), s=size), "pelvis": T(*v("hips"), *v("pelvis"))}
@@ -106,6 +108,17 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             pole = q.get("elbow_" + s, (x * 0.35, 1.0, -0.35))
             put(o, W, base, o0, tgt, up * size, fore * size, base[:3, :3] @ pole, ("ua" + s, "fa" + s), None)
             o["ha" + s] = rot(*q.get("palm_" + s, (0, 0, 0)))
+            n = np.asarray(q.get("face_" + s, (0, 0, 0)), float)
+            k = min(np.linalg.norm(n), 1.0)
+            if k > 1e-3:  # the palm looks that way, the fingers go on where the arm points
+                n = unit(n) @ (B := FORE[s])  # in the forearm
+                d = unit(np.array([0, 0, -1.0]) - n * -n[2] + [0, -1e-3, 0])
+                X_ = -x * n
+                R_ = np.stack([X_, np.cross(-d, X_), -d], 1)
+                R_ = o["ha" + s][:3, :3] * (1 - k) + R_ * k
+                u_ = unit(R_[:, 2])
+                v_ = unit(R_[:, 0] - u_ * (R_[:, 0] @ u_))
+                o["ha" + s][:3, :3] = np.stack([v_, np.cross(u_, v_), u_], 1)
             ank, R, _ = sole_(q, i)
             hip = (W["pelvis"] @ np.append(J["th" + s][1], 1))[:3]
             knee = q.get("knee_" + s, (x * (0.12 + 0.5 * q.get("apart", 0.0)), -1, 0))
@@ -119,6 +132,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
         A, B, I = aim(u, h), aim(v, h), np.linalg.inv
         pure = lambda M_: turn(np.diag([1 / size] * 3 + [1]) @ M_)
         o[names[0]], o[names[1]] = turn(I(pure(base)) @ A), turn(I(A) @ B)
+        FORE[names[1][2]] = B[:3, :3]
         if end:
             E = np.eye(4)
             E[:3, :3] = end[0] / size
@@ -339,7 +353,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     sleeve = {"shirt": 0.52, "dress": 0.50, "sweater": 1.0, "coat": 1.0}[top[0]]  # how far down the arm
     arm = np.array([0.0270, 0.0230, 0.0175]) * (0.55 + 0.45 * b) * (1 + 0.15 * male)
 
-    out_ = legs and legs[0] in ("trousers", "shorts") and top[0] in ("sweater", "coat")
+    out_ = legs and legs[0] in ("trousers", "shorts") and top[0] == "sweater"  # worn over them
 
     def trunk(W, pose):
         """the top, its sleeves in one piece with it: a shoulder has no seam that could open"""
@@ -367,7 +381,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
             trim(g, at(W, "pelvis", 0, 0, -0.028), -X(W, "pelvis")[:, 2], only=TOP, near=0.13 * z)
         for c in cuffs:
             trim(g, *c[:2], only=c[2])
-        trim(g, at(W, "neck", 0, 0, 0.000 if top[0] != "sweater" else 0.016), X(W, "neck")[:, 2], SKIN if top[0] in ("shirt", "dress") else None, only=TOP)
+        trim(g, at(W, "neck", 0, 0, 0.000 if top[0] != "sweater" else 0.016), X(W, "neck")[:, 2], SKIN if top[0] in ("shirt", "dress") else None, only=TOP, near=0.066 * z)  # no further: a raised arm is above the neck too
         near = g.skin
         g.skin = lambda P, cls, pid: (lambda c, q: (np.where((c == SLEEVE["L"]) | (c == SLEEVE["R"]), TOP, c), q))(*near(P, cls, pid))
         return g
@@ -540,7 +554,7 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
                 lap = hip + D(ff) * np.minimum(s_, th) + U_(ff) * rho - upw * np.maximum(s_ - th, 0) + D(ff) * np.clip(s_ - th, 0, rho)
                 v = np.clip(s_ / 0.11, 0, 1)
                 seat = (np.array([0, wide[0, 0, 1], top_]) * (1 - v) + (hip + [0, 0.02, 0] - U_(fb) * rho) * v) + D(fb) * np.clip(s_ - 0.11, 0, th - 0.06) - upw * np.maximum(s_ - th - 0.05, 0)
-                m = (0.5 - 0.5 * sq(-ring[:, 1]) + 0.22 * np.abs(ring[:, 0]) ** 2)[None, :, None]
+                m = (0.5 - 0.5 * sq(-ring[:, 1]) + 0.10 * np.abs(ring[:, 0]) ** 2)[None, :, None]
                 x = sq(ring[:, 0]) * ((hw + 0.046) * bb + (max(abs(kn[0][0]), abs(kn[1][0])) - hw) * np.clip(s_[..., 0] / th, 0, 1))
                 P = P * (1 - L) + (lap * (1 - m) + seat * m + x[..., None] * [1, 0, 0]) * L
             low_ = (P @ A[:3, :3].T)[..., 2] + A[2, 3] - W["root"][2, 3] - 0.005 * z
@@ -587,8 +601,8 @@ def person(name, size, heads, build, hair, eye, iris, top, shoes, legs=None, soc
     p.feet, p.rest = feet, dict(STAND)
     p.poses = [POSES[k] for k in ("sit", "wave", "hold", "crouch", "floor", "sleep")] + [dict(gait(t, k, size), at=(0, 0, 0)) for k, t in (("walk", 0.30), ("run", 0.20))]
     p.close = ("head", tuple(hz(0, -0.3, -0.18)), 4.2 * r * size)
-    p.crown, p.mouth = ("head", tuple(hz(0, 0.06, 1.20))), ("head", tuple(hz(0, -1.06, -0.74)))
-    p.palm = {s: ("ha" + s, (0, -0.012, -0.034)) for s in "LR"}  # st.at(*girl.palm["R"], "girl"): what the hand holds is here
+    p.crown, p.mouth = ("head", tuple(hz(0, 0.06, 1.27))), ("head", tuple(hz(0, -1.06, -0.74)))
+    p.palm = {s: ("ha" + s, (-x * 0.013, -0.010, -0.034)) for s, x in (("L", 1), ("R", -1))}  # st.at(*girl.palm["R"], "girl"): what the hand holds is here
     p.scene, p.K = dict(old=0.0), dict(r=r, size=size, heads=heads, leg=leg, shoulder=S, arm=up + fore, chest0=chest0, hands0=hands0)
     return p
 
@@ -715,17 +729,22 @@ def change(a, b, u, size=1.5):
     return dict(q, feet=tuple(P), at=tuple(at + go * e), turn=tuple(t0 + (t1 - t0) * e))
 
 
-def reach(pup, pose, side, where, u=1.0, grip=None):
-    """the hand goes to a place in the world: u 0 it is where the pose has it, 1 it is there. The palm, not the wrist, comes to lie on it. A body that stands too far away does not follow: step nearer first"""
-    W = pup.world(pose)
-    j, off = pup.palm[side]
-    now = (W[j] @ np.append(off, 1))[:3]
-    a = (np.linalg.inv(W["chest"]) @ np.append(W[j][:3, 3] + np.asarray(where, float) - now, 1))[:3]
-    K = pup.K
-    q = dict(pose)
-    q["hand_" + side] = tuple(lerp(pose.get("hand_" + side, (0, 0, 0)), tuple(a + K["chest0"] - K["hands0"][side]), u))
+def reach(pup, pose, side, where, u=1.0, palm=None, grip=None):
+    """the hand goes to a place in the world: at u 0 it is where the pose has it, at 1 it is there, and it is the palm that lies on it, not the wrist. palm: the way the palm looks, (0, 0, -1) to
+    lay it on a head, (0, 0, 1) to hold something out. Only the arm moves: whoever stands too far away has to step nearer or bend first"""
+    q, K, h = dict(pose), pup.K, "hand_" + side
+    if palm is not None:
+        q["face_" + side] = tuple(np.array(palm, float) * u)
     if grip is not None:
         q["grip_" + side] = lerp(pose.get("grip_" + side, 0.0), grip, u)
+    j, off = pup.palm[side]
+    full = dict(q, **{"face_" + side: palm} if palm is not None else {})
+    for _ in range(4):  # the palm turns with the arm, so step by step
+        W = pup.world(full)
+        d = np.asarray(where, float) - (W[j] @ np.append(off, 1))[:3]
+        a = (np.linalg.inv(W["chest"]) @ np.append(W[j][:3, 3] + d, 1))[:3]
+        full[h] = tuple(a + K["chest0"] - K["hands0"][side])
+    q[h] = tuple(lerp(pose.get(h, (0, 0, 0)), full[h], u))
     return q
 
 
@@ -737,7 +756,7 @@ def hat(name="hat", kind="straw", col=(236, 206, 138), band=(196, 74, 62), r=0.1
     STRAW, BAND = c("straw", col), c("band", band)
     q = r * 1.16
     if kind == "straw":
-        g = M().join(lathe([(0.001, 0.86 * q), (0.55 * q, 0.84 * q), (0.86 * q, 0.62 * q), (1.0 * q, 0.10 * q), (1.10 * q, 0.02 * q), (2.1 * q, -0.10 * q), (2.14 * q, -0.13 * q), (2.05 * q, -0.14 * q), (1.0 * q, -0.02 * q), (0.9 * q, 0.02 * q)], 72, STRAW))
+        g = M().join(lathe([(0.001, 0.86 * q), (0.55 * q, 0.84 * q), (0.86 * q, 0.62 * q), (1.0 * q, 0.10 * q), (1.10 * q, 0.02 * q), (1.78 * q, -0.10 * q), (1.82 * q, -0.13 * q), (1.74 * q, -0.14 * q), (1.0 * q, -0.02 * q), (0.9 * q, 0.02 * q)], 72, STRAW))
         g.skin = lambda P, cls, pid: (lambda f: (np.where(f, BAND, cls), np.where(f, 3, pid)))((P[:, 2] > 0.05 * q) & (P[:, 2] < 0.27 * q) & (np.hypot(P[:, 0], P[:, 1]) < 1.07 * q))
     else:
         g = M().join(lathe([(0.001, 0.82 * q), (0.6 * q, 0.76 * q), (0.98 * q, 0.40 * q), (1.04 * q, 0.0), (1.0 * q, -0.03 * q), (0.9 * q, 0.0)], 64, STRAW))
@@ -755,5 +774,5 @@ def on(pup, tilt=(-10, 0, 0), up=0.0):
     A = pup.W["head"]
     R = np.eye(4)
     R[:3, :3] = A[:3, :3] / np.linalg.norm(A[:3, 0])
-    R[:3, 3] = (A @ np.array([0, 0.14 * K["r"], (0.52 + 0.58 + up) * K["r"], 1]))[:3]
+    R[:3, 3] = (A @ np.array([0, 0.14 * K["r"], (0.52 + 0.46 + up) * K["r"], 1]))[:3]
     return dict(M=R @ rot(*tilt))

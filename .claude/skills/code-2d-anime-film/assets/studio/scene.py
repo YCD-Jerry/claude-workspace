@@ -19,12 +19,12 @@ Everything else has a value below; a cut names only what is different in it. cla
 under() between() over() lay smoke, rain, a lamp, lettering behind everybody, behind one layer, in front of all. A cut that fits into none of this is written out with cels()
 and shoot(), like cuts.py of the sample."""
 
-import functools, math
+import functools, math, os
 import cv2, numpy as np
 from cel import LIGHT
 from comp import *
 from comp import H, W
-from film import bg, cel, cut, glow, kept
+from film import PAINT, bg, cel, cut, glow, kept
 from motion import at, blink, breath, ease, flutter, lerp, path, snap, walk
 from stage import Stage
 import passes
@@ -37,6 +37,26 @@ def picture(name, w, look, blur, tint):
     a = a * np.float32(tint) if tint else a
     a = view(a, *look, w=w) if look != (w / 2, H / 2, 1.0) else a
     return (cv2.GaussianBlur(a, (0, 0), blur) if blur else a).astype(np.float32)
+
+
+def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
+    """the light of a painting, for those who stand in it: lit parts take the colour of its bright places, shaded ones that of its dark places. sun: the way the light goes, to the right, away
+    from us, down; it has to agree with the painting's own shadows. tint: the same as TINT. Until the painting is there it is noon"""
+    if not any(os.path.exists(f"{PAINT}/{pic}.{e}") for e in ("png", "jpg")):
+        return dict(LIGHT["noon"], sun=sun, **more)
+    a = cv2.resize(bg(pic) * np.float32(tint or 1), (192, 108), interpolation=cv2.INTER_AREA)[38:].reshape(-1, 3).clip(1e-3, 1)
+    G = np.float32([0.30, 0.59, 0.11])
+    a = a[np.argsort(a @ G)]
+    b, d = (a[int(u * len(a)) : int(v * len(a))].mean(0) for u, v in ((0.80, 0.98), (0.05, 0.35)))
+    Lb, Ld = b @ G, d @ G
+    hue = np.clip(b / Lb, 0.68, 1.34)
+    key = hue**0.9 * np.interp(Lb, (0.15, 0.35, 0.55, 0.75, 0.95), (0.45, 0.62, 0.84, 1.0, 1.04))
+    amb = np.clip(d / Ld, 0.4, 2.2) ** 0.2 * [0.935, 0.976, 1.195] * (key @ G) * (0.42 + 0.35 * Ld / Lb)
+    u = float(np.clip((key @ G - 0.55) / 0.40, 0, 1))  # 0 at night, 1 by day
+    mix = lambda n, m: tuple(float(x) for x in np.array(n) + (np.array(m) - n) * u)
+    t = lambda v: tuple(round(float(x), 3) for x in v)
+    return {**dict(sun=sun, key=t(key), sky=t(amb * [1.25, 1.22, 1.13]), skydir=(-0.2, 0.1, -1), amb=t(amb), dark=t(amb * [0.69, 0.73, 0.78]), rim=t(255 * hue / hue.max() * mix((0.84,) * 3, (1,) * 3)),
+                   rimdir=(-1.2 * sun[0], -0.6, 2.6), ink=mix((14, 16, 30), (42, 34, 48)), inklit=mix((32, 36, 56), (96, 58, 46)), inkgreen=mix((14, 28, 36), (35, 58, 44)), fol=t(hue**0.4), leafrnd=0.5, leafrim=False), **more}  # fmt: skip
 
 
 class Scene:

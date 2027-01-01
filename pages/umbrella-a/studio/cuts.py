@@ -2,6 +2,7 @@
 22 seconds, six cuts, three paintings. The song goes at 96: a beat is 15 frames, a bar 60. Every step of both of them falls on a beat."""
 
 import people
+import recipes
 from cast import DOOR, SHAFT, SILL, boy, bus, granny, post, umbrella, R as WIDE_
 from fx import rain, strokes
 from geo import T
@@ -134,13 +135,14 @@ class Stop(Rain):
 class C01(Stop):
     """she waits, and looks down the road"""
 
-    LOOK = (1205, 536, 1.74)
+    LOOK = (1175, 536, 1.74)
+    MOVE = [(0, (960, 540, 1.0)), (60, (945, 530, 1.035))]
     CAST, LAYERS = (granny, post, umbrella), ("post", "granny umbrella")
 
     def play(s, st, f):
         lean = up(f, 13, 25) - 0.5 * up(f, 44, 54)
-        p = dict(STAND, at=(0.10, 0, 0), turn=(0, 0, -34), torso=(3 + 7 * lean + breath(f / 24), 0, -8 * lean), head=(4 - 4 * up(f, 10, 18), 3 * lean, 10 - 32 * up(f, 10, 20)),
-                 hips=(0, -0.02 * lean, 0), look=(-0.6 * up(f, 8, 12), 0.1), eyes=blink(f, 9, 40), brow=-0.3 * up(f, 20, 30) * (1 - up(f, 44, 48)), smile=0.1 + 0.8 * up(f, 44, 52), wide=0.4 * up(f, 42, 46))
+        p = dict(STAND, at=(0.10, 0, 0), turn=(0, 0, -34), torso=(3 + 17 * lean + breath(f / 24), 0, -10 * lean), head=(4 - 4 * up(f, 10, 18), 3 * lean, 10 - 32 * up(f, 10, 20)),
+                 hips=(-0.01 * lean, -0.035 * lean, 0), look=(-0.6 * up(f, 8, 12), 0.1), eyes=blink(f, 9, 40), brow=-0.3 * up(f, 20, 30) * (1 - up(f, 44, 48)), smile=0.1 + 0.8 * up(f, 44, 52), wide=0.4 * up(f, 42, 46))
         p = add(p, hand_R=(0.03, -0.05 * lean, 0.02 * lean))
         st.pose("post", dict(at=s.POST))
         st.pose("granny", s.alone(st, f, p, tilt=(-11 - 3 * lean, -3 * lean, 0)))
@@ -152,7 +154,7 @@ class C01(Stop):
         if u:
             x = np.linspace(0, 1, W, dtype=np.float32)[None, :, None]
             y = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
-            a = screen(a, np.float32((1.0, 0.86, 0.58)) * 0.34 * u * np.clip(1 - x * 1.5, 0, 1) ** 2 * np.exp(-(((y - 0.66) / 0.26) ** 2)))
+            a = screen(a, np.float32((1.0, 0.86, 0.58)) * 0.62 * u * np.clip(1 - x * 1.7, 0, 1) ** 1.6 * np.exp(-(((y - 0.74) / 0.20) ** 2)))
         return a
 
 
@@ -311,16 +313,30 @@ class C05(Close):
 class C06(Pair):
     """home"""
 
-    PIC, HORIZON = "home", 560
-    AT, M = (960, 985), 430
-    FLOOR = (0.70, 1.0)
+    PIC, HORIZON = "home", 645  # measured on the door of the painted house: 2 metres are 95 pixels there
+    AT, M, LOOK = (1215, 1000), 270, (985, 572, 1.15)  # on the right of the lane, so that the lit windows stay in sight
+    TINT = (0.78, 0.83, 0.92)  # later in the day
+    MOVE = [(0, (960, 540, 1.0)), (108, (935, 555, 1.05))]
+    FLOOR = (0.78, 1.0)
 
     def bare(s, f):
         return False
 
+    def under(s, a, f):
+        """smoke from the chimney, and the windows shine on a little into the dusk"""
+        x, y = s.seat(906, 478)
+        a = recipes.wisp(a, f, x, y, high=230, wide=30, tint=(0.95, 0.97, 1.0), op=0.55)
+        g = np.zeros((H, W), np.float32)
+        for q, w in ((932, 626), 1.0), ((1001, 645), 0.8):
+            u, v = s.seat(*q)
+            cv2.circle(g, (int(u), int(v)), 17, w, -1, cv2.LINE_AA)
+        g = 2.2 * cv2.GaussianBlur(g, (0, 0), 24) + 3.5 * cv2.GaussianBlur(g, (0, 0), 70)
+        return super().under(screen(a, np.float32((1.0, 0.62, 0.28)) * 0.62 * g[..., None].clip(0, 1)), f)
+
     def play(s, st, f):
-        way = T(0, -0.35 + 0.71 * f / 24, 0, rz=180)
+        d, a = 0.71 * f / 24, 9.0  # a little to the left, towards the door
+        way = T(-d * math.sin(math.radians(a)), -1.05 + d * math.cos(math.radians(a)), 0, rz=180 + a)
         near = up(f, 40, 66)
-        s.both(st, f, 4, way, hand=1.0, heading=180, wet=WET[3],
+        s.both(st, f, 4, way, hand=1.0, heading=180 + a, wet=WET[3],
                g=dict(head=(6 * near, 5 * near, 22 * near), smile=0.7, torso=(0, 2 * near, 0)),
                b=dict(head=(-6 * near, -7 * near, -16 * near), smile=0.7))  # fmt: skip

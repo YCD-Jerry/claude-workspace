@@ -150,7 +150,7 @@ class Watch(film.Hand):
             front = front / (np.linalg.norm(front) + 1e-9)
             feet = p.feet(p.W, p.now) if hasattr(p, "feet") else []
             s.seen = getattr(s, "seen", {})
-            s.seen.setdefault(n, {})[f] = (eye(J), float(front @ right), float(front @ ahead), eye(np.array([q for q, _ in feet])) if feet else None, [d for _, d in feet])
+            s.seen.setdefault(n, {})[f] = (eye(J), float(front @ right), float(front @ ahead), st.px(np.array([q for q, _ in feet]))[:, :2] if feet else None, [d for _, d in feet])
 
 
 def watch(c):

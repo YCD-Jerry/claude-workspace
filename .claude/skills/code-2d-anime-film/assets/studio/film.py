@@ -218,6 +218,8 @@ def page(P, w, cols, out, crop=None):
     """pictures on one page, each with its name. crop: only this part of them, x, y, width, height"""
     q = []
     x, y, cw, ch = crop or (0, 0, W, H)
+    if ch > cw:  # a film for phones
+        w, cols = w // 2, cols * 2
     for p in P:
         h, name = w * ch // cw, os.path.basename(p)[:-4] if "/look/" in p else p.split("frames/")[1][:-4]
         a = cv2.resize(cv2.imread(p)[max(y, 0) : y + ch, max(x, 0) : x + cw], (w, h), interpolation=cv2.INTER_AREA if w < cw else cv2.INTER_CUBIC)

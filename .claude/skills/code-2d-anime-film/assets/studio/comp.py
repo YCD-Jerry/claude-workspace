@@ -329,7 +329,7 @@ def cover(a, g, xs, ys, foot, kind="grass", blade=26, seed=3, t=None, to=1):
         return a
     turf = g
     if (foot - ys).min() < 3 * blade:  # so near the edge the blades would take their colour from the sky
-        p, q = max(int(ys.min()) - 3 * blade - 40, 0), min(int(ys.max()) + 60, h)
+        p, q = max(int(ys.min() - 3 * blade) - 40, 0), min(int(ys.max()) + 60, h)
         turf = g.copy()
         turf[p:q] = below(g, xs, ys, top=p, end=q)
     m = _blades(xs.tobytes(), foot.tobytes(), seed, blade, 1.2, lean=0.45, thick=blade * 0.12, w=w, h=h)

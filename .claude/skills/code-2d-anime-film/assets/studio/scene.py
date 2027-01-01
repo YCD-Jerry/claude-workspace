@@ -1,19 +1,21 @@
-"""A cut said in a few lines: which painting, where the camera stands, who is there, what they do. All that every cut needs besides is done here: the run-up of the
-physics, drawings of their own for everybody, the shadows and the grass round their feet, wind, a slow move of the lens, bloom.
+"""A film said in places and cuts. A place is a painting measured once: where its horizon lies, where the ground is, how long a metre is there. A cut says how near it
+looks, who is there and what they do. All that every cut needs besides is done here: the run-up of the physics, drawings of their own for everybody, shadows that follow
+the light, the grass round their feet, wind, a slow move of the lens, bloom.
 
-  from scene import *                            also brings cut, cel, bg, kept, Stage, LIGHT, motion.py and comp.py
+  from scene import *                                 also brings cut, cel, bg, kept, Stage, LIGHT, motion.py and comp.py
+  class Hill(Scene):                                  a place. Its pixels are those of film.py grid hill, in every cut of it
+      PIC, HORIZON, GROUND = "hill", 700, "grass"
+      AT, M = (900, 905), 420                         the world's origin lies on this pixel, and one metre there is 420 pixels long
+      CAST = fox, robin                               makers from cast.py
   @cut("c02", 72)
-  class C02(Scene):
+  class C02(Hill):
       '''it comes running and stops short'''
-      PIC, LOOK = "hill", (1130, 420, 1.42)      the painting, and the part of it: centre x, y, how many times larger. Left out: all of it
-      AT, M = (900, 905), 620                    the set: the world's origin stands on this pixel, and one unit there is 620 pixels long
-      CAST = fox, robin                          makers from cast.py
-      GROUND = "grass"
-      def play(s, st, f):                        everybody's pose at frame f; it begins at -24, so that cloth and tails are already moving
+      LOOK = (1130, 720, 1.5)                         one and a half times as near, round this pixel. Left out: all of the painting. Who stands at (1, 2) stands on the same tuft in every cut
+      def play(s, st, f):                             everybody's pose at frame f; it begins at -24, so that cloth and tails are already moving
           st.pose("fox", gait(f / 24, "trot", .42, heading=90, stop=1, to=(0, 0, 0)))
           st.pose("robin", dict(at=tuple(st.at(*st.cast["fox"].crown, "fox")), turn=(0, 0, -82), **perk(f)))
 
-Everything else has a value below; a cut names only what is different in it. What the film has in common goes into a class of its own, class Night(Scene): SUN, TINT = ..
+Everything else has a value below; a cut names only what is different in it. class Night(Hill): SUN, TINT = LIGHT["night"], (.28, .36, .6) is the same hill by moonlight.
 under() between() over() lay smoke, rain, a lamp, lettering behind everybody, behind one layer, in front of all. A cut that fits into none of this is written out with cels()
 and shoot(), like cuts.py of the sample."""
 
@@ -33,22 +35,26 @@ def picture(name, w, look, blur, tint):
     """a painting as a cut sees it, before anything moves in it"""
     a = bg(name, w, H)
     a = a * np.float32(tint) if tint else a
-    a = view(a, *look, w=w) if look else a
+    a = view(a, *look, w=w) if look != (w / 2, H / 2, 1.0) else a
     return (cv2.GaussianBlur(a, (0, 0), blur) if blur else a).astype(np.float32)
 
 
 class Scene:
-    PIC, LOOK, BLUR, TINT = None, None, 0.0, None  # TINT: times the painting. One of the day times (.26, .33, .58) is the same place by moonlight
-    AT, M, LENS, DOWN = (W / 2, 0.82 * H), 0.27 * W, 50, 4  # DOWN: degrees the ground is looked down upon
-    FACE = None  # ("fox", 40, (960, 430)) instead of AT: at frame 40 the fox has its head on this pixel. For close-ups
-    SUN = LIGHT["noon"]
+    # the place, in pixels of the painting
+    PIC, HORIZON, DOWN = None, None, 4  # HORIZON: how high the eye of the painter is: where level ground would end. Or DOWN: degrees the ground is looked down upon
+    AT, M, LENS = (W / 2, 0.82 * H), 0.27 * W, 50
+    GROUND, EDGE, BLADE = "floor", None, 20  # floor, grass or snow. EDGE: where the ground ends, ((x, y), ..), if that is not the horizon: a hill. All stand parallel to it
+    WIDE = W  # bg() width of a painting that is wider than the frame, for LOOK and MOVE to travel over
+    TINT, SUN, DARK = None, LIGHT["noon"], 0.42  # TINT: times the painting. DARK: how dark the shadows are
+    WIND = (-0.9, 0.3, 0.0)
+    # the cut
+    LOOK, FACE = None, None  # FACE: ("fox", 40, (960, 430), 4): four times as near, and at frame 40 the head of the fox lies on this pixel of the picture
+    BLUR, SOFT = 0.0, {}  # pixels out of focus: the painting, and {layer: pixels}
     CAST = ()
     LAYERS = ()  # far to near. "fox robin" in one string: they touch, and are drawn together. Left out: each by itself, the nearer in front
     FLY = ()  # layers with no ground under them: no shadow, no grass
-    GROUND, EDGE, BLADE, DARK = "floor", None, 26, 0.42  # floor, grass or snow. EDGE: where the ground ends, ((x, y), ..) off film.py grid; all stand parallel to it. Left out: the horizon
-    WIND, PRE, ON = (-0.9, 0.3, 0.0), 24, 2  # ON: frames to a drawing. 1 for what is very fast
-    WIDE, MOVE = W, ()  # MOVE: [(frame, (centre x, y, times larger)), ..] the lens over the finished picture. WIDE: a set that is wider than the frame, like its painting, for MOVE to travel over
-    SOFT = {}  # {layer: pixels out of focus}
+    MOVE = ()  # [(frame, (centre x, y, times larger)), ..]: the lens goes over the finished picture
+    PRE, ON = 24, 2  # frames before the cut, frames to a drawing: 1 for what is very fast
 
     def play(s, st, f):
         """everybody's pose at frame f"""
@@ -60,30 +66,55 @@ class Scene:
         """False while a layer is not there"""
         return True
 
+    def floor(s, x, y):
+        """how high the ground is there: a step, a roof"""
+        return 0.0
+
     # the set ---------------------------------------------------------------------------------------
     def set(s):
         """the stage with everybody on it. More of a set: st = super().set(); st.add("cart", cart()); return st"""
         cast = type(s).CAST
         st = s.st = Stage(*[make() for make in (cast if isinstance(cast, (tuple, list)) else (cast,))], res=(s.WIDE, H))
-        s.aim(st)
         if s.FACE:
-            n, s.f, to = s.FACE
+            n, s.f, to, z = s.FACE
+            s.near = (s.WIDE / 2, H / 2, 1.0)
+            s.aim(st)
             s.play(st, s.f)
             p = st.cast[n]
-            crown = getattr(p, "crown", None) or ("head" if "head" in p.W else next(iter(p.W)), (0, 0, 0))
-            x, y = st.px(st.at(*crown, p))[0, :2]
-            s.AT = s.AT[0] + to[0] - x, s.AT[1] + to[1] - y
-            s.aim(st)
+            x, y = st.px(st.at(*(getattr(p, "crown", None) or ("head" if "head" in p.W else next(iter(p.W)), (0, 0, 0))), p))[0, :2]
+            s.near = x - (to[0] - s.WIDE / 2) / z, y - (to[1] - H / 2) / z, float(z)
+        s.aim(st)
         return st
 
     def aim(s, st):
-        st.aim(s.AT, s.M, s.LENS * W / s.WIDE, s.DOWN)
+        z = s.nearness()[2]
+        st.aim(s.seat(*s.AT), s.M * z, s.LENS * z * W / s.WIDE, s.down())
+
+    def nearness(s):
+        """centre x, y and times larger: the part of the painting that is the picture"""
+        if s.FACE and not hasattr(s, "near"):
+            s.near = tuple(kept(s.name, "set")["near"])
+        return s.near if s.FACE else tuple(map(float, s.LOOK or (s.WIDE / 2, H / 2, 1)))
+
+    def seat(s, x, y):
+        """a pixel of the painting -> where it lies in the picture"""
+        a, b, z = s.nearness()
+        return (x - a) * z + s.WIDE / 2, (y - b) * z + H / 2
+
+    def down(s):
+        return s.DOWN if s.HORIZON is None else math.degrees(math.atan2(s.AT[1] - s.HORIZON, W * s.LENS / 36))
 
     def px(s, x, y=0.0, z=0.0):
-        """a place of the set -> its pixel, in under() and over()"""
-        at, a, d = kept(s.name, "set")["at"] if s.FACE else s.AT, math.radians(s.DOWN), W * s.LENS / 36 / s.M
-        k = s.M * d / (d + y * math.cos(a) - z * math.sin(a))
-        return at[0] + x * k, at[1] - (y * math.sin(a) + z * math.cos(a)) * k
+        """a place of the world -> its pixel in the picture, for under() and over()"""
+        a, d, (u, v), m = math.radians(s.down()), W * s.LENS / 36 / s.M, s.seat(*s.AT), s.M * s.nearness()[2]
+        k = m * d / (d + y * math.cos(a) - z * math.sin(a))
+        return u + x * k, v - (y * math.sin(a) + z * math.cos(a)) * k
+
+    def on(s, x, y):
+        """a pixel of the painting, on the ground -> that place in the world: at=s.on(1320, 760)"""
+        a, d, q = math.radians(s.down()), W * s.LENS / 36 / s.M, (s.AT[1] - y) / s.M
+        b = q * d / (d * math.sin(a) - q * math.cos(a))
+        return (x - s.AT[0]) / s.M * (d + b * math.cos(a)) / d, b, 0.0
 
     def note(s, name, P):
         """in play(): remembers where a place of the world is in the picture, a mouth, a lamp: s.note("lamp", st.at("hand", p, "girl"))"""
@@ -116,15 +147,15 @@ class Scene:
             st.show()
         h.keep("feet", feet)
         h.keep("notes", {k: {f: p for f, p in v.items() if f >= 0} for k, v in s.notes.items()})
-        h.keep("set", dict(at=s.AT))
-
-    def floor(s, x, y):
-        """how high the ground is there: a step, a roof"""
-        return 0.0
+        h.keep("set", dict(near=s.nearness()))
 
     # shooting --------------------------------------------------------------------------------------
     def back(s, f):
-        a = picture(s.PIC, s.WIDE, s.LOOK, s.BLUR, s.TINT)
+        """the painting as the cut sees it, with the wind in its grass"""
+        x, y, z = s.nearness()
+        if s.FACE:  # a close-up of somebody at the edge: the painting stays inside itself, out of focus nobody sees that
+            x, y = (min(max(v, q / 2 / z), q - q / 2 / z) for v, q in ((x, s.WIDE), (y, H)))
+        a = picture(s.PIC, s.WIDE, (x, y, z), s.BLUR, s.TINT)
         if s.GROUND != "grass":
             return a
         xs, ys = s.edge()
@@ -134,11 +165,10 @@ class Scene:
     to = property(lambda s: 1 if s.WIND[0] > 0 else -1)
 
     def edge(s):
-        """where the ground ends: xs, ys"""
-        if s.EDGE:
-            return np.array(s.EDGE, float).T
-        y = s.AT[1] if not s.FACE else kept(s.name, "set")["at"][1]
-        return np.array([0.0, s.WIDE]), np.full(2, max(y - math.tan(math.radians(s.DOWN)) * W * s.LENS / 36, -200.0))
+        """where the ground ends, in the picture: xs, ys"""
+        y = s.AT[1] - math.tan(math.radians(s.down())) * W * s.LENS / 36
+        P = np.array([s.seat(*p) for p in s.EDGE or ((0, y), (s.WIDE, y))]).T
+        return P[0], np.maximum(P[1], -200.0)
 
     def layer(s, name, f):
         C, A = cel(s.name, name, f // s.ON, s.WIDE, H)
@@ -161,20 +191,22 @@ class Scene:
         return a
 
     def shoot(s, f):
-        d, (xs, ys) = f - f % s.ON, s.edge()
+        d, (xs, ys), snow = f - f % s.ON, s.edge(), s.GROUND == "snow"
         L = [(name, *q[str(d)]) for name, q in kept(s.name, "feet").items() if str(d) in q]
         L = L if s.LAYERS else sorted(L, key=lambda q: -q[3])
+        x, y, z = s.SUN["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
+        lean, flat = max(min(-0.85 * x / z, 1.5), -1.5), math.copysign(max(0.12, min(abs(y / z), 2.5) * math.sin(math.radians(s.down() + 6))), y)
         a = g = s.under(s.back(f), f)
         out = []
         for name, x, y, _ in L:  # all the shadows first: they fall on the ground, not on those who stand there
             C, A = s.layer(name, f)
             foot = None if name in s.FLY else np.maximum(ys + y - np.interp(x, xs, ys), ys + 7.0 * (s.EDGE is not None))
-            g = g if foot is None else shade(g, A, xs, ys, foot, s.DARK if s.GROUND != "snow" else 0.75, tint=(0.60, 0.70, 0.92) if s.GROUND == "snow" else (0, 0, 0))
+            g = g if foot is None else shade(g, A, xs, ys, foot, 0.75 if snow else s.DARK, lean, flat, (0.60, 0.70, 0.92) if snow else (0, 0, 0))
             out.append((name, C, A, foot))
         a = g
         for i, (name, C, A, foot) in enumerate(out):
             a = over(s.between(a, name, f), C, A)
-            a = a if foot is None else cover(a, g, xs, ys, foot, s.GROUND, s.BLADE, 3 + i, f / 24, s.to)
+            a = a if foot is None else cover(a, g, xs, ys, foot, s.GROUND, s.BLADE * s.nearness()[2] ** 0.8, 3 + i, f / 24, s.to)
         a = s.over(a, f)
         if s.MOVE or s.WIDE != W:
             a = view(a, *(path(s.MOVE, f) if s.MOVE else (s.WIDE / 2, H / 2, 1.0)))

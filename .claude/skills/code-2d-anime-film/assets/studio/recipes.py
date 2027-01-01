@@ -2,12 +2,12 @@
 
   python recipes.py [name ..]      draws them over the sample's paintings -> work/look/recipes.png
 
-Pixels of a 1920 x 1080 frame, a is the picture so far, f the frame. A cut runs its simulation once and keeps p.draw(..) of every second frame."""
+a is the picture so far, f the frame. The places are those of a frame of 1920 x 1080: give your own. A cut runs its simulation once and keeps p.draw(..) of every second frame."""
 
 import functools, math, os, sys
 import cv2, numpy as np
 import fx
-from comp import R, Track, beams, bloom, over, patch, screen, shadow, sm, streaks, view
+from comp import H, R, W, Track, beams, bloom, over, patch, screen, shadow, sm, streaks, view
 from film import bg
 from light import halo, lamplight, pool, strokes
 
@@ -125,7 +125,7 @@ def soil(a, f, x0=560, x1=1360, y=250):
 def gust(a, f):
     """wind: a few long lines, some with a loop, and leaves that go the same way. two seconds of it, not a whole cut"""
     t = f // 2 / 12
-    L = fx.Leaves(60, 5, (0, -200, 1920, 1080), (14, 34), (10, 90), (420, 760))
+    L = fx.Leaves(60, 5, (0, -200, W, H), (14, 34), (10, 90), (420, 760))
     a = over(a, *fx.windlines(t, 11, 3, speed=2400, length=(600, 1200), wd=5, op=0.9))
     return over(a, *L.draw(t, wrap=True))
 
@@ -137,7 +137,7 @@ def rain(a, f):
     a = (a * 0.45 + g * 0.55) * np.float32([0.62, 0.70, 0.78])
     return over(
         over(a, *fx.ripples(t, [(300 + i * 170 % 1500, 900 + i * 53 % 160, i * 0.21 % 1.6, 0.8) for i in range(14)])),
-        *fx.rain(t, floor=(760, 1080)),
+        *fx.rain(t, floor=(0.7 * H, H)),
     )
 
 
@@ -155,7 +155,7 @@ def campfire(a, f, x=960, y=930):
         a = over(a, *fx.jet(x + d, y + 6, d * 0.003, -1, 210 * z, 46 * z, 15 * z, t + d, seed=d))
     E = fx.embers(t, x, y - 60, 46)
     a = screen(a, E + cv2.GaussianBlur(E, (0, 0), 7) * 1.4)
-    m = np.zeros((1080, 1920), np.float32)
+    m = np.zeros(a.shape[:2], np.float32)
     for u, v, q, w in ((-96, 26, 60, -2), (96, 26, -60, -2), (-80, 34, 84, 36)):
         cv2.line(m, (x + u, y + v), (x + q, y + w), 1, 26, cv2.LINE_AA)
     return bloom(over(a, np.float32([0.20, 0.12, 0.11]), m), 0.8, 0.3)
@@ -163,12 +163,12 @@ def campfire(a, f, x=960, y=930):
 
 def lantern(a, f, x=1180, y=600, r=30):
     """a lamp in the dark: nearly white itself, light on the ground below, warm air round it, breathing a little. For a glowing part of a character take film.glow() in place of m"""
-    m = np.zeros((1080, 1920), np.float32)
+    m = np.zeros(a.shape[:2], np.float32)
     cv2.ellipse(m, (x, y), (r, int(r * 1.35)), 0, 0, 360, 1, -1, cv2.LINE_AA)
     k = 1 + 0.05 * math.sin(f * 0.7) * math.sin(f * 0.23)
     p = pool(x, y + 330, 640, f / 24, 2.2, brush=strokes(a)) * grass(a)
     a = lamplight(a * NIGHT, 0.7 * k * p, own=a)
-    pole = np.zeros((1080, 1920), np.float32)
+    pole = np.zeros(a.shape[:2], np.float32)
     cv2.polylines(
         pole, [np.int32([(x + 72, 1010), (x + 66, y - 110), (x + 40, y - 134), (x, y - 122), (x, y - r)])], False, 1, 7, cv2.LINE_AA
     )
@@ -177,7 +177,7 @@ def lantern(a, f, x=1180, y=600, r=30):
 
 
 def fireflies(a, f):
-    return screen(a * NIGHT, fx.fireflies(f // 2 / 12, 40, (0, 380, 1920, 1040), (3.0, 7.0)))
+    return screen(a * NIGHT, fx.fireflies(f // 2 / 12, 40, (0, 0.35 * H, W, 0.96 * H), (3.0, 7.0)))
 
 
 def sunbeams(a, f):
@@ -203,11 +203,11 @@ def track(**k):
 def alongside(a, f, C=None, A=None, foot=850, pace=2450, slope=0.05):
     """the camera runs beside an animal: the land behind it drifts, the ground tears past under its feet, the grass at the lens faster still.
     C, A: its cel, running on the spot: dict(gait(t, "run", size, heading=90), at=(0, 0, 0)). pace: its speed in units a second times the pixels of a unit"""
-    gone, edge = pace * f / 24, foot - 36 - slope * 960
+    gone, edge = pace * f / 24, foot - 36 - slope * W / 2
     a = cv2.GaussianBlur(view(a, 760 + 9 * f, 470, 1.5), (0, 0), 5, sigmaY=3)
     a = track()(a, gone, edge, 1.5, slope)
     if A is not None:
-        s = shadow(A, foot + 6, 1.0, 0.10, 6) * (np.arange(1080)[:, None] > edge + slope * np.arange(1920) + 8)
+        s = shadow(A, foot + 6, 1.0, 0.10, 6) * (np.arange(len(a))[:, None] > edge + slope * np.arange(a.shape[1]) + 8)
         a = over(a * (1 - 0.42 * s[..., None]), C, A)
         a = track(seed=8, blade=40)(a, gone + 700, edge + 34, 1.5, slope)
     return track(blur=121, seed=11, blade=60, thick=6.0)(a, gone * 1.9, foot + 160, 3.0, slope)
@@ -219,7 +219,7 @@ def lake(a, f, C=None, A=None, y=600, foot=886, sun=1450, rings=()):
     t = f // 2 / 12
     a = fx.water(a, y, t, sun=sun)
     if A is not None:
-        a = over(over(a, *fx.mirror(C, A, foot, t)), C, A * np.clip((foot - np.arange(1080)[:, None]) / 2, 0, 1))
+        a = over(over(a, *fx.mirror(C, A, foot, t)), C, A * np.clip((foot - np.arange(len(a))[:, None]) / 2, 0, 1))
     return over(a, *fx.ripples(t, list(rings))) if len(rings) else a
 
 

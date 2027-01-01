@@ -63,7 +63,8 @@ class Hang:
 
     def __init__(s, name, pup, joint, P, skin, pin=1, wrap=False, stiff=0.0, air=2.0, hits=(), loose=0.92, fall=1.0):
         s.form = P if callable(P) else None
-        P = np.asarray(P({}) if callable(P) else P, float)
+        P = P({}) if callable(P) else P
+        P = np.asarray(P[0] if isinstance(P, tuple) else P, float)
         s.name, s.pup, s.joint, s.skin, s.air, s.hits, s.shape, s.loose, s.fall, s.cut = (
             name,
             pup,
@@ -112,7 +113,9 @@ class Hang:
 
     def step(s, W, h, g, wind, t, sub, unit_):
         if s.form:
-            s.X = np.asarray(s.form(s.pup.now or {}), float).reshape(-1, 3)
+            X = s.form(s.pup.now or {})  # the points, or the points and how stiff each of them is in this pose
+            X, s.st = X if isinstance(X, tuple) else (X, s.st)
+            s.X = np.asarray(X, float).reshape(-1, 3)
         X = (s.X[0] + (s.X - s.X[0]) * s.short) @ W[:3, :3].T + W[:3, 3]
         size = np.linalg.norm(W[:3, 0])  # of a puppet whose joints are drawn larger or smaller
         if s.P is None:

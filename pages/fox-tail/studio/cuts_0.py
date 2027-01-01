@@ -169,6 +169,9 @@ class Scene:
             p = st.cast[n]
             for T in p.W.values():
                 v += [T[:3, 3] * s.M, T[:3, :3] * 0.2 * s.M]
+            if "root" in p.W:  # a foot that is lifted while the body stands still: no joint shows that either
+                for *q, lean in (p.now or {}).get("paws") or ():
+                    v += [p.W["root"][:3, :3] @ q * s.M, [lean * 0.3]]
             for k, x in sorted((p.now or {}).items()):  # eyes, brows, clothes: all that no joint shows
                 if k not in p.W and k not in ("at", "turn", "z", "paws") and isinstance(x, (int, float, np.number, tuple, list, np.ndarray)):
                     try:

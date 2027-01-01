@@ -147,7 +147,7 @@ class C905(Morning):
 
 @cut("c906", 216)
 class C906(Beside, Tail):
-    """the red tail. It tucks it in, and pats it. The fox is asleep, of course"""
+    """the red tail. It tucks it in, and pats it. The fox holds its breath, lets it go, and is asleep again the moment the lamb looks"""
 
     PIC, SUN, SNOWY = "treedawn", DAWN, True
     AIR, DARK = (-0.2, 0.1, 0), 0.36
@@ -155,6 +155,7 @@ class C906(Beside, Tail):
     ROWS = (("far", ("big", "lank"), 2.2, 60), ("kid", ("kid",), -0.07), ("lamb", ("lamb",), -0.10))
     PUSH = (66, 86, 106)
     PAT = (134, 146)
+    SIGH, LOOKS = 148, 182
     LENSMOVE = [(0, (960, 540, 1.0)), (215, (930, 560, 1.08))]
 
     @staticmethod
@@ -166,10 +167,11 @@ class C906(Beside, Tail):
         a, b, c = s.PUSH
         out = 1.35 * path([(0, [1]), (a, [1]), (a + 9, [0.66]), (b, [0.66]), (b + 9, [0.30]), (c, [0.30]), (c + 10, [0.0]), (216, [0.0])], f)[0]
         peek = path([(0, [0.35]), (18, [0.35]), (22, [0]), (216, [0])], f)[0]
-        glad = f > 176
-        k = asleep(s.sleeper(), f)
-        k = add(k, z=0.004 * math.sin(f * 1.3) * (20 < f < 60))
-        q = worn(k, out=float(out), eyes=0.0 if glad else float(peek), glad=1 if glad else 0, brow=-0.7 * float(sm(18, 26, f)), tear=float(sm(184, 212, f)), look=(-0.6, 0))
+        sigh = path([(0, [0]), (s.SIGH, [0]), (s.SIGH + 9, [0.050]), (s.SIGH + 13, [0.050]), (s.SIGH + 27, [-0.008]), (s.SIGH + 33, [0]), (216, [0])], f)[0]
+        ease_up = float(sm(s.SIGH + 11, s.SIGH + 20, f) * (1 - sm(s.LOOKS, s.LOOKS + 3, f)))
+        k = s.sleeper()
+        k = add(k, z=0.014 * breath(f / 24) * float(1 - sm(16, 22, f)) + 0.004 * math.sin(f * 1.3) * (20 < f < 60) + float(sigh))
+        q = worn(k, out=float(out), eyes=float(peek), brow=-0.7 * float(sm(18, 26, f)) * (1 - ease_up), look=(-0.6, 0))
         x0 = -0.655
         go = gait(f / 24, "walk", 0.31, heading=84, stop=(a - 16) / 24, to=(x0, -0.10, 0))
         low = path([(0, [0.15]), (a - 20, [0.2]), (a - 6, [1]), (c + 12, [1]), (c + 24, [0.35]), (166, [0.35]), (180, [0]), (216, [0])], f)[0]
@@ -187,12 +189,21 @@ class C906(Beside, Tail):
         return dict(kid=q, lamb=dict(l, eyes=blink(f, 60, 122, 190)), **s.far())
 
     def over(s, a, f):
+        p = fx.Plume(5)
+        for i in range(f + 1):
+            if s.SIGH + 13 <= i < s.SIGH + 24:  # out of its nose, in the cold
+                p.emit(2, 1664, 832, 190 - 11 * (i - s.SIGH - 13), 30, (8, 20), (0.4, 1.0), 7, 6, 3.0, 2.0, -16, 0, i / 24, 0.45)
+            p.step(1 / 24, -10)
+        q = p.draw(f // 2 / 12)
+        if q:
+            C, A = fx.smoke(q, [(1.0, 0.95, 0.94), (0.98, 0.90, 0.92), (0.93, 0.84, 0.90), (0.88, 0.79, 0.88)], soft=7.0, calm=0.7)
+            a = over(a, C, A, 0.6)
         return flakes(a, f, n=30, wind=-14, op=0.6, tone=(1.0, 0.97, 0.94))
 
 
 @cut("c907", 168)
 class C907(Morning):
-    """the lamb lies down where it always does"""
+    """the lamb lies down where it always does. Only when its eyes are shut does the fox smile"""
 
     AT, M, DOWN = (1010, 985), 1300, 5
     LOOK, BLUR = (1010, 700, 1.9), 4.4
@@ -210,7 +221,7 @@ class C907(Morning):
         u = ease((f - s.LIE) / 20)
         l = change(a, b, u)
         shut = ease((f - s.LIE - 24) / 10)
-        return dict(kid=worn(k, glad=1 if f > 84 else 0, eyes=0.0, brow=-0.5 * float(1 - smile), tear=float(sm(96, 150, f))), lamb=dict(add(l, z=0.010 * breath(f / 24) * u), eyes=float(1 - shut)), big=stay("sleep", 1.25, 2.4, -96))
+        return dict(kid=worn(k, glad=1 if f > 84 else 0, eyes=0.0, brow=-0.7 * float(1 - smile), tear=float(sm(96, 150, f))), lamb=dict(add(l, z=0.010 * breath(f / 24) * u), eyes=float(1 - shut)), big=stay("sleep", 1.25, 2.4, -96))
 
 
 # 10 -----------------------------------------------------------------------------------------------------

@@ -476,7 +476,7 @@ class C603(Cold):
     AT, M, DOWN = (1290, 600), 360, 50
     LOOK, BLUR, SKYLINE = (1296, 862, 2.7), 1.2, -900
     WHO = (wolf1, wolf2, wolf3, kid, hide)
-    ROWS = (("w2", ("wolf2",), 0.70), ("hide", ("hide",), 0.34, 60), ("kid", ("kid",), -0.12), ("w1", ("wolf1",), -0.24), ("w3", ("wolf3",), -1.30))
+    ROWS = (("w2", ("wolf2",), 0.70), ("hide", ("hide",), 0.02, 60), ("kid", ("kid",), -0.12), ("w1", ("wolf1",), -0.24), ("w3", ("wolf3",), -1.30))
     SINK = 5
 
     def ground(s, dy=0.0):
@@ -522,14 +522,16 @@ class C603(Cold):
         # the fox has shut its eyes and waits for the bite: it does not see what they see
         k = stay("stand", -1.34, -0.10, 86, neck=(14, 0, 0), head=(4, 0, 0), z=-0.03 + 0.007 * math.sin(f * 2.6))
         q["kid"] = dict(k, ribs=1.0, eyes=float(path([(0, [0.85]), (10, [0.85]), (14, [0]), (120, [0])], f)[0]), brow=0.8, ears=0.9, up=-34.0, jaw=0.22)
-        q["hide"] = s.thrown(-0.80, 0.42)
+        q["hide"] = s.thrown(-0.50, 0.04)
         return q
 
     def under(s, a, f):
         return a * (1 - s.giants(f)[..., None] * np.float32([0.60, 0.55, 0.42]))
 
     def plant(s, a, C, A, y, f, name=""):
-        k = float((s.giants(f, 70.0) * A).sum() / max(1.0, A.sum()))  # how much of it stands in that shadow
+        if getattr(s, "now", (None,))[0] != f:
+            s.now = (f, s.giants(f, 70.0))
+        k = float((s.now[1] * A).sum() / max(1.0, A.sum()))  # how much of it stands in that shadow
         return super().plant(a, C * (1 - 0.42 * float(sm(0.1, 0.6, k))), A, y, f, name)
 
 

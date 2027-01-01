@@ -1,0 +1,244 @@
+"""In town, and the way back."""
+
+from cast import OLD, boxes, dad, ghost, girl, letter, mark, paper, post, rail, ribbon, suitcase
+from cuts_b import Deck
+from places import *
+
+@cut("c1", 120)
+class C1(Hall):
+    """he comes home from work, tired, and is nearly past: red?"""
+    CAST, LAYERS = (boxes, letter, dad), ("boxes letter dad",)
+    FLY = ()
+    LOOK = (900, 590, 1.22)
+    MOVE = [(0, (960, 540, 1.0)), (60, (960, 540, 1.0)), (96, (1030, 440, 1.30)), (120, (1030, 438, 1.33))]
+    WALL = 0.62
+
+    def set(s):
+        return super().set()
+
+    def play(s, st, f):
+        t = f / 24
+        st.pose("boxes", dict(at=(0.25, s.WALL, 0.10)))
+        slot = np.array([0.25 + 0.205, s.WALL - 0.15, 0.10 + 0.95 + 0.33 + 0.075])
+        stop = (0.30, 0, 0)
+        p = gait(t, "walk", 1.74, speed=0.92, heading=90, stop=2.15, to=stop, swing=0.6)
+        see = up(f, 50, 60)
+        p = add(p, torso=(9 * (1 - see), 0, 0), head=(16 * (1 - see) + 4 * see, 0, -14 + 4 * see), bag=1, look=(0.35 * see, -0.2), smile=-0.35 * (1 - up(f, 92, 102)), eyes=min(blink(f, 30, 64), 0.72 + 0.28 * see), wide=0.55 * see * (1 - up(f, 88, 98)), brow=0.15 * see)
+        if f > 62:
+            p = change(p, dict(STAND, at=(0.34, 0.02, 0), turn=(0, 0, 128), bag=1, eyes=blink(f, 64), look=(0, 0.1), head=(4, 0, -30)), (f - 62) / 14, 1.74)
+        glad = up(f, 92, 102)
+        if f > 88:
+            p = change(p, dict(STAND, at=(0.34, 0.0, 0), turn=(0, 0, 62), bag=1, head=(20, 0, -16), look=(0, -0.5), smile=0.8, eyes=blink(f, 110), blush=0.3), (f - 88) / 14, 1.74)
+        st.pose("dad", p)
+        man = st.cast["dad"]
+        take = up(f, 66, 78)
+        hold = lerp(tuple(slot + [0.03, -0.16, 0.05]), (0.56, -0.36, 1.26), up(f, 84, 100))
+        p = reach(man, p, "R", hold, take, grip=0.6 * take)
+        if f > 94:
+            p = reach(man, p, "L", (0.72, -0.28, 1.24), up(f, 94, 104), grip=0.5)
+        st.pose("dad", p)
+        palm = np.array(st.at(*man.palm["R"], "dad"))
+        A = T(*(slot + [0, -0.035, -0.045])) @ rot(22, 0, 0) @ rot(0, 180, 0)  # it looks out of the slot, its red end hangs down
+        out = T(*(palm + [0.06, -0.03, 0.06]), rx=-60)
+        B = T(*(palm + [0.10, -0.03, 0.04]), rx=-20, rz=14)
+        M_ = A if f < 78 else between(A, out, up(f, 78, 86)) if f < 86 else between(out, B, up(f, 86, 100))
+        st.pose("letter", dict(M=M_))
+
+
+def fall_(f, z0, z1, f0, g=9.8):
+    """height of what drops at f0 from z0 to z1 and bounces twice; the frame it lands"""
+    t = max(f - f0, 0) / 24
+    T_ = math.sqrt(2 * (z0 - z1) / g)
+    if t < T_:
+        return z0 - g * t * t / 2
+    t, v = t - T_, 0.34 * g * T_
+    for _ in range(2):
+        if t < 2 * v / g:
+            return z1 + v * t - g * t * t / 2
+        t, v = t - 2 * v / g, v * 0.4
+    return z1
+
+
+KNEEL = dict(hips=(0, 0.0, -0.262), feet=((0.0, 0.17, 0.02, 84), (-0.02, -0.215, 0, 0)))  # on his left knee, the one near us; so his arm goes over her head, not before her face
+
+
+SH = 0.096  # from the end of the ribbon to the lip of the shell
+
+
+@cut("c2", 84)
+class C2(Flat):
+    """he opens it, tips it over: a shell drops out and draws a long red ribbon after it"""
+    CAST, LAYERS = (dad, ribbon, paper, letter), ("ribbon letter paper dad",)
+    LOOK = (1120, 600, 1.12)
+    DROP = 42
+
+    def play(s, st, f):
+        tip = up(f, 30, 42)
+        look = up(f, 42, 50)
+        p = dict(STAND, at=(0.62, 0, 0), turn=(0, 0, -66), torso=(6 + 4 * tip, 0, 0), head=(14 + 16 * look, 0, 12), look=(0.1, -0.5), eyes=blink(f, 12, 66), smile=0.4, mouth=0.25 * up(f, 46, 52), wide=0.5 * up(f, 46, 52))
+        man = st.cast["dad"]
+        E = np.array([0.06, -0.22, 1.30])
+        R = lerp((0.06 + 0.08, -0.12, 1.28), (0.20, -0.12, 1.37), tip)
+        tear = up(f, 8, 14) * (1 - up(f, 24, 30))
+        st.pose("dad", p)
+        p = reach(man, p, "R", tuple(np.array(R)), 1, grip=0.6)
+        p = reach(man, p, "L", lerp((0.19, -0.30, 1.27), (0.10 + 0.10 * up(f, 14, 22), -0.27, 1.38), tear), 1, grip=0.5)
+        st.pose("dad", p)
+        c_ = np.array(st.at(*man.palm["R"], "dad")) + lerp((-0.09, -0.06, 0.03), (-0.10, -0.06, 0.02), tip)
+        M_ = T(*c_, rx=-8, rz=-8, ry=lerp(0, -128, tip))
+        opened = f >= 20
+        st.pose("letter", GONE if opened else dict(M=M_))
+        st.pose("paper", dict(M=M_) if opened else GONE)
+        mouth = (M_ @ np.array([0, 0.002, LH / 2 - 0.02, 1]))[:3]
+        if f < s.DROP:
+            st.pose("ribbon", NONE)
+            return
+        z = fall_(f, mouth[2] - 0.02, SH, s.DROP)
+        L = TALL - SH
+        x = mouth[0] - 0.06 * up(f, 42, 54)
+        # the ribbon between them: taut while it falls, then the rest slides out and settles in loops
+        slack = up(f, 54, 66)
+        u = np.linspace(0, 1, 40)
+        span = mouth[2] - z
+        amp = 0.02 + 0.055 * slack
+        P = np.stack([mouth[0] + (x - mouth[0]) * u + amp * np.sin(u * 13 + f * 0.25 * (1 - 0.8 * slack)) * u * (1 - u) * 2.2, mouth[1] + 0.03 * np.sin(u * 9) * slack, mouth[2] - span * u], 1)
+        st.pose("ribbon", dict(line=[tuple(q) for q in P], shell=(0, 24 * math.sin(f * 0.9) * math.exp(-max(f - 54, 0) / 6), 0)))
+
+
+RX = -0.03  # where the ribbon hangs
+
+
+@cut("c3", 204)
+class C3(Flat):
+    """he draws it straight from the floor up. So tall she was. So tall she is. His hand lies down flat on the air, and there she stands"""
+    CAST, LAYERS = (dad, ribbon, ghost), ("ghost", "ribbon dad")
+    FLY = ("ghost",)
+    LOOK = (1120, 660, 1.36)
+    MOVE = [(0, (960, 540, 1.0)), (110, (960, 540, 1.0)), (204, (930, 500, 1.16))]
+    SEE = 112
+
+    def seen(s, name, f):
+        return name != "ghost" or f >= s.SEE - 6
+
+    def play(s, st, f):
+        t = f / 24
+        man = st.cast["dad"]
+        rise = up(f, 20, 62)
+        top = lerp(0.30, TALL, rise) + 0.012 * math.sin((f - 62) * 0.9) * math.exp(-max(f - 62, 0) / 6) * (f > 62)
+        pat = sum(math.sin(math.pi * min(max((f - a) / 12, 0), 1)) for a in (136, 152))
+        palmz = path([(40, 0.55), (58, OLD[2] + 0.02), (76, OLD[2] + 0.02), (92, TALL + 0.03), (204, TALL + 0.03)], f) - 0.030 * pat
+        soft_ = up(f, 168, 186)
+        lookup = up(f, 62, 76)
+        p = dict(STAND, at=(0.60, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 9, rise) + 4 * soft_, 0, 0),
+                 head=(lerp(24, -2, rise) + 3 * pat + 14 * soft_, 0, 12), look=(0.0, lerp(-0.7, 0.1, rise)), eyes=blink(f, 30, 84, 126) * lerp(1, 0.0, up(f, 178, 186)), glad=True,
+                 smile=lerp(0.1, 0.9, up(f, 96, 118)), brow=-0.55 * up(f, 84, 104), wide=0.5 * up(f, 66, 74) * (1 - up(f, 88, 100)), mouth=0.25 * up(f, 66, 74) * (1 - up(f, 90, 102)), tear=0.7 * up(f, 120, 150), blush=0.3 * up(f, 100, 130))
+        p = reach(man, p, "R", (RX + 0.01, 0.03, top), 1, grip=0.8)
+        p = reach(man, p, "L", (0.03, -0.06, palmz), up(f, 34, 52), palm=(0, 0, -1), grip=-0.2, elbow=(0.9, 0.1, -0.7))
+        st.pose("dad", p)
+        h = np.array(st.at(*man.palm["R"], "dad"))
+        zlow = max(SH + 0.002, h[2] - (TALL - SH)) if rise >= 1 else SH * 0.6
+        free = TALL - SH - (h[2] - zlow)
+        u = np.linspace(0, 1, 40)
+        k = math.sqrt(max(free, 0)) * 0.42
+        P = np.stack([h[0] + (RX - h[0]) * u + k * np.sin(u * 15) * u * (1.15 - u), h[1] * (1 - u) + 0.02 * u + 0.25 * k * np.cos(u * 11) * u * (1 - u), h[2] + 0.02 - (h[2] + 0.02 - zlow) * u ** (1 + 0.5 * k)], 1)
+        st.pose("ribbon", dict(line=[tuple(q) for q in P], shell=(0, 76 * (1 - up(f, 40, 58)) + 9 * math.sin((f - 62) * 0.7) * math.exp(-max(f - 62, 0) / 9) * (f > 58), 0)))
+        g = dict(STAND, at=(-0.03, 0.20, 0), turn=(0, 0, 84), smile=0.9, head=(-12 * up(f, 120, 132) + 4 * pat, 0, -6), look=(0, 0.6), eyes=blink(f, 130) * (1 - 0.0 * soft_), glad=True, hips=(0, 0, -0.006 * pat))
+        st.pose("ghost", g)
+
+    def layer(s, name, f):
+        """she is there, half air: the wall shines through"""
+        C, A = super().layer(name, f)
+        return (C, A * 0.86 * up(f, s.SEE, s.SEE + 16)) if name == "ghost" else (C, A)
+
+
+@cut("c4", 72)
+class C4(Flat):
+    """he looks out of the window, over all the roofs, to where the sea is"""
+    CAST, LAYERS = (dad, ribbon), ("ribbon dad",)
+    FLY = ("ribbon+dad",)
+    FACE = ("dad", 40, (1180, 300), 2.5)
+    BLUR = 3.0
+
+    def play(s, st, f):
+        g = up(f, 20, 32)
+        p = dict(STAND, at=(-0.72, 0, 0), turn=(0, 0, -58), torso=(4 - 4 * g + breath(f / 24), 0, 0), head=(lerp(20, -5, g), 0, lerp(8, -4, g)), look=(0, lerp(-0.6, 0.2, g)), eyes=lerp(0.35, 1, up(f, 14, 20)) * blink(f, 44), glad=False, brow=-0.45, smile=lerp(0.5, 0.95, up(f, 34, 48)), tear=0.9 * up(f, 40, 64, ""), blush=0.4)
+        man = st.cast["dad"]
+        st.pose("dad", p)
+        for side, q in (("R", (-1.02, -0.10, 1.33)), ("L", (-0.84, -0.27, 1.30))):
+            p = reach(man, p, side, q, 1, grip=0.7)
+        st.pose("dad", p)
+        a, b = (np.array(st.at(*man.palm[k], "dad")) for k in "RL")
+        u = np.linspace(0, 1, 16)
+        m = [tuple(a + (b - a) * v + [0, -0.03, 0.01 - 0.12 * 4 * v * (1 - v)]) for v in u]
+        tail = [tuple(b + [0.02 * math.sin(v * 5), -0.02, -0.5 * v]) for v in np.linspace(0.1, 1, 8)]
+        st.pose("ribbon", dict(line=m + tail))
+
+
+@cut("d1", 60)
+class D1(Deck):
+    """morning again, the ferry, the other way"""
+    CAST, LAYERS = (rail, dad, suitcase, ribbon), ("rail dad case ribbon",)
+    FLY = ("rail+dad+case+ribbon",)
+    WAY = 1
+    AT, M = (1060, 985), 395
+    WIND = (2, 0, 0)
+
+    def play(s, st, f):
+        t = f / 24
+        st.pose("rail", dict(at=(0, 0, 0)))
+        st.pose("case", dict(at=(0.62, 0.35, 0)))
+        p = dict(STAND, at=(0.10, 0.62, 0), turn=(0, 0, -72), torso=(3 + breath(t), 0, 0), head=(-4, 0, 14), smile=0.9, eyes=blink(f, 22), look=(0, 0.1), blush=0.3)
+        man = st.cast["dad"]
+        st.pose("dad", p)
+        p = reach(man, p, "R", (-0.34, 1.10, 1.05), 1, grip=0.5)
+        p = reach(man, p, "L", (-0.26, 0.40, 1.24), 1, grip=0.8)
+        st.pose("dad", p)
+        h = st.at(*man.palm["L"], "dad")
+        st.pose("ribbon", dict(line=flag(h, (1, -0.05, -0.02), t, L=1.0, n=22, amp=0.085), knot=True, wide=0.042))
+
+    def under(s, a, f):
+        t = f / 24
+        return gulls(a, f, (620 - 20 * t, 250, 74, -1, 0), (420 - 30 * t, 360, 46, -1, 27))
+
+
+@cut("d2", 168)
+class D2(Home):
+    """the post. This time it is his hand. She cheats a little, he presses her down; then the line may wait"""
+    CAST, LAYERS = (girl, post, mark, dad, ribbon, suitcase), ("post mark ribbon girl dad", "case")
+    LOOK = (1120, 630, 1.30)
+    MOVE = [(0, (930, 500, 1.10)), (70, (960, 520, 1.03)), (168, (960, 530, 1.0))]
+    HUG = 92
+
+    def play(s, st, f):
+        t = f / 24
+        st.pose("post", dict(at=(-0.225, 0.02, 0)))
+        st.pose("mark", dict(at=(-0.225, 0.02, 0)))
+        st.pose("case", dict(at=(1.32, 0.10, 0), turn=(0, 0, 12)))
+        # the ribbon hangs at the post, its top at the red line
+        b = [(-0.225 - 0.012 + 0.02 * v * math.sin(t * 2.2 - 2 * v), -0.085 - 0.01 * v, TALL - (TALL - SH) * v) for v in np.linspace(0, 1, 14)]
+        st.pose("ribbon", dict(line=b, wide=0.032))
+        toe = up(f, 22, 32) * (1 - up(f, 50, 62))
+        run = up(f, s.HUG, s.HUG + 14)
+        g = dict(STAND, at=(0, 0, 0), turn=(0, 0, 90), smile=0.95, blush=0.7, head=(-7, 0, -10), look=(-0.2, 0.8 - 0.8 * up(f, 30, 36) + 0.5 * up(f, 62, 68)), glad=True, eyes=blink(f, 12) * (1 - up(f, s.HUG + 6, s.HUG + 12)),
+                 mouth=0.45 * up(f, 58, 64) * (1 - up(f, 84, 92)), feet=((0, 0, 0, 30 * toe),) * 2, hips=(0, 0, 0.042 * toe - 0.008 * up(f, 60, 64) * (1 - up(f, 66, 74))))
+        D = np.array([0.60, 0.02, 0])
+        if f > s.HUG:
+            g = change(g, dict(g, at=(0.30, 0.02, 0), feet=((0, 0, 0, 14),) * 2, torso=(8, 0, 0), head=(-4, 14, -26), hips=(0, 0, 0.015)), (f - s.HUG) / 14, TALL)
+        hug = up(f, s.HUG + 4, s.HUG + 20)
+        p = dict(STAND, at=tuple(D), turn=(0, 0, -84), **KNEEL, torso=(9 + 3 * hug, 0, 0), head=(-2 + 9 * hug, -12 * hug, 14 + 10 * hug), smile=0.9, glad=True, look=(0, 0.1), eyes=blink(f, 44) * (1 - up(f, s.HUG + 12, s.HUG + 18)), mouth=0.35 * up(f, 62, 68) * (1 - up(f, 84, 92)), blush=0.3)
+        man, kid = st.cast["dad"], st.cast["girl"]
+        palm_ = TALL + 0.03 + 0.05 * toe
+        swayx = 0.012 * math.sin(t * 1.9) * hug
+        g, p = add(g, torso=(0, 1.5 * math.sin(t * 1.9) * hug, 0)), add(p, torso=(0, -1.5 * math.sin(t * 1.9) * hug, 0))
+        st.pose("girl", g)
+        on_head = lerp((0.03, -0.05, palm_), (0.20, -0.14, 0.90), hug)
+        p = reach(man, p, "L", on_head, 1, palm=(0, 0, -1) if hug < 0.3 else (-1 * 0 + 0.8, 0.3, 0), grip=0.0, elbow=(0.9, 0.1, -0.7))
+        p = reach(man, p, "R", lerp((0.36, 0.20, 0.62), (0.20, 0.14, 0.74), hug), 1, grip=0.1)
+        st.pose("dad", p)
+        if f > s.HUG:
+            g = reach(kid, g, "R", (0.68, -0.13, 1.28), hug, grip=0.0)
+            g = reach(kid, g, "L", (0.66, 0.18, 1.24), hug, grip=0.0)
+        st.pose("girl", g)
+
+    def after(s, a, f):
+        return a + (np.float32((1.0, 0.95, 0.85)) - a) * up(f, 152, 166)

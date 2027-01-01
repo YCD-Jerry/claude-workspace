@@ -21,7 +21,7 @@ class Rain(Scene):
     """三张画共用：雨、地上的水花、伞沿滴下的水、湿地上的倒影"""
 
     SUN = dict(LIGHT["cloudy"])
-    DARK, WIND, GROUND = 0.30, (-0.5, 0.2, 0.0), "floor"
+    DARK, WIND, GROUND = 0.15, (-0.5, 0.2, 0.0), "floor"
     HEAVY, LAND, GLEAM = 1.0, (700, H), 0.20  # 雨多大；画里哪一段是地面；倒影多亮
     CAST = nana, boy, umb
     LAYERS = "nana boy umb"
@@ -53,16 +53,17 @@ class Rain(Scene):
                     y = p[1] + 1.5 * 300 * z * (u / 0.8) ** 2
                     L.append((np.array([[p[0], y], [p[0] - 1.5 * z, y + (6 + 26 * u) * z]]), 2.6 * z**0.6, 0.85))
             top = s.noted("top", k)
-            for _ in range(int(9 * s.HEAVY)):  # 伞面上溅起来的
+            for _ in range(int(7 * s.HEAVY)):  # 伞面上溅起来的
                 i, v = g.integers(8), g.uniform(0.15, 0.95)
                 q = np.array(rim[i][:2]) * v + np.array(rim[(i + 1) % 8][:2]) * (1 - v)
                 c = np.array(top[:2]) + (q - top[:2]) * g.uniform(0.2, 0.9) - [0, 12 * z]
-                L += [(np.array([c, c + np.array([a_, -b_]) * 9 * z]), 1.6 * z**0.5, 0.7) for a_, b_ in ((-0.8, 0.8), (0.1, 1.2), (0.9, 0.7))]
+                L += [(np.array([c, c + np.array([a_, -b_]) * g.uniform(3, 7) * z**0.7]), 1.5 * z**0.4, 0.6) for a_, b_ in ((-0.9, 0.6), (0.8, 0.7))]
         sh = s.noted("wet", k)
         if sh:  # 打在她肩上的
-            for _ in range(3):
-                c = np.array(sh[:2]) + [g.uniform(-34, 30) * z, g.uniform(-6, 12) * z]
-                L += [(np.array([c, c + np.array([a_, -b_]) * 15 * z]), 2.2 * z**0.5, 0.95) for a_, b_ in ((-0.9, 0.7), (-0.2, 1.2), (0.7, 0.8))]
+            for _ in range(5):
+                c = np.array(sh[:2]) + [g.uniform(-16, 40) * z, g.uniform(-6, 12) * z]
+                r_ = g.uniform(0.6, 1.2) * z**0.75
+                L += [(c + np.array([[a_ * v * r_, (-b_ * v + 0.028 * v * v) * r_] for v in (7, 12, 17, 22)]), 2.4 * z**0.4, 1.0) for a_, b_ in ((-1.0, 0.9), (-0.35, 1.3), (0.4, 1.2), (1.0, 0.8))]
                 L.append((np.array([c - [-12 * z, 110 * z], c - [-1.5 * z, 16 * z]]), 2.4 * z**0.5, 0.6))
         if L:
             a = over(a, np.float32([0.93, 0.97, 1.0]), fx.strokes(L))
@@ -109,8 +110,6 @@ class Rain(Scene):
         st.pose("boy", k)
         if push > 0:
             st.pose("boy", reach(st.cast["boy"], k, "R", (M_ @ [0.012, -0.01, -0.03 + 0.15, 1])[:3], push, grip=0.75 * push))
-        if f >= 0 and f % 30 in (0, 14) or f == 0:
-            pass
         u = (t / (STEP / 2)) % 1
         if not hasattr(s, "beat") or int(t / (STEP / 2)) != s.beat:
             s.beat = int(t / (STEP / 2))
@@ -125,11 +124,11 @@ class Rain(Scene):
 
 
 class Stop(Rain):
-    PIC, HORIZON = "stop", 540
-    AT, M = (960, 980), 300
-    LAND = (660, H)
-    HERE, POST, ROAD = (-0.30, 0.5, 0), (-1.75, 0.7, 0), 4.0  # 奶奶、站牌，车的中线离镜头多远
-    HALT = -1.25  # 车停下时的中点，车门在它右边 2 米
+    PIC, HORIZON, TINT = "stop", 560, (0.80, 0.85, 0.90)
+    AT, M = (960, 985), 290
+    LAND = (740, H)
+    HERE, POST, ROAD = (-0.30, 0.0, 0), (-1.85, 0.25, 0), 5.6  # 奶奶、站牌，车的中线离镜头多远
+    HALT = -1.15  # 车停下时的中点，车门在它右边 2 米
 
 
 @cut("c01", B[8])
@@ -149,9 +148,9 @@ class C01(Stop):
         st.pose("sign", dict(at=s.POST))
         tip = up(f, 14, 24) * (1 - up(f, 44, 54))  # 踮脚
         see = up(f, 8, 16) * (1 - up(f, 46, 56)) + up(f, 64, 70) * (1 - up(f, 84, 104))
-        face = 8 - 24 * tip + 80 * up(f, 86, 112)
+        face = 14 - 20 * tip + 80 * up(f, 86, 112)
         p = dict(STAND, at=s.HERE, turn=(0, 0, face), feet=((0, 0, 0, 30 * tip), (0, 0.02, 0, 30 * tip)), hips=(-0.03 * tip, 0, 0.026 * tip))
-        p = add(p, torso=(3 * tip + breath(t), -5 * tip, -10 * see), neck=(0, 0, -18 * see), head=(3 - 6 * see + 9 * up(f, 50, 58) * (1 - up(f, 62, 68)), 0, -26 * see + 12 * up(f, 92, 108)))
+        p = add(p, torso=(3 * tip + breath(t), -5 * tip, -7 * see), neck=(0, 0, -12 * see), head=(3 - 6 * see + 9 * up(f, 50, 58) * (1 - up(f, 62, 68)), 0, -22 * see + 12 * up(f, 92, 108)))
         p.update(eyes=blink(f, 4, 56, 100), brow=-0.35 * (1 - up(f, 66, 74)), smile=0.0 + 0.75 * up(f, 68, 80), look=(-0.5 * see, 0.1))
         if 86 <= f < 112:  # 转身时脚跟着挪
             i = int((f - 86) / 13)
@@ -170,7 +169,7 @@ class C02(Stop):
 
     CAST = nana, boy, umb, sign, bus
     LAYERS = "bus", "sign", "nana boy umb"
-    LOOK = (1010, 620, 1.55)
+    LOOK = (890, 640, 1.38)
 
     def play(s, st, f):
         t = f / 24
@@ -180,29 +179,26 @@ class C02(Stop):
         goal = np.array(s.HERE) + [0.56, -0.02, 0]
         d = goal - door
         far, hd = float(np.hypot(*d[:2])), math.degrees(math.atan2(d[0], -d[1]))
-        v, end = 2.6, 44  # 第几帧站定
-        k = gait((f - 6) / 24, "run", 1.25, v, heading=hd, stop=(end - 6) / 24 - 0.55, to=tuple(goal))
+        v, end = 3.35, 50  # 第几帧站定
+        k = gait((f - 6) / 24, "run", 1.25, v, heading=hd, stop=(end - 6) / 24 - 0.75, to=tuple(goal))
         y = k["at"][1]
-        if f < 14:  # 在踏板上先停一下
-            pass
         z = float(np.interp(y, (s.ROAD - 1.55, s.ROAD - 1.15, s.ROAD - 0.85, s.ROAD - 0.6), (0, 0.44, 0.55, 0.78)))
         k["at"] = (k["at"][0], y, z)
-        k = change(k, dict(STAND, turn=(0, 0, -52)), (f - 38) / 12, 1.25)
+        k = change(k, dict(STAND, turn=(0, 0, -52)), (f - 42) / 12, 1.25)
         k = add(k, smile=0.75, mouth=0.45 * (1 - up(f, 46, 56)), blush=0.3, head=(-16 * up(f, 40, 50) + 10 * up(f, 62, 68), 0, 0), glad=1.0 * (f >= 66), look=(0, 0.3))
-        k["eyes"] = 0.0 if f >= 66 else blink(f, 30)
-        near = up(f, 22, 42)
+        k["eyes"] = 0.0 if f >= 66 else blink(f, 46)
+        near = up(f, 28, 47)
         face = 88 - 26 * up(f, 30, 48)
         p = dict(STAND, at=s.HERE, turn=(0, 0, face))
         p = add(p, torso=(7 * near + breath(t), 0, 0), head=(3 + 11 * near, 0, -4), smile=0.55 + 0.3 * near)
         p.update(eyes=blink(f, 12, 56), wet=0.25 * up(f, 50, 88))
         h = math.radians(face)
         G = np.array(s.HERE) + [0.10 * math.cos(h) + (0.20 + 0.06 * near) * math.sin(h), 0.10 * math.sin(h) - (0.20 + 0.06 * near) * math.cos(h) + 0.02, 1.0 + 0.02 * near]
-        M_ = T(*G) @ rot(0, 2 + 22 * up(f, 22, 40), 0)
-        s.brolly(st, G, 0, 2 + 22 * up(f, 22, 40) + 2.5 * math.exp(-max(f - 40, 0) / 6) * math.sin(f - 40) * (f > 40), 0)
+        s.brolly(st, G, 0, 2 + 22 * up(f, 28, 45) + 2.5 * math.exp(-max(f - 45, 0) / 6) * math.sin((f - 45) * 0.8) * (f > 45), 0)
         st.pose("boy", k)
         st.pose("nana", p)
         p = reach(st.cast["nana"], p, "L", G, grip=0.95)
-        pat = up(f, 50, 60)
+        pat = up(f, 52, 60)
         if pat:
             c = st.at(*st.cast["boy"].crown, "boy") + [-0.03 + 0.035 * math.sin((f - 60) * 2 * math.pi / 15) * (f > 60), -0.05, 0.015]
             p = reach(st.cast["nana"], p, "R", c, pat, palm=(0, 0, -1), grip=-0.1)
@@ -210,7 +206,7 @@ class C02(Stop):
 
 
 class Lane(Rain):
-    PIC, HORIZON = "lane", 540
+    PIC, HORIZON, TINT = "lane", 560, (0.86, 0.90, 0.95)
     AT, M = (960, 980), 300
     LAND = (640, H)
 
@@ -239,7 +235,7 @@ class Near(Lane):
 class C04(Near):
     """奶奶露在伞外的右肩，越来越湿；她只顾看着孙子"""
 
-    FACE, BLUR = ((-0.36, 0, 1.27), 0, (900, 520), 3.3), 5.5
+    FACE, BLUR = ((-0.46, 0, 1.20), 0, (800, 560), 4.5), 5.5
 
     def play(s, st, f):
         s.pair(st, f, s.SPOT, 6, lean=26, wet=lerp(0.55, 0.95, up(f, 2, 36)), stay=True, n=dict(head=(5, 0, 26), look=(0.5, -0.5), smile=0.55), b=dict(smile=0.5, head=(-2, 0, 0)))
@@ -249,7 +245,7 @@ class C04(Near):
 class C05(Near):
     """孙子抬头看伞，再看见奶奶的肩膀"""
 
-    FACE, BLUR = ((0.10, 0, 1.13), 0, (960, 560), 3.1), 5.5
+    FACE, BLUR = ((0.14, 0, 1.11), 0, (1010, 560), 3.5), 5.5
     PH = 1.25 * 1.5
 
     def play(s, st, f):
@@ -281,7 +277,7 @@ class C06(Near):
 
 
 class Home(Rain):
-    PIC, HORIZON = "home", 540
+    PIC, HORIZON, TINT = "home", 560, (0.80, 0.85, 0.93)
     AT, M = (960, 980), 300
     LAND, HEAVY = (640, H), 0.7
 

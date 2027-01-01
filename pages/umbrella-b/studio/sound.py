@@ -1,44 +1,44 @@
-"""The sounds of the sample, placed to the picture, and the mix.  python score.py && python sound.py"""
+"""曲子是主角，音效只垫在下面：雨、车、脚步、伞。  ./py record.py && ./py sound.py"""
 
-from foley import Bus, at, boom, chirp, cicadas, cloth, creak, grains, leaves, mix, pop, shape, slide, whoosh, wind
+import numpy as np
+from foley import Bus, DUR, T_, at, boom, cloth, creak, drip, grains, mix, noise, pop, rainfall, rumble, shape, whoosh
 
-near, air = Bus(), Bus("wood", 0.30)
+near, road = Bus(), Bus("wood", 0.28)
+C = dict(c01=120, c02=90, c03=60, c04=46, c05=44, c06=90, c07=90)
 
+# 一直在的雨；近景贴着伞，伞面上的点子更密
+near.bed(0, DUR, lambda s: rainfall(DUR, s), -31, 0.8)
+near.bed(at("c04"), at("c07"), lambda s: grains(7.6, 42, 700, 3200, (0.003, 0.012), None, s), -27, 0.5)
 
-def climb():
-    near.bed(0, 4.4, lambda s: wind(4.4, 300, s), -27)
-    air.bed(0, 4.4, lambda s: cicadas(4.4, s), -35, 0.3)
-    air.add(0.2, chirp(1, 2), -26, 0.7)
-    air.add(2.5, chirp(3, 5), -27, -0.8)
-    for k in range(5):
-        near.add(at("c01", 6 + k * 19), slide(0.7, k), -28, -0.2)
-        air.add(at("c01", 12 + k * 19), creak(0.35, 9, 16, 1.9, k, 0.03), -29, -0.1)  # it creeps, the house on its back creaks
-    air.add(at("c01", 4), cloth(3.6, 3.2, 1, 0.8), -24, -0.4)
+# 车来，停，开门；换到田埂那一镜时它已经开走了
+eng = lambda d, s: rumble(d, 45, 150, s) + 0.25 * noise(d, 150, 700)
+road.add(at("c01", 48), shape(eng(3.0, 2), (0, 0), (1.6, 1), (2.5, 0.8), (3.0, 0.35)), -22, -0.9, 0.1)
+road.add(at("c01", 96), creak(0.6, 30, 12, 2.2, 4, 0.03), -27, 0.1)
+road.add(at("c01", 111), shape(noise(0.7, 2500, 9000), (0, 0), (0.03, 1), (0.7, 0)), -25, 0.3)
+road.add(at("c02", 0), shape(eng(3.7, 5), (0, 0.35), (3.0, 0.35), (3.7, 0)), -29, 0.2)
+road.add(at("c02", 0), creak(0.45, 14, 26, 1.5, 8, 0.03), -25, 0.3)
+road.add(at("c02", 9), boom(0.25, 160, 90, 0.4), -25, 0.3)
 
+# 他跑过来：水花
+splash = lambda k: shape(noise(0.22, 700, 6500), (0, 0), (0.012, 1), (0.22, 0)) + 0.6 * np.pad(drip(700 + 60 * k), (0, 48000))[: int(0.22 * 48000)]
+for i, f in enumerate((20, 27, 34, 41, 49)):
+    near.add(at("c02", f), splash(i), -26, 0.35 - 0.06 * i)
+near.add(at("c02", 28), cloth(0.7, 7, 3, 0.8), -23, 0.0)
+for f in (62, 70, 78):
+    near.add(at("c02", f), cloth(0.25, 10, f, 0.4), -27, 0.05)
 
-def gust():
-    near.add(at("c02", 4), whoosh(2.6, 180, 2400, 700, 0.40, 0.9, 3), -15, 0.9, -0.7)
-    near.bed(at("c02", 0), at("c03", 30), lambda s: wind(4, 560, s) + 0.5 * leaves(4, s), -24, 0.4)
-    air.add(at("c02", 12), cloth(3.0, 9, 4, 1.1), -20, -0.5)
-    air.add(at("c02", 14), creak(1.1, 8, 34, 1.4, 9, 0.04), -26, -0.3)
-    near.add(at("c02", 24), pop(820, 300, 0.10), -19, 0.25)
-    near.add(at("c02", 27), pop(900, 340, 0.09), -20, 0.4)  # two eyes go in ..
-    near.add(at("c02", 42), pop(300, 760, 0.11), -25, 0.25)
-    near.add(at("c02", 45), pop(330, 820, 0.10), -23, 0.4)  # .. and look out again
+# 两个人的脚步，踩在拍子上
+for c in ("c03", "c07"):
+    for i, f in enumerate(range(0, C[c] - 8, 15)):
+        near.add(at(c, f), splash(i % 3), -27 - (c == "c07") * i * 0.5, -0.1 if i % 2 else 0.1)
 
+# 肩上的雨点；推伞柄的两下
+for i, f in enumerate((4, 12, 19, 27, 34, 40)):
+    near.add(at("c04", f), pop(420 + 70 * (i % 3), 210, 0.06), -28, -0.35)
+near.add(at("c06", 20), creak(0.35, 12, 20, 2.4, 3, 0.03), -28, 0.1)
+near.add(at("c06", 31), creak(0.55, 10, 22, 2.2, 6, 0.03), -23, 0.1)
+near.add(at("c06", 32), cloth(0.6, 6, 9, 0.8), -25, 0.0)
+near.add(at("c07", 52), creak(0.4, 10, 20, 2.3, 7, 0.03), -26, 0.0)
 
-def away():
-    near.add(at("c03", 9), pop(500, 1500, 0.05), -23, 0.3)
-    near.add(at("c03", 9), boom(0.30, 190, 90, 0.6), -19, 0.3)
-    air.add(at("c03", 9), shape(cloth(2.8, 6, 7, 1.6), (0, 1), (3.1, 0.1)), -20, 0.35, -0.5)  # the peg gives, the sheet claps and is gone
-    near.add(at("c03", 6), whoosh(1.8, 200, 1900, 300, 0.35, 0.9, 8), -13, 0.7, -0.8)
-    near.bed(at("c03", 24), at("c03", 95), lambda s: wind(2.9, 360, s), -27)
-    air.add(at("c03", 14), grains(1.4, 60, 2500, 9000, (0.002, 0.014), ((0, 0), (0.4, 1), (1.4, 0)), 3), -23, -0.2, -0.8)
-    air.add(at("c03", 60), chirp(0, 9), -27, -0.6)
-
-
-climb()
-gust()
-away()
 if __name__ == "__main__":
-    mix([near, air], music=dict(pluck=1.25, wind=1.2, strings=1.1), duck=((0, 1), (4, 1), (4.3, 0.85), (6.3, 0.9), (6.6, 1)))
+    mix([near, road])

@@ -73,6 +73,7 @@ def wisps(d, x, y, size, seed, lean, since, high, strands):
         tip = 2.2 * np.clip((h - front + 0.34 + 0.07 * i) / 0.34, 0, 2)  # the first of it ends in a point
         best = np.maximum(best, 1 - np.abs(X - c) / np.maximum(w, 1.0) - 1.5 * np.clip(hh - 0.30 - 0.12 * i, 0, 1) - tip + 0.9 * n2 * hh**0.5)
     best = np.where((h > -0.004) & (h < np.minimum(front + 0.25 * n1, 1.1)), best - 3 * np.clip(hh - 0.85, 0, 1), -9)
+    best = cv2.GaussianBlur(np.clip(best, -1.2, 1.0), (0, 0), 6 * size)  # no corners: this is air
     out = cv2.GaussianBlur((best > 0.0).astype(np.float32), (0, 0), 1.3)
     ins = cv2.GaussianBlur((best > 0.42).astype(np.float32), (0, 0), 1.0)
     root = sm(-0.004, 0.06, h)
@@ -119,7 +120,7 @@ class C02(Sill):
 
     def play(s, st, f):
         w = ease((f - s.LAND) / 34, "out")
-        s.rest(st, 0, 0.050 + 0.023 * max(0, f - s.DRIPS[0] - 5) / 30, drop=next(((SEAT - 0.30 - 0.80 * ((f - q) / 5) ** 1.7, (f - q) / 5) for q in s.DRIPS if 0 <= f - q < 5), None))
+        s.rest(st, 0, 0.050 + 0.13 * ease(max(0, f - s.DRIPS[0] - 5) / 38, "out"), drop=next(((SEAT - 0.30 - 0.80 * ((f - q) / 5) ** 1.7, (f - q) / 5) for q in s.DRIPS if 0 <= f - q < 5), None))
         st.pose("dripper", dict(at=(POT[0], POT[1], SEAT), wet=w, foam=ease((f - s.LAND - 5) / 42), rise=ease((f - s.LAND - 3) / 46), t=f / 24))
         st.pose("kettle", dict(tip=s.tip(f), tilt=s.tilt(f)))
 
@@ -233,6 +234,11 @@ class C03(Sill):
         st.pose("coffee", dict(at=POT, level=L, rings=[r for r in rings if r[3] > 0.05], drop=drop, hang=hang, bead=bead))
         st.pose("dripper", dict(at=(POT[0], POT[1], SEAT), wet=1, foam=1, rise=0.6))
 
+    def back(s, f):
+        """the night leaves the window first: the next cut opens on a rose sky"""
+        k = ease(f // 2 * 2 / s.n) * (0.06 + 0.94 * sm(0.38, 0.26, np.arange(H)[:, None, None] / H))  # the wood has the warmth already
+        return (super().back(f) * (1 + np.float32((0.62, 0.20, 0.0)) * k)).astype(np.float32)
+
     def over(s, a, f):
         """the morning goes on meanwhile"""
         k = ease(f / s.n)
@@ -247,7 +253,7 @@ class C04(Sill):
     LINE = 34
 
     def play(s, st, f):
-        s.rest(st, 1, 0.66)
+        s.rest(st, 1, 0.54)
         st.pose("dripper", dict(at=(POT[0], POT[1], SEAT), wet=1, foam=0.8, rise=0.2))
         st.pose("kettle", dict(at=KET))
 
@@ -264,7 +270,7 @@ class C04(Sill):
         e = (Y + 0.35 * X) / (H + 0.35 * W) + 0.10 * (field(300, 200, 0, 0, 0, 3, 3) - 0.5)
         m = sm(0.62, 0.0, e - u)[..., None]
         a = a * (np.float32((0.78, 0.71, 0.84)) * (1 - m) + m)
-        a = over(a, np.float32([0.25, 0.22, 0.34]), flock(f // 2 / 12 - 0.9), 0.8)
+        a = over(a, np.float32([0.25, 0.22, 0.34]), flock(f // 2 / 12 - 0.9), 0.7)
         k = ease((f - s.LINE) / 14), ease((f - s.LINE - 16) / 14)  # one pane, a breath, the other pane
         for q, m in zip(k, lettering()):
             a = over(a, np.float32([0.24, 0.17, 0.20]), m, 0.96 * q) if q > 0 else a
@@ -275,15 +281,18 @@ def flock(t):
     """three birds, far off, over the hills"""
     m = np.zeros((H, W), np.float32)
     for i, (dx, dy, z, p) in enumerate(((0, 0, 1.0, 0), (-58, 24, 0.85, 1.7), (-96, -20, 0.75, 3.1))):
-        x, y = 90 + 205 * t + dx, 800 - 46 * t + dy + 5 * math.sin(t * 2 + p)
+        x, y = 90 + 205 * t + 0.8 * dx, 800 - 46 * t + 0.8 * dy + 5 * math.sin(t * 2 + p)
         if not (135 < x < 515 or 560 < x < 940):  # behind the frame of the window
             continue
         w = math.sin(t * 15 + p) if math.sin(t * 1.9 + p) > -0.5 else 0.25
-        s, u = 15 * z, 10 * z * w
-        v = np.linspace(-1, 1, 15)
-        P = np.stack([x + s * v, y - u * np.abs(v) ** 1.5 - 7 * z * np.sin(np.abs(v) * np.pi)], 1)
-        cv2.polylines(m, [np.int32(P * 16)], False, 1.0, 3, cv2.LINE_AA, 4)
-    return np.clip(cv2.GaussianBlur(m, (0, 0), 1.1) * 1.25, 0, 1)
+        s, u = 13 * z, 8 * z * w
+        v = np.linspace(-1, 1, 21)
+        b = np.abs(v)
+        P = np.stack([x + s * v * (1 + 0.12 * (v < 0)) - 3 * z * b, y - u * b**1.4 - 5 * z * np.sin(b * np.pi)], 1)
+        q = np.stack([0 * v, 2.9 * z * (1 - b) ** 0.6 + 0.3], 1)  # wings that end in points
+        cv2.fillPoly(m, [np.int32(np.r_[P - 0.5 * q, (P + 0.5 * q)[::-1]] * 16)], 1.0, cv2.LINE_AA, 4)
+        cv2.ellipse(m, (int((x + 1.5 * z) * 16), int((y + 0.5) * 16)), (int(5.2 * z * 16), int(1.9 * z * 16)), -8, 0, 360, 1.0, -1, cv2.LINE_AA, 4)
+    return cv2.GaussianBlur(m, (0, 0), 0.7)
 
 
 @functools.lru_cache(1)

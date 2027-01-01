@@ -161,7 +161,7 @@ def dripper():
 
     cone.skin = ribs
     nozzle = lathe([(0.13, 0.0), (0.115, -0.13), (0.09, -0.14)], 40, CERAM, 3, wob=0.0)
-    ear = tube(spline3([(-0.595, 0, 0.63), (-0.76, 0, 0.645), (-0.84, 0, 0.50), (-0.73, 0, 0.34), (-0.385, 0, 0.30)], 30), 0.044, CERAM, 4, 14)
+    ear = tube(spline3([(-0.548, 0, 0.63), (-0.76, 0, 0.645), (-0.84, 0, 0.50), (-0.73, 0, 0.34), (-0.31, 0, 0.29)], 30), 0.044, CERAM, 4, 14)
     p = Puppet(
         "dripper",
         {"root": (None, (0, 0, 0))},
@@ -268,7 +268,7 @@ def server():
 
     bulb.skin = shine
     lip = torus(0.43, 0.018, GLASS, 2, 80, 10)
-    ear = tube(spline3([(-0.44, 0, 0.90), (-0.70, 0, 0.98), (-0.95, 0, 0.84), (-0.96, 0, 0.58), (-0.80, 0, 0.38), (-0.60, 0, 0.34)], 40), 0.048, GLASS, 3, 16)
+    ear = tube(spline3([(-0.415, 0, 0.89), (-0.70, 0, 0.98), (-0.95, 0, 0.84), (-0.96, 0, 0.58), (-0.80, 0, 0.38), (-0.60, 0, 0.34)], 40), 0.048, GLASS, 3, 16)
     ear.skin = lambda P, cls, pid: (np.where((P[:, 1] < -0.014) & (P[:, 1] > -0.040) & ((P[:, 2] > 0.945) & (P[:, 0] > -0.86) | (P[:, 0] < -0.955) & (P[:, 2] > 0.56) & (P[:, 2] < 0.80)), GLINT, GLASS), pid)
     p = Puppet("server", {"root": (None, (0, 0, 0))}, [("bulb", "root", bulb), ("lip", "root", M().join(lip, T(z=LIP))), ("ear", "root", ear)], {}, lambda q, pup: {"root": T(*q.get("at", (0, 0, 0)))})
     p.rest = {}
@@ -310,12 +310,9 @@ def pool_(W, pose):
         r0 = np.hypot(q[:, 0], q[:, 1])
         lit = (ang(q) > 18 + 12 * np.sin(q[:, 2] * 9)) & (ang(q) < 70) & (q[:, 2] < L - 0.05) & (q[:, 2] > 0.07)  # the light that came in on the left gathers on the far side
         c = np.where(top, COF_TOP, np.where(lit, COF_LIT, COFFEE))
-        if L < 0.10:  # a thin puddle: dark, no rim to it
-            c = np.where(top, COFFEE, c)
-        else:
-            c = np.where(top & (r0 > R1 - 0.018), COF_RING, c)
+        c = np.where(top & (r0 > R1 - 0.018 * min(1, max(0, (L - 0.06) / 0.04))), COF_RING, c)
         u, v = q[:, 0] / R1 + 0.42, q[:, 1] / R1 - 0.34  # the window lies on it
-        c = c if rings else np.where(top & (np.abs(u + 0.5 * v) < 0.20) & (np.abs(v) < 0.24) & (np.abs(u + 0.5 * v) > 0.022), COF_RING if L >= 0.10 else COF_TOP, c)
+        c = c if rings else np.where(top & (np.abs(u + 0.5 * v) < 0.20) & (np.abs(v) < 0.24) & (np.abs(u + 0.5 * v) > 0.022), COF_RING if L >= 0.13 else COF_TOP, c)
         for x, y, r, s in rings:
             d = np.abs(np.hypot(q[:, 0] - x, q[:, 1] - y) - r)
             c = np.where(top & (d < 0.020 * s + 0.004) & (s > 0.08), COF_RING, c)

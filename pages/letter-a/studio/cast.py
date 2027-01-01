@@ -86,6 +86,11 @@ def letter(name="letter", tail=0.23):
     return p
 
 
+def sealed():
+    """the closed envelope without its tail, where a ribbon of its own is pulled out of it"""
+    return prop("sealed", envelope_())
+
+
 def paper():
     """the envelope when it is open and empty"""
     PAPER = c("paper", (255, 250, 236))
@@ -101,13 +106,10 @@ def shell_(pid=7):
     a = np.radians(np.linspace(-62, 62, 19))
     rim = [(0.075 * math.sin(t) * (1 + 0.05 * (i % 2)), -0.012 - 0.082 * math.cos(t) ** 0.55 * (1 + 0.05 * (i % 2))) for i, t in enumerate(a)]
     m = M().join(plate([(0.014, 0.0), (-0.014, 0.0)] + rim, 0.024, SHELL, pid, bev=0.5))
-    RIB = c("shell rib", (222, 112, 92))
-
-    def skin(P, cls, p_):
-        q = np.degrees(np.arctan2(P[:, 0], -P[:, 2] + 0.02))
-        return np.where((abs((q + 7) % 18 - 7) < 2.6) & (P[:, 2] < -0.022), RIB, cls), p_
-
-    m.skin = skin
+    RIB = c("shell rib", (206, 92, 78))  # laid on, not a skin: join() would lose that
+    for w in np.radians((-44, -22, 0, 22, 44)):
+        for y in (-0.0135, 0.0135):
+            m.join(tube([(0.018 * math.sin(w), y, -0.022), (0.070 * math.sin(w), y, -0.010 - 0.078 * math.cos(w) ** 0.55)], [0.0016, 0.0044], RIB, pid + 1, 6))
     return m
 
 

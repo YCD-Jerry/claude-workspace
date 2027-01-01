@@ -1,6 +1,6 @@
 """The way: bicycle, ferry, train, van. In every cut the red end of the ribbon looks out, and the light goes from noon to dusk."""
 
-from cast import BB, WR, bike, cap, crate, ferry, gull, letter, paper, postman, rail, ribbon, sack, train, van
+from cast import BB, WR, bike, cap, crate, ferry, gull, letter, paper, postman, rail, ribbon, sack, sealed, train, van
 from people import on
 from places import *
 from birds import perk
@@ -39,7 +39,7 @@ class B1(Ride):
     def play(s, st, f):
         rider(s, st, f, s.PACE)
         w = math.sin(f * 1.3)
-        st.pose("letter", dict(at=(-0.60, -0.155, 0.89 + 0.006 * w), turn=(0, -6 + 1.5 * w, 0), size=1.15))
+        st.pose("letter", dict(at=(-0.60, -0.135, 0.83 + 0.006 * w), turn=(0, -6 + 1.5 * w, 0), size=1.15))
 
     def under(s, a, f):
         a = glints(a, f / 24, 545, 700, n=50, pace=-90)
@@ -157,8 +157,8 @@ class Deck(Scene):
 @cut("b3", 108)
 class B3(Deck):
     """a gull has seen the red end: it pulls, the letter comes up out of the sack, the horn blows, off it goes"""
-    CAST, LAYERS = (rail, sack, crate, paper, ribbon, gull), ("rail ribbon paper sack crate gull",)
-    FLY = ("rail+ribbon+paper+sack+crate+gull",)
+    CAST, LAYERS = (rail, sack, crate, sealed, ribbon, gull), ("rail ribbon sealed sack crate gull",)
+    FLY = ("rail+ribbon+sealed+sack+crate+gull",)
     LOOK = (960, 690, 1.42)
     SACK = (-0.10, 0.30, 0)
     WIND = (-2, 0.3, 0)
@@ -173,11 +173,11 @@ class B3(Deck):
         st.pose("sack", dict(at=s.SACK, turn=(0, 0, 0)))
         st.pose("crate", dict(at=(0.56, 0.42, 0), turn=(0, 0, 8)))
         pull = max(up(f, 44, 48) * 0.35, 0) + 0.35 * up(f, 54, 58) + 0.45 * up(f, 64, 69)
-        back_ = up(f, 77, 84, "in")
-        rise = 0.17 * pull * (1 - back_) + 0.018 * math.sin((f - 84) * 1.1) * math.exp(-max(f - 84, 0) / 5) * (f > 84)
+        back_ = up(f, 74, 80, "in")
+        rise = 0.17 * pull * (1 - back_) + 0.018 * math.sin((f - 80) * 1.1) * math.exp(-max(f - 80, 0) / 5) * (f > 80)
         E = np.array([s.SACK[0] + 0.02, 0.23, 0.655 + rise])
-        st.pose("paper", dict(at=tuple(E), turn=(0, 7 - 10 * pull * (1 - back_), 0)))
-        root = E + [0.055, -0.012, LH / 2 - 0.02]
+        st.pose("sealed", dict(at=tuple(E), turn=(0, 7 - 10 * pull * (1 - back_), 0)))
+        root = E + [-0.055, -0.012, LH / 2 - 0.02]
         # the gull: flies in, lands on the rim, looks, takes it, pulls three times, flies off
         rim = np.array([0.36, 0.34, 0.585])
         step = np.array([0.050, 0, 0]) * 0
@@ -204,7 +204,7 @@ class B3(Deck):
             line += [tuple(beak + np.array([0.05 * w, -0.02, -0.07 * w])) for w in (0.5, 1.0)]
         else:
             loose = up(f, 74, 80) if f >= 74 else 1
-            line = flag(root, (0.55, -0.1, 0.9), t, L=0.24, amp=0.035, side=(1, 0, -0.5))
+            line = flag(root, (lerp(-0.25, 0.8, up(f, 34, 42)) if f < 74 else lerp(0.8, -0.25, up(f, 74, 86)), -0.1, 0.9), t, L=0.24, amp=0.035, side=(1, 0, -0.5))
         st.pose("ribbon", dict(line=line, knot=False, wide=0.036, side=(0, 1, 0)))
 
 
@@ -298,8 +298,10 @@ class B6(Ride):
     """dusk. the post van in the big town, the lamps come on"""
     PIC = "city"
     SUN = property(lambda s: poster("city"))
-    CAST, LAYERS = (van,), ("van",)
+    CAST, LAYERS = (van, ribbon), ("van ribbon",)
     PACE, DRIFT, M, AT, X0 = 8.0, 190, 190, (900, 950), 970
+    KERB = 812
+    WIND = (-7, 0, 0.5)
 
     def way(s, f):
         """it brakes at the end"""
@@ -309,6 +311,8 @@ class B6(Ride):
     def play(s, st, f):
         brake = up(f, 46, 54)
         st.pose("van", dict(at=(0.5 * up(f, 0, 50), 0, 0), roll=s.way(f), nod=0.9 * brake + 0.25 * math.sin(f * 0.9), sink=0.012 * math.sin(f * 1.1)))
+        q = lerp(1.0, 0.25, up(f, 46, 66))  # its red end is caught in the door at the back
+        st.pose("ribbon", dict(line=flag((-2.58 + 0.5 * up(f, 0, 50), 0.0, 1.62), (-1, 0, -0.1 - 1.6 * (1 - q)), f / 24, L=0.62, n=14, amp=0.07 * q + 0.01, side=(0, 0, 1)), knot=False, wide=0.085, side=(0, 1, 0)))
 
     def under(s, a, f):
         L = []
@@ -319,7 +323,7 @@ class B6(Ride):
         a = over(a, np.float32((0.98, 0.86, 0.66)), strokes(L))
         g = np.zeros((H, W), np.float32)
         for i in range(8):  # lamps: each goes on as the van comes by
-            x, y = s.at_road(f, i * 5.2 - 3.2, 3.0)
+            x, y = s.at_road(f, i * 5.2 - 3.2, 3.0)[0], s.KERB
             if -260 < x < W + 260:
                 top = y - 4.6 * s.M * 0.84
                 a = flat(a, (0.25, 0.19, 0.36), (x - 7, y), (x - 5, top), (x + 5, top), (x + 7, y))

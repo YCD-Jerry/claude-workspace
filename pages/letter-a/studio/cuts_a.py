@@ -15,7 +15,7 @@ class A1(Village):
     """morning. she runs home along the lane, a red ribbon flying from her hand"""
     CAST, LAYERS = (girl, ribbon), ("girl ribbon",)
     AT, M = (290, 872), 84
-    MOVE = [(0, (1130, 655, 1.20)), (14, (1105, 660, 1.21)), (60, (640, 700, 1.48))]
+    MOVE = [(0, (1115, 628, 1.20)), (14, (1100, 633, 1.21)), (60, (640, 700, 1.48))]
 
     def play(s, st, f):
         t = f / 24
@@ -39,11 +39,14 @@ class A1(Village):
 @cut("a2", 132)
 class A2(Home):
     """back to the post, a book flat on her head, a line. She has grown. She looks up to where his face would be: nobody"""
-    CAST, LAYERS = (girl, post, mark, book), ("post mark girl book",)
+    CAST, LAYERS = (girl, post, mark, book, ribbon), ("ribbon", "post mark girl book")
+    FLY = ("ribbon",)
     LOOK = (1040, 600, 1.22)
     MOVE = [(0, (985, 500, 1.28)), (54, (985, 500, 1.28)), (92, (955, 490, 1.20)), (132, (955, 480, 1.24))]
 
     def play(s, st, f):
+        x, y, _ = s.on(566, 818)  # the ribbon waits over the window sill
+        st.pose("ribbon", dict(line=[(x, y - 0.02, 0.72), (x, y - 0.07, 0.70)] + [(x + 0.01 * math.sin(f / 24 * 1.7 + 5 * v), y - 0.08, 0.68 - 0.44 * v) for v in np.linspace(0, 1, 8)], wide=0.05))
         st.pose("post", dict(at=(-0.225, 0.02, 0)))
         st.pose("mark", dict(at=(-0.225, 0.02, 0)) if f >= 38 else GONE)
         g = st.cast["girl"]
@@ -57,7 +60,7 @@ class A2(Home):
         st.pose("girl", p)
         lay_ = up(f, 2, 12, "in")  # the book comes down on her head
         tap = 0.014 * abs(math.sin((f - 14) * 0.55)) * (14 < f < 26)
-        z = lerp(TALL + 0.16, TALL + 0.004, lay_) + tap
+        z = lerp(TALL + 0.09, TALL + 0.004, lay_) + tap
         push = 0.03 * math.sin((f - 28) * 1.0) * (28 <= f < 40)
         off = up(f, 42, 56)
         if f < 60:
@@ -70,10 +73,10 @@ class A2(Home):
             st.pose("book", dict(at=B, turn=(0, 60 * off, 0)))
         else:
             k = min(1, (f - 60) / 14)
-            p = reach(g, p, "R", st.at("chest", (-0.17, -0.06, -0.20), "girl"), 1, grip=0.7)
+            p = reach(g, p, "R", lerp((0.22, -0.30, 0.55), tuple(st.at("chest", (-0.17, -0.06, -0.20), "girl")), ease(k)), 1, grip=0.7)
             st.pose("girl", p)
             q = np.array(st.at(*g.palm["R"], "girl"))
-            st.pose("book", dict(at=tuple(lerp((0.16, -0.20, 0.52), tuple(q + [0.0, -0.03, -0.10]), ease(k))), turn=(0, lerp(60, 78, k), -20 * k)))
+            st.pose("book", dict(at=tuple(q + np.array(lerp((-0.06, 0.06, -0.03), (0.0, -0.03, -0.10), ease(k)))), turn=(0, lerp(60, 78, k), -20 * k)))
         if f > 76:  # so high! a flat hand goes from her own head across to the line
             a = up(f, 76, 84) * (1 - up(f, 104, 114))
             x = lerp(0.36, 0.06, up(f, 86, 96))
@@ -115,7 +118,7 @@ class A3(Home):
             st.pose("ribbon", NONE)
             return
         h = np.array(st.at(*g.palm["R"], "girl"))
-        ends = max(E[2] + 0.03, h[2] - path([(12, 0.16), (20, 0.07), (26, 0.07), (36, 0.27)], f))
+        ends = max(E[2] + 0.03, h[2] - path([(0, 0.075), (26, 0.075), (36, 0.27)], f))
         sway = 0.035 * math.sin(t * 5.2) * (1 - up(f, 18, 30))
         y = E[1] + lerp(-0.07, 0.035, up(f, 19, 25))
         line = [(h[0] + sway * v**1.5, lerp(h[1], y, v), lerp(h[2], ends, v)) for v in np.linspace(0, 1, 10)]
@@ -126,7 +129,7 @@ class A3(Home):
 class Lane(Village):
     """the green box by the lane"""
     BOX = (0.55, 0.20, 0)
-    FACING = -58
+    FACING = -30
 
     def slot(s, out=0.0, side=0.0, z=0.0):
         """a place before the slot, out metres from it"""
@@ -181,25 +184,25 @@ class A4(Lane):
 class A5(Lane):
     """the postman takes it out, looks at the red end, and puts it in his saddlebag"""
     CAST, LAYERS = (girl, postbox, postman, cap, letter, bike), ("girl", "postbox postman cap letter bike")
-    LOOK = (1300, 715, 1.42)
-    BIKE = (2.45, 0.10, 0)
+    AT, LOOK = (1050, 1036), (1262, 715, 1.46)
+    BIKE = (2.32, 0.10, 0)
 
     def play(s, st, f):
         t = f / 24
-        st.pose("postbox", dict(at=s.BOX, turn=(0, 0, 20), door=1 - up(f, 30, 40)))
+        st.pose("postbox", dict(at=s.BOX, turn=(0, 0, -6), door=1 - up(f, 30, 40)))
         st.pose("bike", dict(at=s.BIKE, turn=(0, 0, 90), crank=20))
         g = dict(STAND, at=(-0.45, -0.15, 0), turn=(0, 0, 80), smile=0.8, head=(-10, 0, -14), look=(-0.2, 0.3), eyes=blink(f, 14, 58))
         wave = up(f, 50, 58)
-        g = add(g, hand_R=(-0.06 * wave + 0.03 * wave * math.sin(f * 0.8), -0.06 * wave, 0.44 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
+        g = add(g, hand_R=(-0.08 * wave, (-0.30 + 0.05 * math.sin(f * 0.8)) * wave, 0.50 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
         st.pose("girl", g)
         P0 = np.array([1.08, -0.22, 0])
         bow = 1 - up(f, 6, 18)
         p = dict(STAND, at=tuple(P0), turn=(0, 0, -68), torso=(16 * bow, 0, 0), pelvis=(14 * bow, 0, 0), hips=(0, 0.03 * bow, -0.03 * bow), head=(12 + 6 * bow, 0, 22), look=(0.2, -0.3), eyes=blink(f, 22), smile=0.3 + 0.5 * up(f, 20, 28))
-        turn_ = dict(STAND, at=(1.38, -0.25, 0), turn=(0, 0, 84), torso=(10, 0, 0), head=(14, 0, -18), smile=0.6)
+        turn_ = dict(STAND, at=(1.25, -0.25, 0), turn=(0, 0, 84), torso=(10, 0, 0), head=(14, 0, -18), smile=0.6)
         if f > 40:
             p = change(p, turn_, (f - 40) / 20, 1.7)
         man = st.cast["postman"]
-        A = (s.BOX[0] + 0.14, -0.20, 0.80)
+        A = (s.BOX[0] + 0.08, -0.24, 0.80)
         B = (0.72, -0.48, 1.26)
         C = (s.BIKE[0] - 0.64, -0.24, 1.06)
         D = (s.BIKE[0] - 0.64, -0.20, 0.92)
@@ -209,8 +212,13 @@ class A5(Lane):
         side = "L" if f < 40 else "L"
         p = reach(man, p, side, h, arm, grip=0.6 * (f < 72))
         st.pose("postman", p)
+        door = up(f, 24, 30) * (1 - up(f, 40, 46))  # the other hand shuts the door
+        if door > 0:
+            a = math.radians(-6)
+            p = reach(man, p, "R", lerp((0.95, -0.40, 0.86), (0.66, -0.20, 0.86), up(f, 30, 40)), door, grip=-0.1)
+            st.pose("postman", p)
         st.pose("cap", on(man))
         palm = np.array(st.at(*man.palm[side], "postman"))
-        home = np.array([s.BIKE[0] - 0.58, -0.09, 0.85])
+        home = np.array([s.BIKE[0] - 0.58, -0.07, 0.80])
         c_ = lerp(tuple(palm + [-0.06, -0.03, 0.05]), tuple(home), up(f, 60, 70))
         st.pose("letter", dict(at=tuple(c_), turn=(0, lerp(-14, 6, up(f, 40, 66)), lerp(20, 0, up(f, 40, 60)))))

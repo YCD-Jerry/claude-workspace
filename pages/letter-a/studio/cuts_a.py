@@ -184,7 +184,7 @@ class A4(Lane):
 class A5(Lane):
     """the postman takes it out, looks at the red end, and puts it in his saddlebag"""
     CAST, LAYERS = (girl, postbox, postman, cap, letter, bike), ("girl", "postbox postman cap letter bike")
-    AT, LOOK = (1050, 1036), (1262, 715, 1.46)
+    AT, LOOK = (1050, 1036), (1190, 668, 1.32)
     BIKE = (2.32, 0.10, 0)
 
     def play(s, st, f):
@@ -193,7 +193,7 @@ class A5(Lane):
         st.pose("bike", dict(at=s.BIKE, turn=(0, 0, 90), crank=20))
         g = dict(STAND, at=(-0.45, -0.15, 0), turn=(0, 0, 80), smile=0.8, head=(-10, 0, -14), look=(-0.2, 0.3), eyes=blink(f, 14, 58))
         wave = up(f, 50, 58)
-        g = add(g, hand_R=(-0.08 * wave, (-0.30 + 0.05 * math.sin(f * 0.8)) * wave, 0.50 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
+        g = add(g, hand_R=(-0.08 * wave, (-0.19 + 0.06 * math.sin(f * 0.8)) * wave, 0.58 * wave), elbow_R=(-0.5, 0, -0.5), mouth=0.35 * wave, hips=(0, 0, 0.012 * abs(math.sin(f * 0.5)) * wave))
         st.pose("girl", g)
         P0 = np.array([1.08, -0.22, 0])
         bow = 1 - up(f, 6, 18)

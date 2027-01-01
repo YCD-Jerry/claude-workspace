@@ -93,7 +93,7 @@ class Hall(Scene):
     PIC, HORIZON = "entrance", 560
     AT, M = (960, 930), 400
     SUN = property(lambda s: poster("entrance", INDOORS))
-    DARK = 0.30
+    DARK, EDGE = 0.30, ((0, 832), (W, 832))
 
 
 class Ride(Scene):

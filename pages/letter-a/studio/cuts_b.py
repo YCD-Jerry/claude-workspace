@@ -77,7 +77,7 @@ class B1(Ride):
 class Sea(Scene):
     PIC, HORIZON = "sea", 540
     AT, M, LENS = (960, 700), 44, 50
-    SUN = property(lambda s: poster("sea"))
+    SUN = property(lambda s: poster("village"))  # lit from the sea itself everybody turns green
 
 
 @cut("b2", 60)
@@ -141,7 +141,7 @@ class Deck(Scene):
     """on the ferry, by the rail. The deck is built, only sea and sky are painted"""
     PIC, HORIZON = "sea", 540
     AT, M = (960, 960), 470
-    SUN = property(lambda s: poster("sea"))
+    SUN = property(lambda s: poster("village"))  # lit from the sea itself everybody turns green
     WAY = -1  # the sea goes by to the left
 
     def heave(s, f):
@@ -212,7 +212,7 @@ class B3(Deck):
 class B4(Scene):
     """afternoon. the green train on the viaduct"""
     PIC, HORIZON = "rail", 540
-    AT, M = (960, 540), 33
+    AT, M = (960, 640), 33
     DOWN = 1
     CAST = (train,)
     LAYERS = FLY = ("train",)

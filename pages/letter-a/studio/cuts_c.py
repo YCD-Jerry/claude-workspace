@@ -38,7 +38,7 @@ class C1(Hall):
             p = reach(man, p, "L", (0.72, -0.28, 1.24), up(f, 94, 104), grip=0.5)
         st.pose("dad", p)
         palm = np.array(st.at(*man.palm["R"], "dad"))
-        A = T(*(slot + [0, -0.055, 0.072])) @ rot(24, 0, 0) @ rot(0, -7, 0)  # it stands in the slot, its red end up
+        A = T(*(slot + [0, -0.085, 0.072])) @ rot(-16, 0, 0) @ rot(0, -7, 0)  # it stands in the slot, its red end up
         out = T(*(palm + [0.06, -0.03, 0.06]), rx=-60)
         B = T(*(palm + [0.10, -0.03, 0.04]), rx=-20, rz=14)
         M_ = A if f < 78 else between(A, out, up(f, 78, 86)) if f < 86 else between(out, B, up(f, 86, 100))
@@ -130,8 +130,8 @@ class C3(Flat):
         palmz = path([(40, 0.55), (58, OLD[2] + 0.02), (76, OLD[2] + 0.02), (92, TALL + 0.03), (204, TALL + 0.03)], f) - 0.030 * pat
         soft_ = up(f, 168, 186)
         lookup = up(f, 62, 76)
-        p = dict(STAND, at=(0.50, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 4, rise) + 4 * soft_, 0, 0),
-                 head=(lerp(24, -2, rise) + 3 * pat + 14 * soft_, 0, 12), look=(0.0, lerp(-0.7, 0.1, rise)), eyes=blink(f, 30, 84, 126) * lerp(1, 0.0, up(f, 178, 186)), glad=True,
+        p = dict(STAND, at=(0.59, 0.02, 0), turn=(0, 0, -86), **KNEEL, torso=(lerp(34, 4, rise) + 4 * soft_, 0, 0),
+                 head=(lerp(24, -2, rise) + 3 * pat + 4 * soft_, 0, 12), look=(0.0, lerp(-0.7, 0.1, rise)), eyes=blink(f, 30, 84, 126) * lerp(1, 0.0, up(f, 178, 186)), glad=True,
                  smile=lerp(0.1, 0.9, up(f, 96, 118)), brow=-0.55 * up(f, 84, 104), wide=0.5 * up(f, 66, 74) * (1 - up(f, 88, 100)), mouth=0.25 * up(f, 66, 74) * (1 - up(f, 90, 102)), tear=0.7 * up(f, 120, 150), blush=0.3 * up(f, 100, 130))
         p = reach(man, p, "R", (RX + 0.01, 0.03, top - 0.01), 1, grip=0.8)
         p = reach(man, p, "L", (-0.03, -0.05, palmz), up(f, 34, 52), palm=(0, 0, -1), grip=-0.2, elbow=(0.3, 0.1, -1.0))
@@ -224,7 +224,7 @@ class D2(Home):
         run = up(f, s.HUG, s.HUG + 14)
         g = dict(STAND, at=(0, 0, 0), turn=(0, 0, 90), smile=0.95, blush=0.7, head=(-7, 0, -10), look=(-0.2, 0.8 - 0.8 * up(f, 30, 36) + 0.5 * up(f, 62, 68)), glad=True, eyes=blink(f, 12) * (1 - up(f, s.HUG + 6, s.HUG + 12)),
                  mouth=0.45 * up(f, 58, 64) * (1 - up(f, 84, 92)), feet=((0, 0, 0, 30 * toe),) * 2, hips=(0, 0, 0.042 * toe - 0.008 * up(f, 60, 64) * (1 - up(f, 66, 74))))
-        D = np.array([0.50, 0.02, 0])
+        D = np.array([0.58, 0.02, 0]) - np.array([0.08, 0, 0]) * up(f, s.HUG, s.HUG + 12)
         if f > s.HUG:
             g = change(g, dict(g, at=(0.20, -0.11, 0), feet=((0, 0, 0, 14),) * 2, torso=(8, 0, 0), head=(2, -10, -8), hips=(0, 0, 0.015)), (f - s.HUG) / 14, TALL)
         hug = up(f, s.HUG + 4, s.HUG + 20)

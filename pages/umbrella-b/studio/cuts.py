@@ -60,8 +60,9 @@ class Rain(Scene):
                 L += [(np.array([c, c + np.array([a_, -b_]) * g.uniform(3, 7) * z**0.7]), 1.5 * z**0.4, 0.6) for a_, b_ in ((-0.9, 0.6), (0.8, 0.7))]
         sh = s.noted("wet", k)
         if sh:  # 打在她肩上的
-            for _ in range(5):
-                c = np.array(sh[:2]) + [g.uniform(-16, 40) * z, g.uniform(-6, 12) * z]
+            for _ in range(2):
+                x_ = g.uniform(-16, 34)
+                c = np.array(sh[:2]) + [x_ * z, (g.uniform(0, 8) - 0.28 * max(x_, 0)) * z]
                 r_ = g.uniform(0.6, 1.2) * z**0.75
                 L += [(c + np.array([[a_ * v * r_, (-b_ * v + 0.028 * v * v) * r_] for v in (7, 12, 17, 22)]), 2.4 * z**0.4, 1.0) for a_, b_ in ((-1.0, 0.9), (-0.35, 1.3), (0.4, 1.2), (1.0, 0.8))]
                 L.append((np.array([c - [-12 * z, 110 * z], c - [-1.5 * z, 16 * z]]), 2.4 * z**0.5, 0.6))
@@ -116,7 +117,7 @@ class Rain(Scene):
             if f >= 0 and not stay:
                 i = s.beat % 2
                 s.note("step", st.at("ft" + "LR"[i], (0, -0.03, -0.03), "nana"))
-        if wet > 0.05 and lean > 9:
+        if wet > 0.05 and lean > 9 and abs(heading) < 90:
             s.note("wet", st.at("uaR", (-0.015, 0, 0.03), "nana"))
         return q, k
 
@@ -137,7 +138,8 @@ class C01(Stop):
 
     CAST = nana, umb, sign, bus
     LAYERS = "bus", "sign", "nana umb"
-    MOVE = [(0, (960, 540, 1.0)), (120, (970, 560, 1.07))]
+    LOOK = (915, 590, 1.12)
+    MOVE = [(0, (960, 540, 1.0)), (120, (965, 555, 1.06))]
 
     def play(s, st, f):
         t = f / 24
@@ -169,7 +171,7 @@ class C02(Stop):
 
     CAST = nana, boy, umb, sign, bus
     LAYERS = "bus", "sign", "nana boy umb"
-    LOOK = (890, 640, 1.38)
+    LOOK = (1130, 682, 1.7)
 
     def play(s, st, f):
         t = f / 24

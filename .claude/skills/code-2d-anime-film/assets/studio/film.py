@@ -20,7 +20,7 @@ if __name__ == "__main__":
 import functools, glob, importlib, json, shutil, time
 import cv2, numpy as np
 from comp import R, PAINT, HERE, W, H, FPS, NOW, across, warn
-from fingerprint import engine, fingerprint
+from fingerprint import engine, fingerprint, read
 
 CUTS = {}  # name -> class with n (frames), cels(hand), shoot(f)
 FORCE, LOOK, WANT = bool(os.environ.get("FORCE")), False, None  # WANT: a set while still() finds out what a frame asks for
@@ -64,11 +64,16 @@ def stale(c):
 def drawn(c):
     """is there nothing left to draw in this cut? run.py and cel seal it when they are through, and the seal breaks with cels() or anything it uses"""
     p = f"{R}/cels/{c}/recipe"
-    return not FORCE and os.path.exists(p) and open(p).read() == seal(c)
+    return not FORCE and os.path.exists(p) and open(p).read() == seal(c, recipe(c))
 
 
-def seal(c, set_=False):
-    t = f"{fingerprint(CUTS[c], 'cels')} {engine()} {len(glob.glob(f'{R}/cels/{c}/*.png'))}"
+def recipe(c):
+    """what the drawings of a cut are made from, as the files are now. Ask before drawing: what is saved while they are drawn must break the seal"""
+    return f"{fingerprint(CUTS[c], 'cels')} {engine()}"
+
+
+def seal(c, made, set_=False):
+    t = f"{made} {len(glob.glob(f'{R}/cels/{c}/*.png'))}"
     set_ and write(f"{R}/cels/{c}/recipe", t)
     return t
 
@@ -236,6 +241,7 @@ def page(P, w, cols, out, crop=None):
 
 def modules(kind):
     """cuts.py or cuts_a.py, cuts_b.py ..: the film runs in the order of these names, even if one of them takes something from a later one"""
+    [read(os.path.basename(p)[:-3]) for p in glob.glob(f"{HERE}/*.py")]  # before they run: saved in between, a file counts as changed, and not as drawn
     L = [importlib.import_module(os.path.basename(p)[:-3]) for p in sorted(glob.glob(f"{HERE}/{kind}*.py"))]
     o = [m.__name__ for m in L]
     for c, k in sorted(CUTS.items(), key=lambda q: o.index(q[1].__module__) if q[1].__module__ in o else len(o)) if kind == "cuts" else ():
@@ -368,10 +374,10 @@ def main(cmd, *a):
     c, *a = a
     o = CUTS[c]()
     if cmd == "cel":
-        h = Hand(c, *map(int, a[:2]))
+        h, made = Hand(c, *map(int, a[:2])), recipe(c)
         o.cels(h)
         h.done()
-        h.n == 1 and h.want is None and seal(c, True)
+        h.n == 1 and h.want is None and seal(c, made, True)
     elif cmd == "shoot":
         f0, f1, st = int(a[0]) if a else 0, int(a[1]) if len(a) > 1 else o.n, int(a[2]) if len(a) > 2 else 1
         t, F, todo = time.time(), range(f0, min(f1, o.n), st), stale(c)
@@ -385,7 +391,7 @@ def main(cmd, *a):
         print(f"{c} {len(todo & set(F))} of {len(F)} frames shot in {time.time() - t:.0f} s, the others are up to date", flush=True)
     elif cmd in ("look", "still"):
         whole = not a
-        a = a or [int(f) // 2 * 2 for f in np.linspace(0, o.n - 1, 9)]
+        a = [int(f) // 2 * 2 for f in np.linspace(0, o.n - 1, 9)] if whole else [str(min(int(f), o.n - 1)) for f in a if int(f) < o.n or print(f"{c} has frames 0 to {o.n - 1} only: the last one instead of {f}") is None]
         if cmd == "still":
             still(c, *a)
         LOOK = True

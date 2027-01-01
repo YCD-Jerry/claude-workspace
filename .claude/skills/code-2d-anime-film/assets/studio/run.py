@@ -6,8 +6,9 @@
 Only one at a time. Logs: work/log/. Two workers of two threads beat four of one: memory bandwidth is the limit, not cores."""
 
 import json, os, re, subprocess, sys, time
-import film, fingerprint
+import film
 from comp import HERE, PAINT, R, at_work
+from fingerprint import saved
 
 
 def paint(briefs, *names):
@@ -98,19 +99,28 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     what = [a.pop(0)] if a and a[0] in ("cels", "shoot") else ["cels", "shoot"]
     if n := at_work("run"):
-        sys.exit(f"run.py is at work already, process {n}. Let it finish, or if the cuts have changed since stop it: kill {n}. It loses nothing, a new one goes on from there")
+        sys.exit(f"run.py is at work already, process {n}. Let it go on, it sees by itself what has been saved meanwhile. To stop it: kill {n}. It loses nothing, a new one goes on from there")
     os.makedirs(R, exist_ok=True)
     open(f"{R}/run.pid", "w").write(str(os.getpid()))
+    saved()
     film.modules("cuts")
+
+    def again():
+        if saved() and not film.FORCE:
+            print("something has been saved meanwhile: once more from the top, what is still right stays", flush=True)
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+
     for c in a or film.CUTS:
         for w in what:
-            fingerprint.fresh()
+            again()
             if film.drawn(c) if w == "cels" else not film.stale(c):
                 continue
             n, p = workers()  # asked every time: the painter may have left
             p and print("the painter is at work too, so this is slower now", flush=True)
+            made = film.recipe(c)
             go("cel" if w == "cels" else "shoot", c, n)
             if w == "cels":
-                film.seal(c, True)
+                film.seal(c, made, True)
                 [print(f"    ! {c} {l}: nothing to be seen in any of its drawings", flush=True) for l in film.empty(c)]
+    again()
     print("all is up to date", flush=True)

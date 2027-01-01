@@ -29,7 +29,7 @@ from comp import H, W
 from film import PAINT, bg, cel, cut, glow, kept
 from motion import at, blink, breath, ease, flutter, lerp, path, snap, walk
 from stage import Stage
-import passes
+import fx, passes
 
 
 @functools.lru_cache(8)
@@ -43,9 +43,11 @@ def picture(name, w, look, blur, tint):
 
 def lit(pic, sun=(0.55, 0.45, -0.62), tint=None, **more):
     """the light of a painting, for those who stand in it: lit parts take the colour of its bright places, shaded ones that of its dark places. sun: the way the light goes, to the right, away
-    from us, down; it has to agree with the painting's own shadows. tint: the same as TINT. Until the painting is there it is noon"""
+    from us, down; it has to agree with the painting's own shadows. None: there is no sun, clouds, rain, fog, deep shade. tint: the same as TINT. Until the painting is there it is noon"""
+    if sun is None:
+        sun, more = LIGHT["cloudy"]["sun"], {**{k: LIGHT["cloudy"][k] for k in ("cast", "term", "rim")}, "deep": -0.95, **more}
     if not any(os.path.exists(f"{PAINT}/{pic}.{e}") for e in ("png", "jpg")):
-        return dict(LIGHT["noon"], sun=sun, **more)
+        return {**LIGHT["noon"], "sun": sun, **more}
     a = cv2.resize(bg(pic) * np.float32(tint or 1), (192, 108), interpolation=cv2.INTER_AREA)[38:].reshape(-1, 3).clip(1e-3, 1)
     G = np.float32([0.30, 0.59, 0.11])
     a = a[np.argsort(a @ G)]
@@ -70,6 +72,7 @@ class Scene:
     AT, M, LENS = (W / 2, 0.82 * H), 0.27 * W, 50
     GROUND, EDGE, BLADE = "floor", None, 20  # floor, grass or snow. EDGE: where the ground ends, ((x, y), ..), if that is not the horizon: a hill. All stand parallel to it
     SLOPE = 0.0  # degrees the ground climbs to the right. Then at=(x, y, s.floor(x, y)) or at=s.on(pixel), and gait(slope=s.SLOPE)
+    MIRROR = 0.0  # how much of those who stand there the ground gives back: .2 a wet road, .12 a polished floor, .6 still water
     WIDE = W  # bg() width of a painting that is wider than the frame, for LOOK and MOVE to travel over
     TINT, SUN, DARK = None, LIGHT["noon"], 0.42  # TINT: times the painting. DARK: how dark the shadows are
     WIND = (-0.9, 0.3, 0.0)
@@ -81,6 +84,7 @@ class Scene:
     LAYERS = ()  # far to near. "fox robin" in one string: they touch, and are drawn together. Left out: each by itself, the nearer in front
     FLY = ()  # layers with no ground under them: no shadow, no grass
     MOVE = ()  # [(frame, (centre x, y, times larger)), ..]: the lens goes over the finished picture
+    TRACK = ()  # the same, but only for the painting: the lens goes along with somebody who walks on the spot, and what lies behind him grows, or falls back
     PRE, ON = 24, 2  # frames before the cut, frames to a drawing: 1 for what is very fast
 
     def play(s, st, f):
@@ -184,8 +188,8 @@ class Scene:
                     o.hidden = own(o) not in who
                 h.draw(st, name, f // s.ON, s.SUN)
                 s.THEN and h.draw(st, name + ".then", f // s.ON, s.THEN.get("SUN", s.SUN))
-                W_ = next(iter(st.cast[who[0]].W.values())) if who[0] in st.cast else st.obj(who[0]).W
-                feet.setdefault(name, {})[f] = st.px((*W_[:2, 3], s.floor(*W_[:2, 3])))[0].round(1).tolist()
+                W_ = [next(iter(st.cast[n].W.values())) if n in st.cast else st.obj(n).W for i, n in enumerate(who) if not i or hasattr(st.cast.get(n), "feet")]  # a cup, a hat: whoever carries it stands
+                feet.setdefault(name, {})[f] = np.ravel([st.px((*w[:2, 3], s.floor(*w[:2, 3])))[0].round(1) for w in W_]).tolist()  # x, y, distance, one after the other
             st.show()
         h.keep("feet", feet)
         h.keep("notes", {k: {f: p for f, p in v.items() if f >= 0} for k, v in s.notes.items()})
@@ -200,6 +204,7 @@ class Scene:
         a = picture(s.PIC, s.WIDE, (x, y, z), s.BLUR, s.TINT)
         if s.THEN:
             a = over(a, picture(s.THEN.get("PIC", s.PIC), s.WIDE, (x, y, z), s.BLUR, s.THEN.get("TINT", s.TINT)), s.share(f))
+        a = view(a, *path(s.TRACK, f), w=s.WIDE) if s.TRACK else a
         if s.GROUND != "grass":
             return a
         xs, ys = s.edge()
@@ -213,6 +218,20 @@ class Scene:
         y = s.AT[1] - math.tan(math.radians(s.down())) * W * s.LENS / 36
         P = np.array([s.seat(*p) for p in s.EDGE or ((0, y), (s.WIDE, y))]).T
         return P[0], np.maximum(P[1], -200.0)
+
+    def soles(s, P, xs, ys):
+        """on which lines a layer stands. Of several in it, P = x, y, distance, x, .., each has its own: the line of the whole layer, which goes from one to the next, and [(from x, to x, line, height of the feet), ..]"""
+        low = lambda d, ys: np.maximum(ys + d, ys + 7.0 * (s.EDGE is not None))
+        foot = lambda x, line: float(np.interp(x, xs, line))
+        P = [(x, y - np.interp(x, xs, ys)) for x, y, _ in np.reshape(P, (-1, 3))]
+        if np.ptp([d for _, d in P]) < 3:
+            one = low(P[0][1], ys)
+            return (xs, ys, one), [(0, s.WIDE, one, foot(P[0][0], one))]
+        P = sorted(P)
+        m = [0, *(int((a + b) / 2) for (a, _), (b, _) in zip(P, P[1:])), s.WIDE]
+        X = np.union1d(xs, np.linspace(0, s.WIDE, 121))
+        d = np.interp(X, *np.array([(a + (b - a) * u, v) for (a, p), (b, q) in zip(P, P[1:]) for u, v in ((0.35, p), (0.65, q))]).T)
+        return (X, Y := np.interp(X, xs, ys), low(d, Y)), [(a, b, q := low(d, ys), foot(x, q)) for a, b, (x, d) in zip(m, m[1:], P)]
 
     def share(s, f):
         return np.broadcast_to(np.float32(s.then(f)), (H, s.WIDE)).copy()
@@ -246,24 +265,31 @@ class Scene:
 
     def shoot(s, f):
         d, (xs, ys), snow = f - f % s.ON, s.edge(), s.GROUND == "snow"
-        L = [(name, *q[str(d)]) for name, q in kept(s.name, "feet").items() if str(d) in q]
+        L = [(name, q[str(d)]) for name, q in kept(s.name, "feet").items() if str(d) in q]
         order = [n.replace(" ", "+") for n in s.layers()]
-        L = sorted(L, key=(lambda q: order.index(q[0])) if order else lambda q: -q[3])
+        L = sorted(L, key=(lambda q: order.index(q[0])) if order else lambda q: -q[1][2])
         u = float(s.share(f).mean()) if s.THEN else 0.0
-        x, y, z = (s.THEN.get("SUN", s.SUN) if u > 0.5 else s.SUN)["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
+        sun = s.THEN.get("SUN", s.SUN) if u > 0.5 else s.SUN
+        x, y, z = sun["sun"]  # the shadows lie where the light goes: long in the evening, towards us when it comes from behind
         dark = 0.75 if snow else lerp(s.DARK, (s.THEN or {}).get("DARK", s.DARK), u)
         lean, flat = max(min(-0.85 * x / z, 1.5), -1.5), math.copysign(max(0.12, min(abs(y / z), 2.5) * math.sin(math.radians(s.down() + 6))), y)
         a = g = s.under(s.back(f), f)
-        out = []
-        for name, x, y, _ in L:  # all the shadows first: they fall on the ground, not on those who stand there
+        out, gone, glass = [], np.zeros((H, s.WIDE), np.float32), []
+        for name, P in L:  # all the shadows first: they fall on the ground, not on those who stand there, and one on another is no darker
             C, A = s.layer(name, f)
-            foot = None if name in s.FLY else np.maximum(ys + y - np.interp(x, xs, ys), ys + 7.0 * (s.EDGE is not None))
-            g = g if foot is None else shade(g, A, xs, ys, foot, dark, lean, flat, (0.60, 0.70, 0.92) if snow else (0, 0, 0))
+            foot, each = (None, ()) if name in s.FLY else s.soles(P, xs, ys)
+            for p, q, line, y in each:
+                B = A if q - p == s.WIDE else np.where((np.arange(s.WIDE) >= p) & (np.arange(s.WIDE) < q), A, 0)
+                gone = np.maximum(gone, fall(B, xs, ys, line, lean, flat, sun.get("cast", 1.0)))
+                s.MIRROR and 0 < y < H - 4 and glass.append((C, B, y + 4))
             out.append((name, C, A, foot))
+        g = g * (1 - dark * gone[..., None] * (1 - np.float32((0.60, 0.70, 0.92) if snow else (0, 0, 0))))
+        for q in glass:
+            g = over(g, *fx.mirror(*q, f / 24, calm=0.5, op=s.MIRROR, fade=1.1 * s.M * s.nearness()[2]))
         a = g
         for i, (name, C, A, foot) in enumerate(out):
             a = over(s.between(a, name, f), C, A)
-            a = a if foot is None else cover(a, g, xs, ys, foot, s.GROUND, s.BLADE * s.nearness()[2] ** 0.8, 3 + i, f / 24, s.to)
+            a = a if foot is None else cover(a, g, *foot, s.GROUND, s.BLADE * s.nearness()[2] ** 0.8, 3 + i, f / 24, s.to)
         a = s.over(a, f)
         if s.MOVE or s.WIDE != W:
             a = view(a, *(path(s.MOVE, f) if s.MOVE else (s.WIDE / 2, H / 2, 1.0)))

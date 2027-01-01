@@ -82,8 +82,9 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         leafrnd=0.5,
         leafrim=False,
     ),
-    cloudy=dict(
-        sun=(0.25, 0.45, -0.86),
+    cloudy=dict(  # no sun, so nothing throws a shadow: dark is only what looks down, and the ground close to the feet
+        sun=(0.16, 0.30, -0.94),
+        cast=0.0,
         key=(0.94, 0.95, 0.94),
         amb=(0.70, 0.74, 0.80),
         dark=(0.54, 0.59, 0.67),
@@ -94,7 +95,7 @@ LIGHT = dict(  # the sun comes from the upper left of a camera that looks along 
         fol=(0.92, 0.98, 0.98),
         leafrnd=0.45,
         leafrim=False,
-        term=0.02,
+        term=-0.30,
     ),
     dusk=dict(
         sun=(0.86, 0.30, -0.22),
@@ -695,7 +696,7 @@ def paint(d, scene, scale, boil=0):
     wv[ii] = fbm(P[ii] / scene.get("unit", 1.0), 1.7, 2, 5) - 0.5
     wv = wv.reshape(h, w)
     s = scene.get("soft", 3.2) * scale
-    key = ((ndl + wv * scene.get("wander", 0.22)) > scene.get("term", 0.12)) & (d["lit"] > 1e-4)
+    key = ((ndl + wv * scene.get("wander", 0.22)) > scene.get("term", 0.12)) & ((d["lit"] > 1e-4) | (scene.get("cast", 1.0) < 0.5))
     B, isle = A & ~fol, min((scene.get("isle", 6.0) * s) ** 2, 0.01 * v.sum())
     key = np.where(fol, key, calm(nblur(key.astype(np.float32), v, s) > 0.5, B, isle))
     deep = calm(nblur(((ndl + wv * 0.25) < scene.get("deep", -0.62)).astype(np.float32), v, s) > 0.5, B, isle)
@@ -767,7 +768,9 @@ def paint(d, scene, scale, boil=0):
         up = nblur(((sn @ q + wv * 0.22) > scene.get("skyterm", 0.30)).astype(np.float32), v, s) > 0.5
         up = np.where(key, up, calm(up & ~key, B & ~key, 4 * isle))  # only broad patches
         S = np.where((up & ~deep)[..., None], np.float32(scene["sky"]), S)
-    lum = np.where(key[..., None], K, np.where(deep[..., None], D, S) * SHADE[base])
+    G, S_ = np.float32([0.3, 0.59, 0.11]), np.where(deep[..., None], D, S) * SHADE[base]
+    S_ = S_ * np.minimum(1, 0.92 * (K @ G) / np.maximum(S_ @ G, 1e-3))[..., None]  # warm skin under a grey sky: its shade must not outshine its light
+    lum = np.where(key[..., None], K, S_)
     ins = kind == 6
     if ins.any():
         lum = np.where(ins[..., None], np.where(key[..., None], S * 1.05, D), lum)

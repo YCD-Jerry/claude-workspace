@@ -355,15 +355,20 @@ def bend(m, xs, ys, t, blade=46, to=1, far=0.34):
     return m
 
 
-def shade(g, A, xs, ys, foot, dark=0.42, lean=0.6, squash=0.2, tint=(0, 0, 0)):
-    """the shadow of a cel on painted ground that ends at xs, ys, and the dark round its feet. foot: where it stands, heights at xs. tint: what is left of the colour in the shade, (.6, .7, .92) on snow"""
-    h, w = g.shape[:2]
+def fall(A, xs, ys, foot, lean=0.6, squash=0.2, cast=1.0):
+    """where a cel takes the light from painted ground that ends at xs, ys: its shadow, and the dark round its feet. foot: where it stands, heights at xs. cast: 0 without a sun, then only its feet are dark"""
+    h, w = A.shape
     land = _blades(xs.tobytes(), (ys - 4).tobytes(), 5, 20, 0.2, w=w, h=h)
     y = np.flatnonzero(A.max(1) > 0.5)
     r = max(0.16 * (y[-1] - y[0]), 30.0) if len(y) else 30.0  # only round the feet: higher up it would be a grey halo
     near = np.clip(1 - (np.interp(np.arange(w), xs, foot)[None] - np.arange(h)[:, None]) / r, 0, 1).astype(np.float32)
-    s = np.maximum(shadow(A, foot, lean, squash, xs=xs), cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7) * near) * land
-    return (g * (1 - dark * s[..., None] * (1 - np.float32(tint)))).astype(np.float32)
+    r = cv2.GaussianBlur(np.roll(A, 10, 0) * land, (0, 0), 7) * near * land
+    return np.maximum(r, cast * shadow(A, foot, lean, squash, xs=xs) * land) if cast else r
+
+
+def shade(g, A, xs, ys, foot, dark=0.42, lean=0.6, squash=0.2, tint=(0, 0, 0)):
+    """the painting with that shadow on it. tint: what is left of the colour in the shade, (.6, .7, .92) on snow"""
+    return (g * (1 - dark * fall(A, xs, ys, foot, lean, squash)[..., None] * (1 - np.float32(tint)))).astype(np.float32)
 
 
 def cover(a, g, xs, ys, foot, kind="grass", blade=26, seed=3, t=None, to=1):

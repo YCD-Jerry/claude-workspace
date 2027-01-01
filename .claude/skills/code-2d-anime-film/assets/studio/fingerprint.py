@@ -122,12 +122,12 @@ def fingerprint(cut, part):
     return hashlib.sha1("\n".join(out).encode()).hexdigest()
 
 
-def fresh(was={}):
-    """forgets what it has read if a file has been saved since"""
-    now = {p: os.path.getmtime(p) for p in glob.glob(f"{HERE}/*.py") + glob.glob(f"{PAINT}/*.*")}
-    if now != was:
-        [f.cache_clear() for f in (read, find, members, fingerprint, engine)]
-        was.clear(), was.update(now)
+def saved(was={}):
+    """has a file of the studio or a painting been saved since this was asked the last time?"""
+    now = {p: os.path.getmtime(p) for p in glob.glob(f"{HERE}/*.py") + glob.glob(f"{PAINT}/*.*") if os.path.exists(p)}
+    new = bool(was) and now != was
+    was.clear(), was.update(now)
+    return new
 
 
 @functools.lru_cache(None)

@@ -115,12 +115,12 @@ class A3(Home):
             st.pose("ribbon", NONE)
             return
         h = np.array(st.at(*g.palm["R"], "girl"))
-        ends = max(E[2] + 0.03, h[2] - lerp(0.17, 0.27, up(f, 26, 36)))
+        ends = max(E[2] + 0.03, h[2] - path([(12, 0.16), (20, 0.07), (26, 0.07), (36, 0.27)], f))
         sway = 0.035 * math.sin(t * 5.2) * (1 - up(f, 18, 30))
-        y = E[1] + 0.035
+        y = E[1] + lerp(-0.07, 0.035, up(f, 19, 25))
         line = [(h[0] + sway * v**1.5, lerp(h[1], y, v), lerp(h[2], ends, v)) for v in np.linspace(0, 1, 10)]
-        loop = [(h[0] - 0.055 * math.sin(v * math.pi) - 0.02 * v, h[1] - 0.02, h[2] + 0.02 - 0.15 * v * (1 - 0.45 * down)) for v in np.linspace(1, 0, 7)]  # what is still to come hangs over her hand
-        st.pose("ribbon", dict(line=loop[:-1] + line, side=(0, 1, 0), wide=0.030))
+        loop = [(h[0] - 0.055 * math.sin(v * math.pi) - 0.02 * v, h[1] + 0.03, h[2] + 0.02 - 0.15 * v * (1 - 0.45 * down)) for v in np.linspace(1, 0, 7)]  # what is still to come hangs over her hand
+        st.pose("ribbon", dict(line=loop[:-1] + line, side=(0, 1, 0), wide=0.030, shell=(0, 14 * math.sin(t * 5.2 - 0.8) * (1 - up(f, 24, 36)), 0)))
 
 
 class Lane(Village):

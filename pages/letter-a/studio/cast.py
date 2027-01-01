@@ -93,7 +93,7 @@ def paper():
     return prop("paper", m)
 
 
-SHELL = c("shell", (255, 214, 190))
+SHELL = c("shell", (252, 172, 140))
 
 
 def shell_(pid=7):
@@ -101,7 +101,7 @@ def shell_(pid=7):
     a = np.radians(np.linspace(-62, 62, 19))
     rim = [(0.075 * math.sin(t) * (1 + 0.05 * (i % 2)), -0.012 - 0.082 * math.cos(t) ** 0.55 * (1 + 0.05 * (i % 2))) for i, t in enumerate(a)]
     m = M().join(plate([(0.014, 0.0), (-0.014, 0.0)] + rim, 0.024, SHELL, pid, bev=0.5))
-    RIB = c("shell rib", (240, 150, 128))
+    RIB = c("shell rib", (222, 112, 92))
 
     def skin(P, cls, p_):
         q = np.degrees(np.arctan2(P[:, 0], -P[:, 2] + 0.02))

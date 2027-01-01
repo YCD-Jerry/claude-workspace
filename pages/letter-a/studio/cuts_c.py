@@ -21,7 +21,7 @@ class C1(Hall):
         st.pose("boxes", dict(at=(0.25, s.WALL, 0.10)))
         slot = np.array([0.25 + 0.205, s.WALL - 0.15, 0.10 + 0.95 + 0.33 + 0.075])
         stop = (0.30, 0, 0)
-        p = gait(t, "walk", 1.74, speed=0.92, heading=90, stop=2.15, to=stop, swing=0.6)
+        p = gait(t, "walk", 1.74, speed=0.92, heading=90, stop=2.15, to=stop, swing=0.6, beat=0.5)
         see = up(f, 50, 60)
         p = add(p, torso=(9 * (1 - see), 0, 0), head=(16 * (1 - see) + 4 * see, 0, -14 + 4 * see), bag=1, look=(0.35 * see, -0.2), smile=-0.35 * (1 - up(f, 92, 102)), eyes=min(blink(f, 30, 64), 0.72 + 0.28 * see), wide=0.55 * see * (1 - up(f, 88, 98)), brow=0.15 * see)
         if f > 62:
@@ -91,7 +91,7 @@ class C2(Flat):
         st.pose("paper", dict(M=M_) if opened else GONE)
         mouth = (M_ @ np.array([0, 0.002, LH / 2 - 0.02, 1]))[:3]
         if f < s.DROP:  # its red end looks out all the while
-            e = [(M_ @ np.array([-0.05 + 0.02 * v, 0.012, LH / 2 - 0.05 + 0.20 * v, 1]))[:3] - [0, 0, 0.05 * v * v] for v in np.linspace(0, 1, 6)]
+            e = [(M_ @ np.array([-0.05 + 0.02 * v, 0.012, LH / 2 - 0.05 + 0.31 * v, 1]))[:3] - [0, 0, 0.05 * v * v] for v in np.linspace(0, 1, 6)]
             st.pose("ribbon", dict(line=[tuple(q) for q in e], knot=False) if opened else NONE)
             return
         z = fall_(f, mouth[2] - 0.02, SH, s.DROP)
